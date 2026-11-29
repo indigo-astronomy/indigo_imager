@@ -36,6 +36,8 @@
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSet>
+#include <QSyntaxHighlighter>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTextStream>
@@ -43,6 +45,118 @@
 #include <QVBoxLayout>
 
 static QString s_last_dir;
+
+/* A light highlighter of the task text: the // @key header, comments, strings, numbers, the
+   keywords of JavaScript, and the names: a name with a capital is a class, a name before "(" a
+   function or a method, any other name a variable or a property. Each line is scanned once, without regular expressions, and Qt scans only
+   the edited lines, and the lines after them while a block comment opens or closes. */
+class SchedulerTaskHighlighter : public QSyntaxHighlighter {
+public:
+	// the colors suit the dark style sheet of the application
+	explicit SchedulerTaskHighlighter(QTextDocument *document) : QSyntaxHighlighter(document) {
+		m_comment.setForeground(QColor(0x80, 0x80, 0x80));
+		m_comment.setFontItalic(true);
+		m_key.setForeground(QColor(0xe0, 0xa0, 0x60));
+		m_key.setFontWeight(QFont::Bold);
+		m_value.setForeground(QColor(0xe0, 0xd0, 0xa0));
+		m_string.setForeground(QColor(0x90, 0xd0, 0x90));
+		m_number.setForeground(QColor(0xd0, 0xa0, 0xe0));
+		m_keyword.setForeground(QColor(0x80, 0xb0, 0xf0));
+		m_keyword.setFontWeight(QFont::Bold);
+		m_class.setForeground(QColor(0x60, 0xd0, 0xc0));
+		m_function.setForeground(QColor(0xe0, 0xe0, 0xa0));
+		m_variable.setForeground(QColor(0xa0, 0xd0, 0xf0));
+	}
+
+protected:
+	void highlightBlock(const QString& text) override {
+		enum { NORMAL = 0, IN_COMMENT = 1 };
+		const int n = text.size();
+		int i = 0;
+		setCurrentBlockState(NORMAL);
+		if (previousBlockState() == IN_COMMENT) {
+			int end = text.indexOf("*/");
+			if (end < 0) {
+				setFormat(0, n, m_comment);
+				setCurrentBlockState(IN_COMMENT);
+				return;
+			}
+			setFormat(0, end + 2, m_comment);
+			i = end + 2;
+		} else {
+			// a header line: "// @key value"
+			int start = 0;
+			while (start < n && text[start].isSpace()) start++;
+			if (text.midRef(start, 4) == QLatin1String("// @")) {
+				int key_end = start + 4;
+				while (key_end < n && !text[key_end].isSpace()) key_end++;
+				setFormat(start, 3, m_comment);
+				setFormat(start + 3, key_end - start - 3, m_key);
+				setFormat(key_end, n - key_end, m_value);
+				return;
+			}
+		}
+		while (i < n) {
+			const QChar c = text[i];
+			const QChar next = i + 1 < n ? text[i + 1] : QChar();
+			if (c == '/' && next == '/') {
+				setFormat(i, n - i, m_comment);
+				return;
+			}
+			if (c == '/' && next == '*') {
+				int end = text.indexOf("*/", i + 2);
+				if (end < 0) {
+					setFormat(i, n - i, m_comment);
+					setCurrentBlockState(IN_COMMENT);
+					return;
+				}
+				setFormat(i, end + 2 - i, m_comment);
+				i = end + 2;
+			} else if (c == '"' || c == '\'' || c == '`') {
+				int j = i + 1;
+				while (j < n && text[j] != c) {
+					j += text[j] == '\\' ? 2 : 1;
+				}
+				j = qMin(j + 1, n);
+				setFormat(i, j - i, m_string);
+				i = j;
+			} else if (c.isDigit()) {
+				int j = i + 1;
+				while (j < n && (text[j].isLetterOrNumber() || text[j] == '.')) j++;
+				setFormat(i, j - i, m_number);
+				i = j;
+			} else if (c.isLetter() || c == '_' || c == '$') {
+				int j = i + 1;
+				while (j < n && (text[j].isLetterOrNumber() || text[j] == '_' || text[j] == '$')) j++;
+				if (j - i <= 10 && keywords().contains(text.mid(i, j - i))) {
+					setFormat(i, j - i, m_keyword);
+				} else if (c.isUpper()) {
+					setFormat(i, j - i, m_class);
+				} else {
+					int k = j;
+					while (k < n && (text[k] == ' ' || text[k] == '\t')) k++;
+					setFormat(i, j - i, k < n && text[k] == '(' ? m_function : m_variable);
+				}
+				i = j;
+			} else {
+				i++;
+			}
+		}
+	}
+
+private:
+	static const QSet<QString>& keywords() {
+		static const QSet<QString> words = {
+			"break", "case", "catch", "class", "const", "continue", "default", "delete", "do", "else",
+			"false", "finally", "for", "function", "if", "in", "instanceof", "let", "new", "null",
+			"of", "return", "switch", "this", "throw", "true", "try", "typeof", "undefined", "var",
+			"void", "while"
+		};
+		return words;
+	}
+
+	QTextCharFormat m_comment, m_key, m_value, m_string, m_number, m_keyword, m_class, m_function, m_variable;
+};
 
 SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 	setObjectName("SchedulerTaskEditor");
@@ -129,6 +243,7 @@ SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 	m_text->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
 	m_text->setLineWrapMode(QPlainTextEdit::NoWrap);
 	m_text->setTabStopDistance(4 * m_text->fontMetrics().horizontalAdvance(' '));
+	new SchedulerTaskHighlighter(m_text->document());
 
 	m_pages->addTab(m_form_page, "Scheduling");
 	m_pages->setTabToolTip(0, "The header of the task: when and how the scheduler runs it");
