@@ -193,10 +193,11 @@ public:
 		bool hover = option.state & QStyle::State_MouseOver;
 		int light = index.data(Qt::UserRole + 2).toInt();
 		QColor background = cardColor(light);
-		QColor border = selected ? option.palette.color(QPalette::Highlight) : background.lighter(hover ? 190 : 140);
+		// only the selected card has a border, a card under the mouse a faint one
+		QPen border = selected ? QPen(option.palette.color(QPalette::Highlight), 2) : hover ? QPen(background.lighter(170), 1) : QPen(Qt::NoPen);
 
 		QRectF card = QRectF(option.rect).adjusted(MARGIN_X + 0.5, MARGIN_Y + 0.5, -MARGIN_X - 0.5, -MARGIN_Y - 0.5);
-		painter->setPen(QPen(border, selected ? 2 : 1));
+		painter->setPen(border);
 		painter->setBrush(background);
 		painter->drawRoundedRect(card, 3, 3);
 
