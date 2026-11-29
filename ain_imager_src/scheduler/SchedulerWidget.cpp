@@ -334,7 +334,7 @@ private:
 	mutable QImage m_night_strip;
 
 	static const int MARGIN_X = 4;
-	static const int MARGIN_Y = 2;
+	static const int MARGIN_Y = 3;
 	static const int PADDING_X = 6;
 	static const int PADDING_Y = 4;
 	static const int LINE_GAP = 1;
