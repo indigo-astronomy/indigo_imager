@@ -37,16 +37,70 @@
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QTextStream>
+#include <QMouseEvent>
+#include <functional>
+
+/* the header card of IndigoSequence::setHeaderCard() */
+class IndigoSequenceHeaderCard : public QFrame {
+public:
+	explicit IndigoSequenceHeaderCard(QWidget *parent) : QFrame(parent) {
+	}
+	std::function<void()> activated;
+
+protected:
+	void mouseDoubleClickEvent(QMouseEvent *event) override {
+		if (event->button() == Qt::LeftButton && activated) {
+			activated();
+		}
+		event->accept();
+	}
+};
 
 IndigoSequence::IndigoSequence(QWidget *parent) : QWidget(parent), isEnabledState(true), dragSourceWidget(nullptr) {
 	layout = new QVBoxLayout(this);
 	scrollArea = new QScrollArea(this);
-	container = new QWidget(scrollArea);
+	scrollContent = new QWidget(scrollArea);
+	QVBoxLayout *scrollLayout = new QVBoxLayout(scrollContent);
+	scrollLayout->setContentsMargins(0, 0, 0, 0);
+	scrollLayout->setSpacing(0);
+	container = new QWidget(scrollContent);
 	containerLayout = new QVBoxLayout(container);
 	containerLayout->setAlignment(Qt::AlignTop);
-
 	container->setLayout(containerLayout);
-	scrollArea->setWidget(container);
+
+	// the header card: a frame like the one of the steps, aligned with them
+	headerHolder = new QWidget(scrollContent);
+	QVBoxLayout *holderLayout = new QVBoxLayout(headerHolder);
+	QMargins margins = containerLayout->contentsMargins();
+	holderLayout->setContentsMargins(margins.left() + 1, margins.top() + 1, margins.right() + 1, 0);
+	IndigoSequenceHeaderCard *card = new IndigoSequenceHeaderCard(headerHolder);
+	card->activated = [this]() { emit headerActivated(); };
+	card->setObjectName("IndigoSequenceHeader");
+	card->setStyleSheet("QFrame#IndigoSequenceHeader { background-color: #282828; border: 1px solid #292929; }");
+	QVBoxLayout *cardLayout = new QVBoxLayout(card);
+	cardLayout->setContentsMargins(8, 5, 8, 6);
+	cardLayout->setSpacing(2);
+	headerTitle = new QLabel(card);
+	headerTitle->setObjectName("IndigoSequenceHeaderTitle");
+	QFont bold = headerTitle->font();
+	bold.setBold(true);
+	headerTitle->setFont(bold);
+	headerTitle->setStyleSheet("background: transparent;");
+	headerDetails = new QLabel(card);
+	headerDetails->setObjectName("IndigoSequenceHeaderDetails");
+	headerDetails->setTextFormat(Qt::RichText);
+	headerDetails->setWordWrap(true);
+	headerDetails->setStyleSheet("background: transparent;");
+	cardLayout->addWidget(headerTitle);
+	cardLayout->addWidget(headerDetails);
+	holderLayout->addWidget(card);
+	headerHolder->setVisible(false);
+	// the prompt of an empty sequence follows the bottom of the card
+	headerHolder->installEventFilter(this);
+
+	scrollLayout->addWidget(headerHolder);
+	scrollLayout->addWidget(container, 1);
+	scrollArea->setWidget(scrollContent);
 	scrollArea->setWidgetResizable(true);
 
 	layout->addWidget(scrollArea);
@@ -408,68 +462,34 @@ void IndigoSequence::dragLeaveEvent(QDragLeaveEvent *event) {
 
 void IndigoSequence::showDropIndicator(int insertAt) {
 	const int thickness = 2;
-	const int magicOffset = 2; // Offset to make the drop indicator look better - no idea why it's needed
-	QMargins margins = layout->contentsMargins() + containerLayout->contentsMargins();
-	int spacing = containerLayout->spacing() + layout->spacing();
-	int scrollOffset = scrollArea->verticalScrollBar()->value();
-
-	if (containerLayout->count() > 0) {
-		if (insertAt < containerLayout->count()) {
-			QWidget* targetWidget = containerLayout->itemAt(insertAt)->widget();
-			QWidget* prevWidget = (insertAt > 0) ? containerLayout->itemAt(insertAt-1)->widget() : nullptr;
-
-			int yPos;
-			if (prevWidget) {
-				// Position between two widgets
-				yPos = prevWidget->geometry().bottom() + magicOffset + ((spacing + margins.bottom()) / 2);
-			} else {
-				// Position before first widget
-				yPos = targetWidget->geometry().top() - 2 * magicOffset + ((spacing + margins.top()) / 2);
-			}
-
-			dropIndicator->setGeometry(
-				margins.left() + spacing,
-				yPos - scrollOffset,
-				container->width() - (margins.left() + margins.right()),
-				thickness
-			);
-		} else {
-			// Position after last widget
-			QWidget* lastWidget = containerLayout->itemAt(containerLayout->count()-1)->widget();
-			int yPos = lastWidget->geometry().bottom() + magicOffset + ((spacing + margins.bottom()) / 2);
-
-			dropIndicator->setGeometry(
-				margins.left() + spacing,
-				yPos - scrollOffset,
-				container->width() - (margins.left() + margins.right()),
-				thickness
-			);
-		}
+	// in the coordinates of the steps, which scroll and may have the header card above them
+	QMargins margins = containerLayout->contentsMargins();
+	int spacing = containerLayout->spacing();
+	int yPos;
+	if (containerLayout->count() == 0) {
+		yPos = margins.top() / 2;
+	} else if (insertAt >= containerLayout->count()) {
+		yPos = containerLayout->itemAt(containerLayout->count() - 1)->widget()->geometry().bottom() + 1 + spacing / 2;
+	} else if (insertAt > 0) {
+		QRect previous = containerLayout->itemAt(insertAt - 1)->widget()->geometry();
+		QRect next = containerLayout->itemAt(insertAt)->widget()->geometry();
+		yPos = (previous.bottom() + next.top()) / 2 + 1;
 	} else {
-		// Empty container
-		dropIndicator->setGeometry(
-			margins.left() + spacing,
-			margins.top(),
-			container->width() - (margins.left() + margins.right()),
-			thickness
-		);
+		yPos = containerLayout->itemAt(0)->widget()->geometry().top() / 2;
 	}
+	QPoint topLeft = container->mapTo(this, QPoint(margins.left(), yPos - thickness / 2));
+	dropIndicator->setGeometry(topLeft.x(), topLeft.y(), container->width() - (margins.left() + margins.right()), thickness);
+	dropIndicator->raise();
 	dropIndicator->setVisible(true);
 }
 
 int IndigoSequence::determineInsertPosition(const QPoint &pos) {
-	QPoint dropPos = pos + QPoint(0, scrollArea->verticalScrollBar()->value());
+	// in the coordinates of the steps, which scroll and may have the header card above them
+	int y = container->mapFrom(this, pos).y();
 	int insertAt = containerLayout->count();
 	for (int i = 0; i < containerLayout->count(); ++i) {
-		QRect itemRect = containerLayout->itemAt(i)->widget()->geometry();
-		QMargins margins = containerLayout->contentsMargins();
-		int spacing = containerLayout->spacing();
-		int itemMiddle = itemRect.top() + spacing + margins.top() + itemRect.height() / 2;
-		if (dropPos.y() < itemMiddle) {
+		if (y < containerLayout->itemAt(i)->widget()->geometry().center().y()) {
 			insertAt = i;
-			break;
-		} else if (dropPos.y() < itemRect.bottom()) {
-			insertAt = i + 1;
 			break;
 		}
 	}
@@ -816,7 +836,45 @@ void IndigoSequence::saveSequence() {
 
 void IndigoSequence::resizeEvent(QResizeEvent *event) {
 	QWidget::resizeEvent(event);
-	overlayPrompt->setGeometry(scrollArea->geometry());
+	placeOverlay();
+}
+
+/* the prompt of an empty sequence covers the steps, not the header card */
+void IndigoSequence::placeOverlay() {
+	QRect area = scrollArea->geometry();
+	if (headerHolder->isVisibleTo(this)) {
+		// the gap between the card and the prompt is the one between the steps
+		int bottom = headerHolder->mapTo(this, QPoint(0, headerHolder->height())).y() + containerLayout->spacing();
+		area.setTop(qMax(area.top(), bottom));
+	}
+	overlayPrompt->setGeometry(area);
+}
+
+bool IndigoSequence::eventFilter(QObject *object, QEvent *event) {
+	if (object == headerHolder && (event->type() == QEvent::Resize || event->type() == QEvent::Move || event->type() == QEvent::Show || event->type() == QEvent::Hide)) {
+		placeOverlay();
+	}
+	return QWidget::eventFilter(object, event);
+}
+
+void IndigoSequence::setHeaderCard(const QString& title, const QList<QPair<QString, QString>>& details, const QString& toolTip) {
+	// one detail per line: the labels bold in a column, the values aligned after them
+	QString rows;
+	for (const auto& detail : details) {
+		if (detail.second.isEmpty()) continue;
+		rows += QString("<tr><td style=\"padding-right: 14px; color: #a8a8a8; font-weight: bold;\">%1</td><td>%2</td></tr>").arg(detail.first.toHtmlEscaped(), detail.second.toHtmlEscaped());
+	}
+	headerTitle->setText(title);
+	headerDetails->setText(rows.isEmpty() ? QString() : "<table cellspacing=\"0\" cellpadding=\"1\">" + rows + "</table>");
+	headerDetails->setVisible(!rows.isEmpty());
+	headerHolder->setToolTip(toolTip);
+	headerHolder->setVisible(true);
+	placeOverlay();
+}
+
+void IndigoSequence::hideHeaderCard() {
+	headerHolder->setVisible(false);
+	placeOverlay();
 }
 
 void IndigoSequence::paintEvent(QPaintEvent *event) {

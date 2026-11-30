@@ -82,6 +82,8 @@ private:
 	bool showVisual(const QString& text, QString *error, QWidget *page = nullptr, bool keepHookKeys = false);
 	/* the form shows the kind of the first goto of the steps */
 	void showGotoOfSteps();
+	/* the header of the task in the card above the steps */
+	void updateHeaderCard();
 	/* the first goto of the steps goes to the task target, added when there is none */
 	void applyTargetToSteps();
 	void showText(const QString& text);

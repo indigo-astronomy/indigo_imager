@@ -236,6 +236,11 @@ SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 	m_body = new IndigoSequence();
 	m_body->setTaskMode(true);
 	connect(m_form, &SchedulerTaskForm::targetChanged, this, &SchedulerTaskEditor::applyTargetToSteps);
+	// the steps show the header of the task in a card, a double click on it edits the header
+	connect(m_form, &SchedulerTaskForm::changed, this, &SchedulerTaskEditor::updateHeaderCard);
+	connect(m_body, &IndigoSequence::headerActivated, this, [this]() {
+		m_pages->setCurrentWidget(m_form_page);
+	});
 	connect(m_pages, &QTabWidget::currentChanged, this, &SchedulerTaskEditor::onPageChanged);
 
 	m_text = new QPlainTextEdit();
@@ -294,6 +299,20 @@ void SchedulerTaskEditor::onPageChanged() {
 	updateButtons();
 }
 
+void SchedulerTaskEditor::updateHeaderCard() {
+	QString name;
+	QList<QPair<QString, QString>> details;
+	for (const auto& key : m_form->header()) {
+		if (key.first == "task") {
+			name = key.second;
+		} else if (key.first != "observer" && key.first != "pi" && key.first != "project") {
+			// the FITS keys are on the Extra page, the others are shown as in the text of the task
+			details.append({ "@" + key.first, key.second });
+		}
+	}
+	m_body->setHeaderCard(name, details, "The scheduling of the task, double click to edit it");
+}
+
 bool SchedulerTaskEditor::isVisualMode() const {
 	return !m_text_mode;
 }
@@ -323,6 +342,7 @@ bool SchedulerTaskEditor::showVisual(const QString& text, QString *error, QWidge
 	if (!m_form->setHeader(task.header(), error, keepHookKeys)) {
 		return false;
 	}
+	updateHeaderCard();
 	if (task.body().trimmed().isEmpty()) {
 		m_body->clear();
 	} else if (!m_body->loadScriptExact(task.body(), error)) {
@@ -425,6 +445,7 @@ void SchedulerTaskEditor::newTask() {
 	m_server_name.clear();
 	m_form->reset();
 	m_form->setTaskName("New task");
+	updateHeaderCard();
 	m_body->clear();
 	m_form->setGoto(false, 1);
 	m_text_mode = false;

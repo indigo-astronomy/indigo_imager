@@ -295,6 +295,9 @@ ain_do sched_edit Test
 ain_do shot "$CASE_DIR/editor.png"
 ain_do tab Steps
 ain_do shot "$CASE_DIR/steps.png"
+check "the steps have the header of the task in a card" sched_has "SCHED StepsHeader Test | @duration 1"
+ain_do sched_header_click
+check "a double click on the card opens the scheduling of the task" sched_has "SCHED EditorPage Scheduling"
 ain_do tab Extra
 ain_do shot "$CASE_DIR/extra.png"
 ain_do tab Scheduling

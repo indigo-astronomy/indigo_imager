@@ -202,6 +202,14 @@ static void sched_dump() {
 		out(QString("SCHED Setting %1 %2 %3").arg(spin->objectName().mid(17), spin->text(), spin->isEnabled() ? "on" : "off"));
 	}
 	out(QString("SCHED EditorMode %1").arg(pages ? (pages->currentWidget() == named("SchedulerEditorText") ? "text" : "visual") : "?"));
+	out(QString("SCHED EditorPage %1").arg(pages ? pages->tabText(pages->currentIndex()) : QString("?")));
+	// the header card of the steps of the task; the Sequence tab has one too, always hidden
+	QWidget *header = editor ? editor->findChild<QWidget *>("IndigoSequenceHeader") : nullptr;
+	QLabel *header_title = editor ? editor->findChild<QLabel *>("IndigoSequenceHeaderTitle") : nullptr;
+	QLabel *header_details = editor ? editor->findChild<QLabel *>("IndigoSequenceHeaderDetails") : nullptr;
+	if (header && header_title && header_details) {
+		out(QString("SCHED StepsHeader %1 | %2").arg(header->parentWidget()->isVisibleTo(header->window()) ? header_title->text() : QString("hidden"), plain(header_details->text())));
+	}
 	for (const char *name : { "SchedulerTasks", "SchedulerPlan", "SchedulerHistory" }) {
 		QTreeWidget *tree = qobject_cast<QTreeWidget *>(named(name));
 		for (int i = 0; tree && i < tree->topLevelItemCount(); i++) {
@@ -320,6 +328,17 @@ static void run(const QString &line) {
 			}
 		}
 		out("ERROR no scheduler button " + arg);
+	} else if (cmd == "sched_header_click") {
+		// a double click on the header card of the steps
+		QWidget *editor = named("SchedulerTaskEditor");
+		QWidget *header = editor ? editor->findChild<QWidget *>("IndigoSequenceHeader") : nullptr;
+		if (header) {
+			QPoint center = header->rect().center();
+			QMouseEvent press(QEvent::MouseButtonDblClick, center, header->mapToGlobal(center), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+			QApplication::sendEvent(header, &press);
+		} else {
+			out("ERROR no header card");
+		}
 	} else if (cmd == "sched_page") {
 		// a page of the task editor, as the user picks its tab
 		QTabWidget *pages = qobject_cast<QTabWidget *>(named("SchedulerEditorPages"));

@@ -71,6 +71,12 @@ public:
 	bool isTaskMode() const { return m_taskMode; }
 	void clear();
 
+	/* A card above the steps for what the steps belong to, like the header of a
+	   scheduler task: a title and label and value pairs, one per line, empty ones are left out.
+	   It scrolls with the steps, a double click on it emits headerActivated(). */
+	void setHeaderCard(const QString& title, const QList<QPair<QString, QString>>& details, const QString& toolTip = QString());
+	void hideHeaderCard();
+
 	void setDragSourceWidget(IndigoSequenceItem* widget) { dragSourceWidget = widget; }
 	IndigoSequenceItem* getDragSourceWidget() const { return dragSourceWidget; }
 
@@ -78,6 +84,7 @@ signals:
 	void requestSequence();
 	void enable(bool enabled);
 	void setSequenceIdle();
+	void headerActivated();
 
 public slots:
 	void setEnabledState(bool enabled);
@@ -92,6 +99,8 @@ protected:
 	void resizeEvent(QResizeEvent *event) override;
 	void paintEvent(QPaintEvent *event) override;
 	void showDropIndicator(int insertAt);
+	void placeOverlay();
+	bool eventFilter(QObject *object, QEvent *event) override;
 	int determineInsertPosition(const QPoint &pos);
 	int getIndexOfItem(IndigoSequenceItem* item) const;
 
@@ -104,6 +113,11 @@ private slots:
 private:
 	QVBoxLayout *layout;
 	QScrollArea *scrollArea;
+	// the scrolled widget: the header card and the container of the steps
+	QWidget *scrollContent;
+	QWidget *headerHolder;
+	QLabel *headerTitle;
+	QLabel *headerDetails;
 	QWidget *container;
 	QVBoxLayout *containerLayout;
 	QFrame *dropIndicator;
