@@ -60,6 +60,7 @@
 #include <QTimer>
 #include <cstring>
 #include <functional>
+#include <indigo/indigo_names.h>
 #include <algorithm>
 
 #define SCHEDULER_AGENT_PREFIX     "Scheduler Agent"
@@ -67,36 +68,36 @@
 #define IMAGER_AGENT_PREFIX        "Imager Agent"
 #define MOUNT_AGENT_PREFIX         "Mount Agent"
 
-#define P_ADD_TASK         "AGENT_SCHEDULER_ADD_TASK"
-#define P_TASK_PREFIX      "AGENT_SCHEDULER_TASK_"
-#define P_DELETE_TASK      "AGENT_SCHEDULER_DELETE_TASK"
-#define P_URGENT_TASK      "AGENT_SCHEDULER_URGENT_TASK"
-#define P_TASKS            "AGENT_SCHEDULER_TASKS"
-#define P_TASK_NAME        "AGENT_SCHEDULER_TASK_NAME"
-#define P_TASK_COMMAND     "AGENT_SCHEDULER_TASK_COMMAND"
-#define P_CONTROL          "AGENT_SCHEDULER_CONTROL"
-#define P_STATE            "AGENT_SCHEDULER_STATE"
-#define P_CURRENT          "AGENT_SCHEDULER_CURRENT"
-#define P_SETTINGS         "AGENT_SCHEDULER_SETTINGS"
-#define P_HOOKS            "AGENT_SCHEDULER_HOOKS"
-#define P_NIGHT            "AGENT_SCHEDULER_NIGHT"
-#define P_STRATEGY         "AGENT_SCHEDULER_STRATEGY"
-#define P_DATA             "AGENT_SCHEDULER_DATA"
-#define P_DATA_DIR         "AGENT_SCHEDULER_DATA_DIR"
-#define P_HISTORY          "AGENT_SCHEDULER_HISTORY"
-#define P_CLEAR_HISTORY    "AGENT_SCHEDULER_CLEAR_HISTORY"
-#define P_PLAN             "AGENT_SCHEDULER_PLAN"
-#define P_SAFETY_MISSING   "AGENT_SCHEDULER_SAFETY_MISSING"
+// the names of indigo_names.h: a property or an item the agent no longer has stops the build
+#define P_ADD_TASK         AGENT_SCHEDULER_ADD_TASK_PROPERTY_NAME
+#define P_DELETE_TASK      AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME
+#define P_URGENT_TASK      AGENT_SCHEDULER_URGENT_TASK_PROPERTY_NAME
+#define P_TASKS            AGENT_SCHEDULER_TASKS_PROPERTY_NAME
+#define P_TASK_NAME        AGENT_SCHEDULER_TASK_NAME_PROPERTY_NAME
+#define P_TASK_COMMAND     AGENT_SCHEDULER_TASK_COMMAND_PROPERTY_NAME
+#define P_CONTROL          AGENT_SCHEDULER_CONTROL_PROPERTY_NAME
+#define P_STATE            AGENT_SCHEDULER_STATE_PROPERTY_NAME
+#define P_CURRENT          AGENT_SCHEDULER_CURRENT_PROPERTY_NAME
+#define P_SETTINGS         AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME
+#define P_HOOKS            AGENT_SCHEDULER_HOOKS_PROPERTY_NAME
+#define P_NIGHT            AGENT_SCHEDULER_NIGHT_PROPERTY_NAME
+#define P_STRATEGY         AGENT_SCHEDULER_STRATEGY_PROPERTY_NAME
+#define P_DATA             AGENT_SCHEDULER_DATA_PROPERTY_NAME
+#define P_DATA_DIR         AGENT_SCHEDULER_DATA_DIR_PROPERTY_NAME
+#define P_HISTORY          AGENT_SCHEDULER_HISTORY_PROPERTY_NAME
+#define P_CLEAR_HISTORY    AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME
+#define P_PLAN             AGENT_SCHEDULER_PLAN_PROPERTY_NAME
+#define P_SAFETY_MISSING   AGENT_SCHEDULER_SAFETY_MISSING_PROPERTY_NAME
 
 static const char *hook_items[][2] = {
-	{ "STARTUP", "Startup" },
-	{ "SHUTDOWN", "Shutdown" },
-	{ "NIGHT_START", "Night start" },
-	{ "NIGHT_END", "Night end" },
-	{ "IDLE", "Idle" },
-	{ "RESUME", "Resume" },
-	{ "UNSAFE", "Unsafe" },
-	{ "SAFE", "Safe" },
+	{ AGENT_SCHEDULER_HOOKS_STARTUP_ITEM_NAME, "Startup" },
+	{ AGENT_SCHEDULER_HOOKS_SHUTDOWN_ITEM_NAME, "Shutdown" },
+	{ AGENT_SCHEDULER_HOOKS_NIGHT_START_ITEM_NAME, "Night start" },
+	{ AGENT_SCHEDULER_HOOKS_NIGHT_END_ITEM_NAME, "Night end" },
+	{ AGENT_SCHEDULER_HOOKS_IDLE_ITEM_NAME, "Idle" },
+	{ AGENT_SCHEDULER_HOOKS_RESUME_ITEM_NAME, "Resume" },
+	{ AGENT_SCHEDULER_HOOKS_UNSAFE_ITEM_NAME, "Unsafe" },
+	{ AGENT_SCHEDULER_HOOKS_SAFE_ITEM_NAME, "Safe" },
 };
 
 /* a hook the agent has, all of them before its hooks arrive; an older agent has fewer */
@@ -105,9 +106,15 @@ static bool hasHook(const SchedulerProperty& hooks, const char *name) {
 }
 
 /* AGENT_SCHEDULER_TASK_<id>, a stored task, not AGENT_SCHEDULER_TASK_NAME and the like */
+static const QString& taskPrefix() {
+	// "AGENT_SCHEDULER_TASK_" of "AGENT_SCHEDULER_TASK_%d"
+	static const QString prefix = QString(AGENT_SCHEDULER_TASK_PROPERTY_NAME).section('%', 0, 0);
+	return prefix;
+}
+
 static bool isTaskProperty(const QString& name) {
-	if (!name.startsWith(P_TASK_PREFIX)) return false;
-	QString suffix = name.mid(strlen(P_TASK_PREFIX));
+	if (!name.startsWith(taskPrefix())) return false;
+	QString suffix = name.mid(taskPrefix().size());
 	bool ok;
 	suffix.toInt(&ok);
 	return ok;
@@ -707,10 +714,10 @@ bool SchedulerWidget::wantsProperty(const QString& device, const QString& name) 
 		return false;
 	}
 	if (device == mountAgent()) {
-		return name.isEmpty() || name == "GEOGRAPHIC_COORDINATES";
+		return name.isEmpty() || name == GEOGRAPHIC_COORDINATES_PROPERTY_NAME;
 	}
 	return device == imagerAgent() &&
-		(name.isEmpty() || name == "AGENT_START_PROCESS" || name == "AGENT_IMAGER_STATS" || name == "AGENT_IMAGER_BATCH");
+		(name.isEmpty() || name == AGENT_START_PROCESS_PROPERTY_NAME || name == AGENT_IMAGER_STATS_PROPERTY_NAME || name == AGENT_IMAGER_BATCH_PROPERTY_NAME);
 }
 
 bool SchedulerWidget::isRunning() const {
@@ -719,7 +726,7 @@ bool SchedulerWidget::isRunning() const {
 }
 
 QString SchedulerWidget::runningTask() const {
-	return current_run(m_properties.value(P_CURRENT).text("CURRENT")).second;
+	return current_run(m_properties.value(P_CURRENT).text(AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME)).second;
 }
 
 // MARK: Control panel
@@ -752,14 +759,14 @@ void SchedulerWidget::buildControlPanel() {
 	layout->addWidget(m_stop_button, row, 1);
 	layout->addWidget(m_abort_button, row++, 2);
 	connect(m_start_button, &QPushButton::clicked, this, [this]() {
-		send({ SchedulerRequest::switches1(selectedAgent(), P_CONTROL, "START") });
+		send({ SchedulerRequest::switches1(selectedAgent(), P_CONTROL, AGENT_SCHEDULER_CONTROL_START_ITEM_NAME) });
 	});
 	connect(m_stop_button, &QPushButton::clicked, this, [this]() {
-		send({ SchedulerRequest::switches1(selectedAgent(), P_CONTROL, "STOP") });
+		send({ SchedulerRequest::switches1(selectedAgent(), P_CONTROL, AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME) });
 	});
 	connect(m_abort_button, &QPushButton::clicked, this, [this]() {
 		if (QMessageBox::question(m_control_panel, "Abort scheduler", "Abort the running task and stop the scheduler?") == QMessageBox::Yes) {
-			send({ SchedulerRequest::switches1(selectedAgent(), P_CONTROL, "ABORT") });
+			send({ SchedulerRequest::switches1(selectedAgent(), P_CONTROL, AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME) });
 		}
 	});
 
@@ -861,7 +868,7 @@ QWidget *SchedulerWidget::buildTasksPage() {
 		QTreeWidgetItem *item = m_tasks->currentItem();
 		editTask(selectedTask(), item ? item->data(0, ROLE_NAME).toString() : QString());
 	});
-	button("Reset", "Queue the task again with its run and retry counters cleared", [this]() { taskCommand(selectedTask(), "RESET"); });
+	button("Reset", "Queue the task again with its run and retry counters cleared", [this]() { taskCommand(selectedTask(), AGENT_SCHEDULER_TASK_COMMAND_RESET_ITEM_NAME); });
 	QToolButton *remove = button("", "Delete the task; a running task is aborted first", [this]() { deleteTask(selectedTask()); });
 	remove->setIcon(QIcon(":resource/delete.png"));
 	buttons->addSpacing(12);
@@ -872,12 +879,12 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	buttons->addStretch();
 	button("Reset all", "Reset every task; the running task is left alone", [this]() {
 		if (QMessageBox::question(this, "Reset all tasks", "Reset the run and retry counters of all tasks?") == QMessageBox::Yes) {
-			send({ SchedulerRequest::switches1(selectedAgent(), P_TASK_COMMAND, "RESET_ALL") });
+			send({ SchedulerRequest::switches1(selectedAgent(), P_TASK_COMMAND, AGENT_SCHEDULER_TASK_COMMAND_RESET_ALL_ITEM_NAME) });
 		}
 	});
 	QToolButton *remove_all = button("All", "Delete every task except the hook tasks; only while the scheduler is stopped", [this]() {
 		if (QMessageBox::question(this, "Delete all tasks", "Delete all tasks except the tasks used as hooks?\n\nThis can not be undone; export the tasks first to keep them.") == QMessageBox::Yes) {
-			send({ SchedulerRequest::switches1(selectedAgent(), P_TASK_COMMAND, "DELETE_ALL") });
+			send({ SchedulerRequest::switches1(selectedAgent(), P_TASK_COMMAND, AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME) });
 		}
 	});
 	remove_all->setIcon(QIcon(":resource/delete.png"));
@@ -922,7 +929,7 @@ QWidget *SchedulerWidget::buildHistoryPage() {
 	clear->setToolTip("Start a new history and reset the urgent task counters; the agent keeps the old history in a file");
 	connect(clear, &QToolButton::clicked, this, [this]() {
 		if (QMessageBox::question(this, "Clear history", "Start a new run history?\n\nThe agent keeps the old history in a file beside its configuration.") == QMessageBox::Yes) {
-			send({ SchedulerRequest::switches1(selectedAgent(), P_CLEAR_HISTORY, "CLEAR") });
+			send({ SchedulerRequest::switches1(selectedAgent(), P_CLEAR_HISTORY, AGENT_SCHEDULER_CLEAR_HISTORY_CLEAR_ITEM_NAME) });
 		}
 	});
 	buttons->addWidget(clear);
@@ -932,20 +939,20 @@ QWidget *SchedulerWidget::buildHistoryPage() {
 
 /* the items of AGENT_SCHEDULER_SETTINGS that have a place on the page */
 static const char *setting_items[][3] = {
-	{ "NIGHT_START_OFFSET", "Night start offset (min)", "Shift of the night start for the night hooks; negative is earlier" },
-	{ "NIGHT_END_OFFSET", "Night end offset (min)", "Shift of the night end for the night hooks; negative is earlier" },
-	{ "SETTING_WEIGHT", "Setting soonest weight", "How strongly tasks whose constraints end soon are preferred within a priority class:\nup to 100 × weight points, 0 lets the level decide" },
-	{ "ALTITUDE_WEIGHT", "Altitude weight", "How strongly targets near their own culmination are preferred within a priority class:\nup to 100 × weight points, 0 lets the level decide" },
-	{ "MIN_ALTITUDE", "Minimum altitude (°)", "Targets are scheduled only above this altitude; a task's own @altitude can only raise it.\nA task whose target never gets above it is unreachable" },
-	{ "MAX_ALTITUDE", "Maximum altitude (°)", "Targets are scheduled only below this altitude, for example to avoid the zenith.\nA task whose target never gets below it is unreachable" },
-	{ "VISIBILITY_FLIP_PENALTY", "Best visibility: meridian flip penalty (min)", "Best visibility only: the minutes of full-quality imaging given up to avoid one meridian flip,\n0 switches the cost off; ignored while the flip is disabled" },
-	{ "SAFE_DELAY", "Safe delay (min)", "How long the conditions must be safe without interruption\nbefore the unsafe hold ends or a waiting start begins" },
-	{ "IDLE_HOOK_DELAY", "Idle hook delay (min)", "Time without an eligible task before the Idle hook runs" },
-	{ "IDLE_CHECK_INTERVAL", "Check interval (s)", "How often the scheduler checks the constraints while it waits,\nand checks for urgent tasks while a task runs" },
-	{ "START_TIMEOUT", "Start timeout (s)", "Time allowed for a started task's sequence to begin" },
-	{ "STOP_TIMEOUT", "Stop timeout (s)", "Time allowed for an aborted sequence and its agents to stop" },
-	{ "FRAME_OVERHEAD", "Estimate overhead per frame (s)", "Time added per frame in the duration estimate (download, saving, dithering)" },
-	{ "OPERATION_OVERHEAD", "Estimate overhead per operation (s)", "Time added per slew, centering, focus or guiding start in the duration estimate" },
+	{ AGENT_SCHEDULER_SETTINGS_NIGHT_START_OFFSET_ITEM_NAME, "Night start offset (min)", "Shift of the night start for the night hooks; negative is earlier" },
+	{ AGENT_SCHEDULER_SETTINGS_NIGHT_END_OFFSET_ITEM_NAME, "Night end offset (min)", "Shift of the night end for the night hooks; negative is earlier" },
+	{ AGENT_SCHEDULER_SETTINGS_SETTING_WEIGHT_ITEM_NAME, "Setting soonest weight", "How strongly tasks whose constraints end soon are preferred within a priority class:\nup to 100 × weight points, 0 lets the level decide" },
+	{ AGENT_SCHEDULER_SETTINGS_ALTITUDE_WEIGHT_ITEM_NAME, "Altitude weight", "How strongly targets near their own culmination are preferred within a priority class:\nup to 100 × weight points, 0 lets the level decide" },
+	{ AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME, "Minimum altitude (°)", "Targets are scheduled only above this altitude; a task's own @altitude can only raise it.\nA task whose target never gets above it is unreachable" },
+	{ AGENT_SCHEDULER_SETTINGS_MAX_ALTITUDE_ITEM_NAME, "Maximum altitude (°)", "Targets are scheduled only below this altitude, for example to avoid the zenith.\nA task whose target never gets below it is unreachable" },
+	{ AGENT_SCHEDULER_SETTINGS_VISIBILITY_FLIP_PENALTY_ITEM_NAME, "Best visibility: meridian flip penalty (min)", "Best visibility only: the minutes of full-quality imaging given up to avoid one meridian flip,\n0 switches the cost off; ignored while the flip is disabled" },
+	{ AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME, "Safe delay (min)", "How long the conditions must be safe without interruption\nbefore the unsafe hold ends or a waiting start begins" },
+	{ AGENT_SCHEDULER_SETTINGS_IDLE_HOOK_DELAY_ITEM_NAME, "Idle hook delay (min)", "Time without an eligible task before the Idle hook runs" },
+	{ AGENT_SCHEDULER_SETTINGS_IDLE_CHECK_INTERVAL_ITEM_NAME, "Check interval (s)", "How often the scheduler checks the constraints while it waits,\nand checks for urgent tasks while a task runs" },
+	{ AGENT_SCHEDULER_SETTINGS_START_TIMEOUT_ITEM_NAME, "Start timeout (s)", "Time allowed for a started task's sequence to begin" },
+	{ AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, "Stop timeout (s)", "Time allowed for an aborted sequence and its agents to stop" },
+	{ AGENT_SCHEDULER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME, "Estimate overhead per frame (s)", "Time added per frame in the duration estimate (download, saving, dithering)" },
+	{ AGENT_SCHEDULER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME, "Estimate overhead per operation (s)", "Time added per slew, centering, focus or guiding start in the duration estimate" },
 };
 
 /* a column of the page as the settings of the other tabs of Ain: bold section titles,
@@ -1035,10 +1042,10 @@ QWidget *SchedulerWidget::buildHooksPage() {
 	});
 	layout->addWidget(new QLabel("Night limit:"), row, 0, 1, 2);
 	layout->addWidget(m_night, row++, 2, 1, 2);
-	addSetting(layout, &row, "NIGHT_START_OFFSET");
-	addSetting(layout, &row, "NIGHT_END_OFFSET");
-	addSetting(layout, &row, "IDLE_HOOK_DELAY");
-	addSetting(layout, &row, "SAFE_DELAY");
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_NIGHT_START_OFFSET_ITEM_NAME);
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_NIGHT_END_OFFSET_ITEM_NAME);
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_IDLE_HOOK_DELAY_ITEM_NAME);
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_SAFE_DELAY_ITEM_NAME);
 	return makeSettingsPage(layout);
 }
 
@@ -1048,7 +1055,7 @@ QWidget *SchedulerWidget::buildSettingsPage() {
 	int row = 0;
 
 	addSection(layout, &row, "Observation data:");
-	for (const char *item : { "OBJECT", "FITS", "FOLDER" }) {
+	for (const char *item : { AGENT_SCHEDULER_DATA_OBJECT_ITEM_NAME, AGENT_SCHEDULER_DATA_FITS_ITEM_NAME, AGENT_SCHEDULER_DATA_FOLDER_ITEM_NAME }) {
 		QCheckBox *check = new QCheckBox();
 		check->setObjectName(QString("SchedulerData_") + item);
 		connect(check, &QCheckBox::clicked, this, [this]() {
@@ -1065,17 +1072,17 @@ QWidget *SchedulerWidget::buildSettingsPage() {
 		m_data[item] = check;
 		layout->addWidget(check, row++, 0, 1, 4);
 	}
-	m_data["OBJECT"]->setText("Task name as object name");
-	m_data["FITS"]->setText("Task FITS keywords (SCHTASK, SCHRUN, SCHNIGHT...)");
-	m_data["FOLDER"]->setText("Folder per task");
+	m_data[AGENT_SCHEDULER_DATA_OBJECT_ITEM_NAME]->setText("Task name as object name");
+	m_data[AGENT_SCHEDULER_DATA_FITS_ITEM_NAME]->setText("Task FITS keywords (SCHTASK, SCHRUN, SCHNIGHT...)");
+	m_data[AGENT_SCHEDULER_DATA_FOLDER_ITEM_NAME]->setText("Folder per task");
 	m_data_dir = new QLineEdit();
 	m_data_dir->setObjectName("SchedulerDataDir");
 	m_data_dir->setPlaceholderText("folder of the Imager Agent");
 	m_data_dir->setToolTip("Parent folder of the task folders on the server; empty for the folder the Imager Agent had when the scheduler was started");
 	connect(m_data_dir, &QLineEdit::editingFinished, this, [this]() {
 		QString base = m_data_dir->text().trimmed();
-		if (base != m_properties.value(P_DATA_DIR).text("BASE")) {
-			send({ SchedulerRequest::text(selectedAgent(), P_DATA_DIR, "BASE", base) });
+		if (base != m_properties.value(P_DATA_DIR).text(AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME)) {
+			send({ SchedulerRequest::text(selectedAgent(), P_DATA_DIR, AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME, base) });
 		}
 	});
 	// a path, it takes the width of the page after its label
@@ -1098,13 +1105,13 @@ QWidget *SchedulerWidget::buildSettingsPage() {
 	m_strategy_label->setToolTip(m_strategy->toolTip());
 	layout->addWidget(m_strategy_label, row, 0, 1, 2);
 	layout->addWidget(m_strategy, row++, 2, 1, 2);
-	addSetting(layout, &row, "SETTING_WEIGHT");
-	addSetting(layout, &row, "ALTITUDE_WEIGHT");
-	addSetting(layout, &row, "VISIBILITY_FLIP_PENALTY");
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_SETTING_WEIGHT_ITEM_NAME);
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_ALTITUDE_WEIGHT_ITEM_NAME);
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_VISIBILITY_FLIP_PENALTY_ITEM_NAME);
 
 	addSection(layout, &row, "Target altitude:");
-	addSetting(layout, &row, "MIN_ALTITUDE");
-	addSetting(layout, &row, "MAX_ALTITUDE");
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME);
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_MAX_ALTITUDE_ITEM_NAME);
 
 	m_safety_title = addSection(layout, &row, "Safety:");
 	m_safety_missing = new QComboBox();
@@ -1121,13 +1128,13 @@ QWidget *SchedulerWidget::buildSettingsPage() {
 	layout->addWidget(m_safety_missing, row++, 2, 1, 2);
 
 	addSection(layout, &row, "Timings:");
-	addSetting(layout, &row, "IDLE_CHECK_INTERVAL");
-	addSetting(layout, &row, "START_TIMEOUT");
-	addSetting(layout, &row, "STOP_TIMEOUT");
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_IDLE_CHECK_INTERVAL_ITEM_NAME);
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_START_TIMEOUT_ITEM_NAME);
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME);
 
 	addSection(layout, &row, "Task duration estimate:");
-	addSetting(layout, &row, "FRAME_OVERHEAD");
-	addSetting(layout, &row, "OPERATION_OVERHEAD");
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME);
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME);
 
 	// the settings of a newer agent
 	layout->addItem(new QSpacerItem(1, 10, QSizePolicy::Minimum, QSizePolicy::Fixed), row++, 0);
@@ -1272,7 +1279,7 @@ void SchedulerWidget::deleteProperty(const QString& device, const QString& name)
 		m_imager_process = SchedulerProperty();
 		m_imager_stats = SchedulerProperty();
 		m_imager_batch = SchedulerProperty();
-	} else if (device == mountAgent() && (name.isEmpty() || name == "GEOGRAPHIC_COORDINATES")) {
+	} else if (device == mountAgent() && (name.isEmpty() || name == GEOGRAPHIC_COORDINATES_PROPERTY_NAME)) {
 		m_site = SchedulerProperty();
 		updateChart();
 	}
@@ -1290,12 +1297,16 @@ static QList<QStringList> view_rows(const SchedulerProperty& property) {
 	QStringList lines;
 	if (property.name == P_TASKS) {
 		for (const SchedulerItem& item : property.items) {
-			if (item.name != "HEADER") lines.append(item.text);
+			if (item.name != AGENT_SCHEDULER_TASKS_HEADER_ITEM_NAME) lines.append(item.text);
 		}
-		return table_rows(property.text("HEADER"), lines, task_columns);
+		return table_rows(property.text(AGENT_SCHEDULER_TASKS_HEADER_ITEM_NAME), lines, task_columns);
 	}
-	lines = property.text("ENTRIES").split('\n', Qt::SkipEmptyParts);
-	return table_rows(property.text("HEADER"), lines, row_columns);
+	if (property.name == P_PLAN) {
+		lines = property.text(AGENT_SCHEDULER_PLAN_ENTRIES_ITEM_NAME).split('\n', Qt::SkipEmptyParts);
+		return table_rows(property.text(AGENT_SCHEDULER_PLAN_HEADER_ITEM_NAME), lines, row_columns);
+	}
+	lines = property.text(AGENT_SCHEDULER_HISTORY_ENTRIES_ITEM_NAME).split('\n', Qt::SkipEmptyParts);
+	return table_rows(property.text(AGENT_SCHEDULER_HISTORY_HEADER_ITEM_NAME), lines, row_columns);
 }
 
 void SchedulerWidget::handleProperty(const SchedulerProperty& property) {
@@ -1328,7 +1339,7 @@ void SchedulerWidget::handleProperty(const SchedulerProperty& property) {
 		updateChart();
 		// a stored task changed elsewhere, show it again unless it has local changes
 		if (m_editor->serverName() == property.label && !m_editor->isModified() && name != m_pending_property) {
-			QString text = property.text("TASK");
+			QString text = property.text(AGENT_SCHEDULER_TASK_TASK_ITEM_NAME);
 			if (text != m_editor->taskText()) {
 				m_editor->loadTask(text, property.label);
 				updateEditorRunning();
@@ -1388,11 +1399,11 @@ static void setProgress(QProgressBar *bar, int max, int value, const QString& fo
 }
 
 void SchedulerWidget::handleImager(const SchedulerProperty& property) {
-	if (property.name == "AGENT_START_PROCESS") {
+	if (property.name == AGENT_START_PROCESS_PROPERTY_NAME) {
 		m_imager_process = property;
-	} else if (property.name == "AGENT_IMAGER_STATS") {
+	} else if (property.name == AGENT_IMAGER_STATS_PROPERTY_NAME) {
 		m_imager_stats = property;
-	} else if (property.name == "AGENT_IMAGER_BATCH") {
+	} else if (property.name == AGENT_IMAGER_BATCH_PROPERTY_NAME) {
 		m_imager_batch = property;
 		return;
 	} else {
@@ -1402,7 +1413,7 @@ void SchedulerWidget::handleImager(const SchedulerProperty& property) {
 }
 
 void SchedulerWidget::handleMount(const SchedulerProperty& property) {
-	if (property.name == "GEOGRAPHIC_COORDINATES") {
+	if (property.name == GEOGRAPHIC_COORDINATES_PROPERTY_NAME) {
 		m_site = property;
 		updateChart();
 	}
@@ -1411,12 +1422,12 @@ void SchedulerWidget::handleMount(const SchedulerProperty& property) {
 /* The chart shows the targets of the stored tasks, the runs of the night plan, and the
    task selected in the list and the running one over the others */
 void SchedulerWidget::updateChart() {
-	if (m_site.name.isEmpty() || m_site.item("LATITUDE") == nullptr) {
+	if (m_site.name.isEmpty() || m_site.item(GEOGRAPHIC_COORDINATES_LATITUDE_ITEM_NAME) == nullptr) {
 		m_chart->setSite(false);
 	} else {
-		double longitude = m_site.number("LONGITUDE");
+		double longitude = m_site.number(GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM_NAME);
 		if (longitude > 180) longitude -= 360;
-		m_chart->setSite(true, m_site.number("LATITUDE"), longitude);
+		m_chart->setSite(true, m_site.number(GEOGRAPHIC_COORDINATES_LATITUDE_ITEM_NAME), longitude);
 	}
 
 
@@ -1472,8 +1483,8 @@ void SchedulerWidget::updateChart() {
 	m_chart->setTargets(targets);
 	// the altitude limits of the agent for every target, an older agent has none
 	const SchedulerProperty settings = m_properties.value(P_SETTINGS);
-	const SchedulerItem *min_altitude = settings.item("MIN_ALTITUDE");
-	const SchedulerItem *max_altitude = settings.item("MAX_ALTITUDE");
+	const SchedulerItem *min_altitude = settings.item(AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME);
+	const SchedulerItem *max_altitude = settings.item(AGENT_SCHEDULER_SETTINGS_MAX_ALTITUDE_ITEM_NAME);
 	m_chart->setAltitudeLimits(min_altitude ? min_altitude->number : 0, max_altitude ? max_altitude->number : 90);
 
 	// the colors of the tasks are the lights of the task list
@@ -1484,9 +1495,9 @@ void SchedulerWidget::updateChart() {
 	m_chart->setTaskStates(states);
 
 	// the night bar of the runs of the night plan
-	m_plan->setProperty("siteKnown", !m_site.name.isEmpty() && m_site.item("LATITUDE") != nullptr);
-	double longitude = m_site.number("LONGITUDE");
-	m_plan->setProperty("latitude", m_site.number("LATITUDE"));
+	m_plan->setProperty("siteKnown", !m_site.name.isEmpty() && m_site.item(GEOGRAPHIC_COORDINATES_LATITUDE_ITEM_NAME) != nullptr);
+	double longitude = m_site.number(GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM_NAME);
+	m_plan->setProperty("latitude", m_site.number(GEOGRAPHIC_COORDINATES_LATITUDE_ITEM_NAME));
 	m_plan->setProperty("longitude", longitude > 180 ? longitude - 360 : longitude);
 	m_plan->viewport()->update();
 
@@ -1538,7 +1549,7 @@ void SchedulerWidget::resetProgress() {
    The Scripting Agent runs other sequences too: its state is followed from the start of the
    sequence of a task to its end, and the end of the last task is shown until the next one. */
 void SchedulerWidget::updateTaskProgress() {
-	QString current = m_properties.value(P_CURRENT).text("CURRENT");
+	QString current = m_properties.value(P_CURRENT).text(AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME);
 	if (current != m_progress_current) {
 		if (!current.isEmpty()) {
 			// a new task: the state of the last sequence is not its own until its sequence starts
@@ -1605,17 +1616,17 @@ void SchedulerWidget::updateExposureProgress() {
 	if (!m_task_started || m_task_finished || m_imager_process.name.isEmpty()) {
 		return;
 	}
-	const SchedulerItem *exposure = m_imager_process.item("EXPOSURE");
-	int frames_complete = int(m_imager_stats.number("FRAME"));
-	int frames_total = int(m_imager_stats.number("FRAMES"));
+	const SchedulerItem *exposure = m_imager_process.item(AGENT_IMAGER_START_EXPOSURE_ITEM_NAME);
+	int frames_complete = int(m_imager_stats.number(AGENT_IMAGER_STATS_FRAME_ITEM_NAME));
+	int frames_total = int(m_imager_stats.number(AGENT_IMAGER_STATS_FRAMES_ITEM_NAME));
 	if (m_imager_process.state == SCHEDULER_BUSY) {
 		if (!exposure || !exposure->on) {
 			return;
 		}
 		m_exposure_running = true;
-		const SchedulerItem *batch_exposure = m_imager_batch.item("EXPOSURE");
+		const SchedulerItem *batch_exposure = m_imager_batch.item(AGENT_IMAGER_BATCH_EXPOSURE_ITEM_NAME);
 		int exposure_time = batch_exposure ? int(batch_exposure->target) : 1;
-		int elapsed = int(exposure_time - m_imager_stats.number("EXPOSURE"));
+		int elapsed = int(exposure_time - m_imager_stats.number(AGENT_IMAGER_STATS_EXPOSURE_ITEM_NAME));
 		setProgress(m_exposure_progress, exposure_time, qBound(0, elapsed, exposure_time), "Exposure: %v of %m seconds elapsed...");
 		if (frames_total < 0) {
 			setProgress(m_batch_progress, frames_complete, frames_complete - 1, "Batch: exposure %v complete...");
@@ -1656,8 +1667,8 @@ void SchedulerWidget::updateState() {
 	}
 	m_state_label->setText(ledHtml(connected ? state.state : SCHEDULER_IDLE) + " " + text);
 
-	QString running = current.text("CURRENT");
-	QString reason = current.text("REASON");
+	QString running = current.text(AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME);
+	QString reason = current.text(AGENT_SCHEDULER_CURRENT_REASON_ITEM_NAME);
 	QPair<QString, QString> run = current_run(running);
 	m_current_label->setText(running.isEmpty() ? QString("Running: <i>none</i>") : QString("Running: <b>%1</b> <span style=\"color: #8c8c8c;\">%2</span>").arg(run.second.toHtmlEscaped(), run.first.toHtmlEscaped()));
 	m_current_label->setVisible(connected);
@@ -1676,8 +1687,9 @@ void SchedulerWidget::updateState() {
 	m_next_label->setVisible(connected && !next.isEmpty());
 
 	m_counters_label->setText(QString("Done: %1 &nbsp; Failed: %2 &nbsp; Tasks: %3<br>Urgent done: %4 &nbsp; failed: %5")
-		.arg(int(state.number("DONE"))).arg(int(state.number("FAILED"))).arg(int(state.number("TOTAL")))
-		.arg(int(state.number("URGENT_DONE"))).arg(int(state.number("URGENT_FAILED"))));
+		.arg(int(state.number(AGENT_SCHEDULER_STATE_DONE_ITEM_NAME))).arg(int(state.number(AGENT_SCHEDULER_STATE_FAILED_ITEM_NAME)))
+		.arg(int(state.number(AGENT_SCHEDULER_STATE_TOTAL_ITEM_NAME)))
+		.arg(int(state.number(AGENT_SCHEDULER_STATE_URGENT_DONE_ITEM_NAME))).arg(int(state.number(AGENT_SCHEDULER_STATE_URGENT_FAILED_ITEM_NAME))));
 	m_counters_label->setVisible(connected);
 
 	bool busy = state.state == SCHEDULER_BUSY;
@@ -1750,7 +1762,7 @@ void SchedulerWidget::updateSettings() {
 	for (auto it = m_data.begin(); it != m_data.end(); ++it) {
 		it.value()->setChecked(data.on(it.key()));
 	}
-	if (!m_data_dir->hasFocus()) m_data_dir->setText(m_properties.value(P_DATA_DIR).text("BASE"));
+	if (!m_data_dir->hasFocus()) m_data_dir->setText(m_properties.value(P_DATA_DIR).text(AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME));
 
 	const SchedulerProperty settings = m_properties.value(P_SETTINGS);
 	// the items this version does not know, under "Other"
@@ -1828,19 +1840,21 @@ QString SchedulerWidget::taskProperty(const QString& taskName) const {
 
 QString SchedulerWidget::taskText(const QString& taskName) const {
 	QString property = taskProperty(taskName);
-	return property.isEmpty() ? QString() : m_properties.value(property).text("TASK");
+	return property.isEmpty() ? QString() : m_properties.value(property).text(AGENT_SCHEDULER_TASK_TASK_ITEM_NAME);
 }
 
 /* AGENT_SCHEDULER_TASK_12 for "#12", empty when there is no such task */
 QString SchedulerWidget::taskPropertyById(const QString& id) const {
-	QString property = P_TASK_PREFIX + id.mid(1);
-	return id.startsWith('#') && m_properties.contains(property) ? property : QString();
+	bool ok;
+	int number = id.mid(1).toInt(&ok);
+	QString property = ok ? QString::asprintf(AGENT_SCHEDULER_TASK_PROPERTY_NAME, number) : QString();
+	return id.startsWith('#') && ok && m_properties.contains(property) ? property : QString();
 }
 
 /* "#12" for the stored task with the name, empty for none */
 QString SchedulerWidget::taskId(const QString& taskName) const {
 	QString property = taskProperty(taskName);
-	return property.isEmpty() ? QString() : "#" + property.mid(strlen(P_TASK_PREFIX));
+	return property.isEmpty() ? QString() : "#" + property.mid(taskPrefix().size());
 }
 
 /* a hook names a task by its ID, so that a rename keeps it, or by its name: shown by the name */
@@ -1886,7 +1900,7 @@ void SchedulerWidget::editTask(const QString& id, const QString& name, bool urge
 		return;
 	}
 	m_tabs->setCurrentWidget(m_editor);
-	m_editor->loadTask(m_properties.value(property).text("TASK"), label);
+	m_editor->loadTask(m_properties.value(property).text(AGENT_SCHEDULER_TASK_TASK_ITEM_NAME), label);
 	updateEditorRunning();
 	handleScripting(SchedulerProperty());
 }
@@ -1898,7 +1912,7 @@ void SchedulerWidget::taskCommand(const QString& id, const QString& command) {
 	QString agent = selectedAgent();
 	// the task and the command are sent in this order, see SCHEDULER.md
 	send({
-		SchedulerRequest::text(agent, P_TASK_NAME, "NAME", id),
+		SchedulerRequest::text(agent, P_TASK_NAME, AGENT_SCHEDULER_TASK_NAME_NAME_ITEM_NAME, id),
 		SchedulerRequest::switches1(agent, P_TASK_COMMAND, command)
 	});
 }
@@ -1910,13 +1924,13 @@ void SchedulerWidget::deleteTask(const QString& id) {
 	QString property = taskPropertyById(id);
 	QString name = property.isEmpty() ? id : m_properties.value(property).label;
 	QString question = QString("Delete the task '%1'?").arg(name);
-	if (task_of(current_run(m_properties.value(P_CURRENT).text("CURRENT")).first) == id) {
+	if (task_of(current_run(m_properties.value(P_CURRENT).text(AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME)).first) == id) {
 		question += "\n\nThe task is running, it will be aborted.";
 	}
 	if (QMessageBox::question(this, "Delete task", question) != QMessageBox::Yes) {
 		return;
 	}
-	send({ SchedulerRequest::text(selectedAgent(), P_DELETE_TASK, "NAME", id) });
+	send({ SchedulerRequest::text(selectedAgent(), P_DELETE_TASK, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, id) });
 }
 
 void SchedulerWidget::onTasksContextMenu(const QPoint& pos) {
@@ -1934,7 +1948,7 @@ void SchedulerWidget::onTasksContextMenu(const QPoint& pos) {
 	menu.addAction("Edit", this, [this, id, name]() { editTask(id, name); })->setEnabled(stored);
 	menu.addAction("Save to file...", this, [this, name]() { saveTaskToFile(name); })->setEnabled(stored);
 	menu.addSeparator();
-	menu.addAction("Reset", this, [this, id]() { taskCommand(id, "RESET"); });
+	menu.addAction("Reset", this, [this, id]() { taskCommand(id, AGENT_SCHEDULER_TASK_COMMAND_RESET_ITEM_NAME); });
 	menu.addSeparator();
 	QMenu *hooks = menu.addMenu("Use as hook");
 	hooks->setEnabled(stored);
@@ -1945,7 +1959,7 @@ void SchedulerWidget::onTasksContextMenu(const QPoint& pos) {
 		bool is_hook = hookDisplay(hook_property.text(item_name)).compare(name, Qt::CaseInsensitive) == 0;
 		QAction *action = hooks->addAction(hook[1], this, [this, id, name, property, item_name, is_hook]() {
 			QList<SchedulerRequest> requests;
-			SchedulerTask task = SchedulerTask::fromText(m_properties.value(property).text("TASK"));
+			SchedulerTask task = SchedulerTask::fromText(m_properties.value(property).text(AGENT_SCHEDULER_TASK_TASK_ITEM_NAME));
 			if (!is_hook && task.value("priority").trimmed() != "hook") {
 				// @priority hook first, so that a running scheduler does not pick the task as an ordinary one
 				QStringList dropped;
@@ -1980,7 +1994,7 @@ void SchedulerWidget::onTasksContextMenu(const QPoint& pos) {
 						header.insert(at < header.size() ? at + 1 : 0, qMakePair(QString("priority"), QString("hook")));
 					}
 					task.setHeader(header);
-					requests.append(SchedulerRequest::text(selectedAgent(), property, "TASK", task.toText()));
+					requests.append(SchedulerRequest::text(selectedAgent(), property, AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, task.toText()));
 				}
 			}
 			// by the task ID, a rename keeps the hook
@@ -2062,7 +2076,7 @@ void SchedulerWidget::onImportTasks() {
 			QMessageBox::critical(this, "Import tasks", QString("Can not open %1: %2").arg(file_name, file.errorString()));
 			return;
 		}
-		requests.append(SchedulerRequest::text(selectedAgent(), P_ADD_TASK, "TASK", QTextStream(&file).readAll()));
+		requests.append(SchedulerRequest::text(selectedAgent(), P_ADD_TASK, AGENT_SCHEDULER_ADD_TASK_TASK_ITEM_NAME, QTextStream(&file).readAll()));
 	}
 	// the scheduler answers every upload with a message in the log
 	send(requests);
@@ -2076,7 +2090,8 @@ void SchedulerWidget::sendTask(const QString& property, const QString& text) {
 	m_pending_property = property;
 	m_result_property.clear();
 	m_messages.remove(property);
-	send({ SchedulerRequest::text(selectedAgent(), property, "TASK", text) });
+	// the item of AGENT_SCHEDULER_ADD_TASK, AGENT_SCHEDULER_URGENT_TASK and AGENT_SCHEDULER_TASK_<id> alike
+	send({ SchedulerRequest::text(selectedAgent(), property, AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, text) });
 }
 
 void SchedulerWidget::send(const QList<SchedulerRequest>& requests) {
