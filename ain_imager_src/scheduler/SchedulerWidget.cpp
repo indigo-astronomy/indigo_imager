@@ -60,6 +60,7 @@
 #include <QTimer>
 #include <cstring>
 #include <functional>
+#include <algorithm>
 
 #define SCHEDULER_AGENT_PREFIX     "Scheduler Agent"
 #define SCRIPTING_AGENT_PREFIX     "Scripting Agent"
@@ -70,7 +71,7 @@
 #define P_TASK_PREFIX      "AGENT_SCHEDULER_TASK_"
 #define P_DELETE_TASK      "AGENT_SCHEDULER_DELETE_TASK"
 #define P_URGENT_TASK      "AGENT_SCHEDULER_URGENT_TASK"
-#define P_TASK_STATE       "AGENT_SCHEDULER_TASK_STATE"
+#define P_TASKS            "AGENT_SCHEDULER_TASKS"
 #define P_TASK_NAME        "AGENT_SCHEDULER_TASK_NAME"
 #define P_TASK_COMMAND     "AGENT_SCHEDULER_TASK_COMMAND"
 #define P_CONTROL          "AGENT_SCHEDULER_CONTROL"
@@ -103,7 +104,7 @@ static bool hasHook(const SchedulerProperty& hooks, const char *name) {
 	return hooks.items.isEmpty() || hooks.item(name) != nullptr;
 }
 
-/* AGENT_SCHEDULER_TASK_<n>, a stored task, not AGENT_SCHEDULER_TASK_STATE and the like */
+/* AGENT_SCHEDULER_TASK_<id>, a stored task, not AGENT_SCHEDULER_TASK_NAME and the like */
 static bool isTaskProperty(const QString& name) {
 	if (!name.startsWith(P_TASK_PREFIX)) return false;
 	QString suffix = name.mid(strlen(P_TASK_PREFIX));
@@ -161,6 +162,85 @@ static void setComboItems(QComboBox *combo, const SchedulerProperty& property) {
 	combo->setEnabled(!property.items.isEmpty());
 }
 
+/* The columns of the text tables of the agent, see SCHEDULER_DATA_MODEL.md: the task list, and the
+   rows of the night plan, the timeline and the history. The lists have these columns in this order,
+   they are found by name in the HEADER the agent sends, so columns it adds later are left out. */
+static const QStringList task_columns = { "ID", "NAME", "STATE", "FLAGS", "PRIORITY", "RUNS", "RETRIES", "DURATION", "NEXT", "LAST", "REASON" };
+enum TaskColumn { T_ID, T_NAME, T_STATE, T_FLAGS, T_PRIORITY, T_RUNS, T_RETRIES, T_DURATION, T_NEXT, T_LAST, T_REASON };
+static const QStringList row_columns = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "REASON" };
+enum RowColumn { R_NIGHT, R_START, R_END, R_ID, R_NAME, R_KIND, R_PRIORITY, R_STATE, R_REPEAT, R_QUALITY, R_REASON };
+
+/* the data of a row of a list besides its columns */
+enum SchedulerRole {
+	ROLE_KEY = Qt::UserRole,	// the ID of the row, "#12" for a task, "#12.3" for a run, "E17" for an event: the selection is kept by it
+	ROLE_LIGHT = Qt::UserRole + 2,	// SchedulerState
+	ROLE_TASK = Qt::UserRole + 3,	// the task ID of the row, "#12", empty for an event: the lists select the same task
+	ROLE_NAME = Qt::UserRole + 4	// the task name
+};
+
+/* "#12.3" is a run of the task "#12", "E17" an event of no task */
+static QString task_of(const QString& id) {
+	return id.startsWith('#') ? id.section('.', 0, 0) : QString();
+}
+
+/* "#42.2 Orion Nebula", the run in progress, as its ID and the name of its task */
+static QPair<QString, QString> current_run(const QString& current) {
+	static const QRegularExpression run(R"(^(#\d+\.\d+)\s+(.*)$)");
+	QRegularExpressionMatch match = run.match(current);
+	return match.hasMatch() ? qMakePair(match.captured(1), match.captured(2)) : qMakePair(QString(), current);
+}
+
+static qint64 iso_time(const QString& text) {
+	QDateTime time = QDateTime::fromString(text, Qt::ISODate);
+	return time.isValid() ? time.toSecsSinceEpoch() : 0;
+}
+
+/* "2026-12-01 18:02-18:49", in UTC */
+static QString run_when(const QString& start, const QString& end) {
+	QDateTime from = QDateTime::fromString(start, Qt::ISODate).toUTC();
+	QDateTime to = QDateTime::fromString(end, Qt::ISODate).toUTC();
+	if (!from.isValid()) return QString();
+	return from.toString("yyyy-MM-dd HH:mm") + (to.isValid() ? to.toString("-HH:mm") : QString());
+}
+
+/* a run is Ok when it succeeded, Busy while it runs, Alert for every other result; a planned
+   run and an event are Idle */
+static int row_light(const QStringList& row) {
+	const QString& state = row[R_STATE];
+	if (state == "SUCCEEDED") return SCHEDULER_OK;
+	if (state == "RUNNING" || state == "ACTIVE") return SCHEDULER_BUSY;
+	if (state == "PLANNED" || state == "ENDED" || state.isEmpty()) return SCHEDULER_IDLE;
+	return SCHEDULER_ALERT;
+}
+
+/* a task is Busy while it runs, Ok when it is done, Alert when it failed, expired, has a script
+   error or can never run */
+static int task_light(const QStringList& row) {
+	const QString& state = row[T_STATE];
+	if (state == "RUNNING") return SCHEDULER_BUSY;
+	if (state == "DONE") return SCHEDULER_OK;
+	if (state == "FAILED" || state == "EXPIRED" || row[T_FLAGS].contains("script error") || row[T_FLAGS].contains("unreachable")) return SCHEDULER_ALERT;
+	return SCHEDULER_IDLE;
+}
+
+/* The rows of a text table in the given columns: lines of columns joined by " | ", in the order
+   of the header, the last one may contain " | " itself, "-" is an empty column */
+static QList<QStringList> table_rows(const QString& header, const QStringList& lines, const QStringList& columns) {
+	QStringList names;
+	for (const QString& name : header.split('|')) names.append(name.trimmed());
+	if (header.trimmed().isEmpty()) names = columns;
+	QList<int> at;
+	for (const QString& column : columns) at.append(names.indexOf(column));
+	QList<QStringList> rows;
+	for (const QString& line : lines) {
+		QStringList values = scheduler_label_columns(line, names.size());
+		QStringList row;
+		for (int i : at) row.append(i >= 0 ? values.value(i) : QString());
+		rows.append(row);
+	}
+	return rows;
+}
+
 /* The rows of the task list, the night plan and the history drawn as cards like the properties of
    the INDIGO Control Panel: a panel tinted by the state light with the light, the name in bold and
    the time or state on the right, the other columns below it and the reason on a line of its own.
@@ -175,7 +255,8 @@ public:
 
 	QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
 		QFontMetrics metrics(option.font);
-		int lines = reason(index).isEmpty() ? 2 : 3;
+		// an event that ended has no details, its reason is the second line
+		int lines = reason(index).isEmpty() || !hasDetails(index) ? 2 : 3;
 		// below the bar as much room as on the right of the card
 		int bar = hasRun(index) ? BAR_GAP + BAR_HEIGHT + PADDING_X - PADDING_Y : 0;
 		return QSize(200, 2 * MARGIN_Y + 2 * PADDING_Y + lines * metrics.height() + (lines - 1) * LINE_GAP + bar);
@@ -191,7 +272,7 @@ public:
 		bool enabled = option.state & QStyle::State_Enabled;
 		bool selected = option.state & QStyle::State_Selected;
 		bool hover = option.state & QStyle::State_MouseOver;
-		int light = index.data(Qt::UserRole + 2).toInt();
+		int light = index.data(ROLE_LIGHT).toInt();
 		QColor background = cardColor(light);
 		// only the selected card has a border, a card under the mouse a faint one
 		QPen border = selected ? QPen(option.palette.color(QPalette::Highlight), 2) : hover ? QPen(background.lighter(170), 1) : QPen(Qt::NoPen);
@@ -208,13 +289,13 @@ public:
 		QRect content = card.toRect().adjusted(PADDING_X, PADDING_Y, -PADDING_X, -PADDING_Y);
 		int line = metrics.height() + LINE_GAP;
 
-		// first line: the light, the name and on the right the time or the state
+		// first line: the light, the name and its ID, on the right the time or the state
 		QRect first(content.left(), content.top(), content.width(), metrics.height());
 		QIcon icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
 		int led_size = 10;
 		icon.paint(painter, QRect(first.left(), first.center().y() - led_size / 2 + 1, led_size, led_size));
 		first.setLeft(first.left() + led_size + 6);
-		QString right = column(index, m_kind == TaskCard ? 1 : 0);
+		QString right = m_kind == TaskCard ? column(index, T_STATE) : run_when(column(index, R_START), column(index, R_END));
 		if (m_kind != TaskCard && !right.isEmpty()) right += " UTC";
 		int right_width = right.isEmpty() ? 0 : qMin(metrics.horizontalAdvance(right) + 2, first.width() / 2);
 		painter->setPen(enabled ? stateTextColor(light, text) : text);
@@ -225,8 +306,15 @@ public:
 		painter->setFont(bold);
 		painter->setPen(text);
 		QRect name_rect = first.adjusted(0, 0, -(right_width + (right_width ? 12 : 0)), 0);
-		painter->drawText(name_rect, Qt::AlignLeft | Qt::AlignVCenter, bold_metrics.elidedText(title(index), Qt::ElideRight, name_rect.width()));
+		QString name = bold_metrics.elidedText(title(index), Qt::ElideRight, name_rect.width());
+		painter->drawText(name_rect, Qt::AlignLeft | Qt::AlignVCenter, name);
 		painter->setFont(option.font);
+		QString id = column(index, m_kind == TaskCard ? int(T_ID) : int(R_ID));
+		int id_left = name_rect.left() + bold_metrics.horizontalAdvance(name) + 6;
+		if (!id.isEmpty() && id_left < name_rect.right()) {
+			painter->setPen(dim);
+			painter->drawText(QRect(id_left, name_rect.top(), name_rect.right() - id_left, name_rect.height()), Qt::AlignLeft | Qt::AlignVCenter, metrics.elidedText(id, Qt::ElideRight, name_rect.right() - id_left));
+		}
 
 		// second line: the other columns, a label only where the value does not say what it is
 		QRect second(content.left() + led_size + 6, content.top() + line, content.width() - led_size - 6, metrics.height());
@@ -254,7 +342,7 @@ public:
 		// third line: the reason, the tooltip has all of it
 		QString why = reason(index);
 		if (!why.isEmpty()) {
-			QRect third(second.left(), content.top() + 2 * line, second.width(), metrics.height());
+			QRect third(second.left(), content.top() + (hasDetails(index) ? 2 : 1) * line, second.width(), metrics.height());
 			QFont italic = option.font;
 			italic.setItalic(true);
 			painter->setFont(italic);
@@ -363,27 +451,43 @@ private:
 	}
 
 	QString title(const QModelIndex& index) const {
-		return column(index, m_kind == TaskCard ? 0 : 1);
+		if (m_kind == TaskCard) return column(index, T_NAME);
+		// an event has no task: the hold of unsafe conditions or the scheduler stopped
+		QString kind = column(index, R_KIND);
+		if (kind == "hold") return "Unsafe hold";
+		if (kind == "stopped") return "Stopped";
+		return column(index, R_NAME);
 	}
 
 	QList<QPair<QString, QString>> details(const QModelIndex& index) const {
 		switch (m_kind) {
-			case TaskCard:
-				// "retries left 2" and "1h30 estimate" say what they are
-				return { { "Priority", column(index, 2) }, run(column(index, 3)), { "", column(index, 4) }, { "", column(index, 5) } };
+			case TaskCard: {
+				// "1h30 estimate" says what it is; the flags, like "disabled" or "unplanned", last
+				QString next = column(index, T_NEXT);
+				if (!next.isEmpty()) next = QDateTime::fromString(next, Qt::ISODate).toUTC().toString("HH:mm") + " UTC";
+				return { { "Priority", column(index, T_PRIORITY) }, { "runs", column(index, T_RUNS) }, { "retries left", column(index, T_RETRIES) },
+					{ "", column(index, T_DURATION) }, { "next", next }, { "", column(index, T_FLAGS).replace(",", ", ") } };
+			}
 			case PlanCard:
 				// a run has the night bar in place of the reason line, its reason, like a meridian flip, is a detail
-				return { { "Priority", column(index, 3) }, run(column(index, 2)), { "", column(index, 4) }, { "", column(index, 5) } };
-			default:
-				// the columns of the plan: the priority, like "normal 50", "urgent" or "hook night end", "run 1/3" or empty for a hook, and the result
-				return { { "Priority", column(index, 3) }, run(column(index, 2)), { "", column(index, 4) } };
+				return { { "Priority", column(index, R_PRIORITY) }, { "run", column(index, R_REPEAT) }, { "quality", column(index, R_QUALITY) },
+					{ "", column(index, R_STATE) }, { "", column(index, R_REASON) } };
+			default: {
+				// the priority, like "normal 50", "urgent" or "hook night end", the repeats done when it ran and the result;
+				// an event that ended has only its time and its reason
+				QString state = column(index, R_STATE);
+				if (state == "ENDED") state.clear();
+				return { { "Priority", column(index, R_PRIORITY) }, { "run", column(index, R_REPEAT) }, { "quality", column(index, R_QUALITY) },
+					{ "", state } };
+			}
 		}
 	}
 
-	/* "run 1/3" as a dim "run" and its numbers, like the label of the priority */
-	static QPair<QString, QString> run(const QString& text) {
-		if (text.startsWith("run ")) return { "run", text.mid(4) };
-		return { "", text };
+	bool hasDetails(const QModelIndex& index) const {
+		for (const auto& part : details(index)) {
+			if (!part.second.isEmpty()) return true;
+		}
+		return false;
 	}
 
 	/* a planned or a running run of the night plan, the plan lists only those */
@@ -391,25 +495,14 @@ private:
 		return m_kind == PlanCard && runTimes(index).first > 0;
 	}
 
-	/* the start and the end of a run, "yyyy-MM-dd HH:mm-HH:mm" in UTC; a run that ends before it starts ends the next day */
 	static QPair<qint64, qint64> runTimes(const QModelIndex& index) {
-		static const QRegularExpression when(R"(^(\d{4}-\d\d-\d\d) (\d\d:\d\d)-(\d\d:\d\d)$)");
-		QRegularExpressionMatch match = when.match(column(index, 0));
-		if (!match.hasMatch()) {
-			return qMakePair(qint64(0), qint64(0));
-		}
-		QDateTime start = QDateTime::fromString(match.captured(1) + " " + match.captured(2), "yyyy-MM-dd HH:mm");
-		QDateTime end = QDateTime::fromString(match.captured(1) + " " + match.captured(3), "yyyy-MM-dd HH:mm");
-		start.setTimeSpec(Qt::UTC);
-		end.setTimeSpec(Qt::UTC);
-		if (end < start) end = end.addDays(1);
-		return qMakePair(start.toSecsSinceEpoch(), end.toSecsSinceEpoch());
+		return qMakePair(iso_time(column(index, R_START)), iso_time(column(index, R_END)));
 	}
 
 	QString reason(const QModelIndex& index) const {
 		switch (m_kind) {
-			case TaskCard: return column(index, 6);
-			case HistoryCard: return column(index, 5);
+			case TaskCard: return column(index, T_REASON);
+			case HistoryCard: return column(index, R_REASON);
 			default: return QString();
 		}
 	}
@@ -484,26 +577,23 @@ static QTreeWidget *makeList(const QStringList& columns, SchedulerCardDelegate::
 	return list;
 }
 
-/* rebuilds a list from the items of a list property, keeping the selected and the visible row */
-static void fillList(QTreeWidget *list, const SchedulerProperty *property, int nameColumn, std::function<QStringList(const QStringList&)> columns) {
+/* rebuilds a list from the rows of a text table, in the columns of the list, keeping the selected
+   and the visible row; the rows of a task have its ID and name in these columns */
+static void fillList(QTreeWidget *list, const QList<QStringList>& rows, int idColumn, int nameColumn, int (*light)(const QStringList&)) {
 	QString selected = list->property("selectedName").toString();
 	int scroll = list->verticalScrollBar() ? list->verticalScrollBar()->value() : 0;
 	list->setProperty("rebuilding", true);
 	list->clear();
-	if (property == nullptr) {
-		list->setProperty("rebuilding", false);
-		return;
-	}
 	QTreeWidgetItem *current = nullptr;
-	for (const SchedulerItem& item : property->items) {
-		// as many columns as the list has, the last one keeps its separators
-		QStringList label = scheduler_label_columns(item.label, list->columnCount());
-		QTreeWidgetItem *row = new QTreeWidgetItem(columns(label));
-		QString name = label.value(nameColumn);
-		row->setData(0, Qt::UserRole, name);
-		row->setData(0, Qt::UserRole + 1, item.name);
-		row->setData(0, Qt::UserRole + 2, item.light);
-		row->setIcon(0, led(item.light));
+	for (const QStringList& columns : rows) {
+		QTreeWidgetItem *row = new QTreeWidgetItem(columns);
+		QString id = columns.value(idColumn);
+		int state = light(columns);
+		row->setData(0, ROLE_KEY, id);
+		row->setData(0, ROLE_TASK, task_of(id));
+		row->setData(0, ROLE_NAME, columns.value(nameColumn));
+		row->setData(0, ROLE_LIGHT, state);
+		row->setIcon(0, led(state));
 		// the card cuts long texts, the tooltip has every column with its title
 		QStringList tooltip;
 		for (int c = 0; c < row->columnCount(); c++) {
@@ -513,7 +603,7 @@ static void fillList(QTreeWidget *list, const SchedulerProperty *property, int n
 		}
 		row->setToolTip(0, tooltip.join("<br>"));
 		list->addTopLevelItem(row);
-		if (!selected.isEmpty() && name == selected && current == nullptr) {
+		if (!selected.isEmpty() && id == selected && current == nullptr) {
 			current = row;
 		}
 	}
@@ -524,6 +614,16 @@ static void fillList(QTreeWidget *list, const SchedulerProperty *property, int n
 		list->verticalScrollBar()->setValue(scroll);
 	}
 	list->setProperty("rebuilding", false);
+}
+
+/* "Next run" for "NEXT_RUN", the titles of the tooltips */
+static QStringList column_titles(const QStringList& columns) {
+	QStringList titles;
+	for (const QString& column : columns) {
+		QString title = column == "ID" ? column : column.toLower().replace('_', ' ');
+		titles.append(title.left(1).toUpper() + title.mid(1));
+	}
+	return titles;
 }
 
 SchedulerWidget::SchedulerWidget(QWidget *parent) : QWidget(parent) {
@@ -619,7 +719,7 @@ bool SchedulerWidget::isRunning() const {
 }
 
 QString SchedulerWidget::runningTask() const {
-	return m_properties.value(P_CURRENT).text("CURRENT");
+	return current_run(m_properties.value(P_CURRENT).text("CURRENT")).second;
 }
 
 // MARK: Control panel
@@ -731,10 +831,10 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	QBoxLayout *layout;
 	QFrame *page = makePage(&layout);
 
-	m_tasks = makeList({ "Task", "State", "Priority", "Runs", "Retries", "Duration", "Reason" }, SchedulerCardDelegate::TaskCard);
+	m_tasks = makeList(column_titles(task_columns), SchedulerCardDelegate::TaskCard);
 	m_tasks->setObjectName("SchedulerTasks");
 	m_tasks->setContextMenuPolicy(Qt::CustomContextMenu);
-	m_tasks->setToolTip("The tasks in list order; the list order only breaks ties of priority and sky score.\nDouble click a task to edit it, press Escape, click the empty space or Ctrl+click the selected task to clear the selection.");
+	m_tasks->setToolTip("The tasks in the order they were added; of tasks with the same priority and sky score the older one runs first.\nDouble click a task to edit it, press Escape, click the empty space or Ctrl+click the selected task to clear the selection.");
 	connect(m_tasks, &QTreeWidget::itemActivated, this, &SchedulerWidget::onTaskActivated);
 	m_chart->setAccentSource(m_tasks);
 	connect(m_tasks, &QTreeWidget::currentItemChanged, this, [this]() { selectionChanged(m_tasks); });
@@ -757,12 +857,11 @@ QWidget *SchedulerWidget::buildTasksPage() {
 		}
 		m_tabs->setCurrentWidget(m_editor);
 	});
-	button("Edit", "Open the selected task in the editor", [this]() { editTask(selectedTask()); });
+	button("Edit", "Open the selected task in the editor", [this]() {
+		QTreeWidgetItem *item = m_tasks->currentItem();
+		editTask(selectedTask(), item ? item->data(0, ROLE_NAME).toString() : QString());
+	});
 	button("Reset", "Queue the task again with its run and retry counters cleared", [this]() { taskCommand(selectedTask(), "RESET"); });
-	QToolButton *up = button("", "Move up; the order only breaks ties", [this]() { taskCommand(selectedTask(), "MOVE_UP"); });
-	up->setIcon(QIcon(":resource/arrow-up.png"));
-	QToolButton *down = button("", "Move down; the order only breaks ties", [this]() { taskCommand(selectedTask(), "MOVE_DOWN"); });
-	down->setIcon(QIcon(":resource/arrow-down.png"));
 	QToolButton *remove = button("", "Delete the task; a running task is aborted first", [this]() { deleteTask(selectedTask()); });
 	remove->setIcon(QIcon(":resource/delete.png"));
 	buttons->addSpacing(12);
@@ -788,7 +887,7 @@ QWidget *SchedulerWidget::buildTasksPage() {
 }
 
 QWidget *SchedulerWidget::buildPlanPage() {
-	m_plan = makeList({ "When (UTC)", "Task", "Run", "Priority", "State", "Reason" }, SchedulerCardDelegate::PlanCard);
+	m_plan = makeList(column_titles(row_columns), SchedulerCardDelegate::PlanCard);
 	m_plan->setObjectName("SchedulerPlan");
 	// the present time of the night bars
 	QTimer *night_timer = new QTimer(m_plan);
@@ -796,7 +895,7 @@ QWidget *SchedulerWidget::buildPlanPage() {
 	night_timer->start(60 * 1000);
 	m_plan->setToolTip("The forecast of the rest of the night: it assumes every run succeeds and takes its expected duration.\nDouble click a run to edit its task, press Escape, click the empty space or Ctrl+click the selected run to clear the selection.");
 	connect(m_plan, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item) {
-		editTask(item->data(0, Qt::UserRole).toString());
+		editTask(item->data(0, ROLE_TASK).toString(), item->data(0, ROLE_NAME).toString());
 	});
 	connect(m_plan, &QTreeWidget::currentItemChanged, this, [this]() { selectionChanged(m_plan); });
 	QBoxLayout *layout;
@@ -808,21 +907,21 @@ QWidget *SchedulerWidget::buildPlanPage() {
 QWidget *SchedulerWidget::buildHistoryPage() {
 	QBoxLayout *layout;
 	QFrame *page = makePage(&layout);
-	m_history = makeList({ "When (UTC)", "Task", "Run", "Priority", "Result", "Reason" }, SchedulerCardDelegate::HistoryCard);
+	m_history = makeList(column_titles(row_columns), SchedulerCardDelegate::HistoryCard);
 	m_history->setObjectName("SchedulerHistory");
-	m_history->setToolTip("The finished runs, newest first.\nDouble click a run to edit its task.");
+	m_history->setToolTip("The finished runs and the unsafe holds and stops of the last nights, newest first.\nDouble click a run to edit its task.");
 	connect(m_history, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item) {
-		// the history has the name of the task when it ran, and if it was an urgent one: "urgent" as its priority
-		editTask(item->data(0, Qt::UserRole).toString(), item->text(3) == "urgent");
+		// the history has the task ID, also of a renamed task, and the name the task had when it ran
+		editTask(item->data(0, ROLE_TASK).toString(), item->data(0, ROLE_NAME).toString(), item->text(R_KIND) == "urgent");
 	});
 	layout->addWidget(m_history);
 	QHBoxLayout *buttons = new QHBoxLayout();
 	buttons->addStretch();
 	QToolButton *clear = new QToolButton();
 	clear->setText("Clear history");
-	clear->setToolTip("Remove all entries and reset the urgent task counters");
+	clear->setToolTip("Start a new history and reset the urgent task counters; the agent keeps the old history in a file");
 	connect(clear, &QToolButton::clicked, this, [this]() {
-		if (QMessageBox::question(this, "Clear history", "Remove all entries of the run history?") == QMessageBox::Yes) {
+		if (QMessageBox::question(this, "Clear history", "Start a new run history?\n\nThe agent keeps the old history in a file beside its configuration.") == QMessageBox::Yes) {
 			send({ SchedulerRequest::switches1(selectedAgent(), P_CLEAR_HISTORY, "CLEAR") });
 		}
 	});
@@ -1048,7 +1147,7 @@ void SchedulerWidget::sendHooks() {
 	bool changed = false;
 	for (const auto& hook : hook_items) {
 		if (!hasHook(hooks, hook[0])) continue;
-		QString value = m_hooks[hook[0]]->currentText().trimmed();
+		QString value = hookValue(m_hooks[hook[0]]->currentText());
 		changed |= value != hooks.text(hook[0]);
 		items.append(hook[0]);
 		values.append(value);
@@ -1086,6 +1185,7 @@ void SchedulerWidget::onAgentSelected(int index) {
 
 void SchedulerWidget::clearAgent() {
 	m_properties.clear();
+	m_rows.clear();
 	m_sequence_state = SchedulerProperty();
 	m_step_state = SchedulerProperty();
 	m_loop_state = SchedulerProperty();
@@ -1154,10 +1254,12 @@ void SchedulerWidget::deleteProperty(const QString& device, const QString& name)
 		if (name.isEmpty()) {
 			// the agent is gone, or the host clears it
 			m_properties.clear();
+			m_rows.clear();
 		} else {
 			m_properties.remove(name);
+			m_rows.remove(name);
 		}
-		// a list property is deleted to be defined again with new labels, it is shown again then
+		// the task list is deleted to be defined again with a new task, it is shown again then
 		if (name.isEmpty()) {
 			updateState();
 			updateTasks();
@@ -1182,36 +1284,32 @@ void SchedulerWidget::deleteProperty(const QString& device, const QString& name)
 	}
 }
 
-/* AGENT_SCHEDULER_HISTORY is a text with one line per run, oldest first, in the columns of the
-   night plan; the lines become items like the lights of an older agent, Ok for a success and
-   Alert for every other result, as in the timeline of the agent */
-static SchedulerProperty history_runs(const SchedulerProperty& property) {
-	const SchedulerItem *entries = property.item("ENTRIES");
-	if (entries == nullptr) {
-		return property;
+/* The rows of AGENT_SCHEDULER_TASKS, one item per task after the HEADER, and of AGENT_SCHEDULER_PLAN
+   and AGENT_SCHEDULER_HISTORY, the lines of ENTRIES, oldest first */
+static QList<QStringList> view_rows(const SchedulerProperty& property) {
+	QStringList lines;
+	if (property.name == P_TASKS) {
+		for (const SchedulerItem& item : property.items) {
+			if (item.name != "HEADER") lines.append(item.text);
+		}
+		return table_rows(property.text("HEADER"), lines, task_columns);
 	}
-	SchedulerProperty runs = property;
-	runs.items.clear();
-	const QStringList lines = entries->text.split('\n', Qt::SkipEmptyParts);
-	for (int i = 0; i < lines.size(); i++) {
-		SchedulerItem item;
-		item.name = QString("RUN_%1").arg(i + 1);
-		item.label = lines[i];
-		item.light = scheduler_label_columns(lines[i]).value(4) == "SUCCEEDED" ? SCHEDULER_OK : SCHEDULER_ALERT;
-		runs.items.append(item);
-	}
-	return runs;
+	lines = property.text("ENTRIES").split('\n', Qt::SkipEmptyParts);
+	return table_rows(property.text("HEADER"), lines, row_columns);
 }
 
 void SchedulerWidget::handleProperty(const SchedulerProperty& property) {
-	m_properties[property.name] = property.name == P_HISTORY ? history_runs(property) : property;
+	m_properties[property.name] = property;
 	const QString& name = property.name;
+	if (name == P_TASKS || name == P_PLAN || name == P_HISTORY) {
+		m_rows[name] = view_rows(property);
+	}
 	if (name == P_STATE || name == P_CURRENT) {
 		updateState();
 		updateEditorRunning();
 		updateTaskProgress();
 		updateChart();
-	} else if (name == P_TASK_STATE) {
+	} else if (name == P_TASKS) {
 		updateTasks();
 		updateChart();
 	} else if (name == P_PLAN) {
@@ -1322,25 +1420,17 @@ void SchedulerWidget::updateChart() {
 	}
 
 
-	// the plan and the history have "yyyy-MM-dd HH:mm-HH:mm | name | ...", a run that ends before it starts ends the next day
+	// the runs of the plan and the history, an event has no target
 	auto runs = [this](const char *property) {
-		static const QRegularExpression when(R"(^(\d{4}-\d\d-\d\d) (\d\d:\d\d)-(\d\d:\d\d)$)");
 		QList<SchedulerSkyChart::Run> runs;
-		for (const SchedulerItem& item : m_properties.value(property).items) {
-			QStringList columns = scheduler_label_columns(item.label);
-			QRegularExpressionMatch match = when.match(columns.value(0).trimmed());
-			if (!match.hasMatch()) continue;
-			QDateTime start = QDateTime::fromString(match.captured(1) + " " + match.captured(2), "yyyy-MM-dd HH:mm");
-			QDateTime end = QDateTime::fromString(match.captured(1) + " " + match.captured(3), "yyyy-MM-dd HH:mm");
-			start.setTimeSpec(Qt::UTC);
-			end.setTimeSpec(Qt::UTC);
-			if (end < start) end = end.addDays(1);
+		for (const QStringList& row : m_rows.value(property)) {
+			if (row[R_KIND] == "hold" || row[R_KIND] == "stopped") continue;
 			SchedulerSkyChart::Run run;
-			run.name = columns.value(1).trimmed();
-			run.start = start.toSecsSinceEpoch();
-			run.end = end.toSecsSinceEpoch();
-			run.state = item.light;
-			runs.append(run);
+			run.name = row[R_NAME];
+			run.start = iso_time(row[R_START]);
+			run.end = iso_time(row[R_END]);
+			run.state = row_light(row);
+			if (run.start > 0 && run.end > 0) runs.append(run);
 		}
 		return runs;
 	};
@@ -1388,8 +1478,8 @@ void SchedulerWidget::updateChart() {
 
 	// the colors of the tasks are the lights of the task list
 	QMap<QString, int> states;
-	for (const SchedulerItem& item : m_properties.value(P_TASK_STATE).items) {
-		states[scheduler_label_columns(item.label).value(0)] = item.light;
+	for (const QStringList& row : m_rows.value(P_TASKS)) {
+		states[row[T_NAME]] = task_light(row);
 	}
 	m_chart->setTaskStates(states);
 
@@ -1403,7 +1493,7 @@ void SchedulerWidget::updateChart() {
 	QStringList highlighted;
 	// the task selected in the task list or in the night plan, the lists select the same task
 	QTreeWidgetItem *selected = m_tasks->currentItem() ? m_tasks->currentItem() : m_plan->currentItem();
-	if (selected && !selected->data(0, Qt::UserRole).toString().isEmpty()) highlighted << selected->data(0, Qt::UserRole).toString();
+	if (selected && !selected->data(0, ROLE_NAME).toString().isEmpty()) highlighted << selected->data(0, ROLE_NAME).toString();
 	m_chart->setHighlighted(highlighted);
 }
 
@@ -1414,12 +1504,12 @@ void SchedulerWidget::selectionChanged(QTreeWidget *from) {
 		return;
 	}
 	QTreeWidget *other = from == m_tasks ? m_plan : m_tasks;
-	QString name = from->currentItem() ? from->currentItem()->data(0, Qt::UserRole).toString() : QString();
+	QString task = from->currentItem() ? from->currentItem()->data(0, ROLE_TASK).toString() : QString();
 	QTreeWidgetItem *current = other->currentItem();
-	if (!current || current->data(0, Qt::UserRole).toString() != name) {
+	if (!current || current->data(0, ROLE_TASK).toString() != task) {
 		QTreeWidgetItem *match = nullptr;
-		for (int i = 0; !name.isEmpty() && i < other->topLevelItemCount() && !match; i++) {
-			if (other->topLevelItem(i)->data(0, Qt::UserRole).toString() == name) match = other->topLevelItem(i);
+		for (int i = 0; !task.isEmpty() && i < other->topLevelItemCount() && !match; i++) {
+			if (other->topLevelItem(i)->data(0, ROLE_TASK).toString() == task) match = other->topLevelItem(i);
 		}
 		m_syncing_selection = true;
 		if (match) {
@@ -1431,7 +1521,7 @@ void SchedulerWidget::selectionChanged(QTreeWidget *from) {
 		}
 		m_syncing_selection = false;
 		// kept by name when the agent redefines the list
-		other->setProperty("selectedName", match ? QVariant(name) : QVariant());
+		other->setProperty("selectedName", match ? match->data(0, ROLE_KEY) : QVariant());
 	}
 	updateChart();
 }
@@ -1568,18 +1658,17 @@ void SchedulerWidget::updateState() {
 
 	QString running = current.text("CURRENT");
 	QString reason = current.text("REASON");
-	m_current_label->setText(running.isEmpty() ? QString("Running: <i>none</i>") : QString("Running: <b>%1</b>").arg(running.toHtmlEscaped()));
+	QPair<QString, QString> run = current_run(running);
+	m_current_label->setText(running.isEmpty() ? QString("Running: <i>none</i>") : QString("Running: <b>%1</b> <span style=\"color: #8c8c8c;\">%2</span>").arg(run.second.toHtmlEscaped(), run.first.toHtmlEscaped()));
 	m_current_label->setVisible(connected);
 	m_reason_label->setText(QString("Waiting: %1").arg(reason.toHtmlEscaped()));
 	// the reason is why nothing runs now, it is stale while the scheduler is stopped
 	m_reason_label->setVisible(connected && state.state == SCHEDULER_BUSY && running.isEmpty() && !reason.isEmpty());
 
 	QString next;
-	const SchedulerProperty plan = m_properties.value(P_PLAN);
-	for (const SchedulerItem& item : plan.items) {
-		QStringList columns = scheduler_label_columns(item.label);
-		if (columns[4] == "PLANNED") {
-			next = QString("Next: <b>%1</b> %2").arg(columns[1].toHtmlEscaped(), columns[0].toHtmlEscaped());
+	for (const QStringList& row : m_rows.value(P_PLAN)) {
+		if (row[R_STATE] == "PLANNED") {
+			next = QString("Next: <b>%1</b> %2").arg(row[R_NAME].toHtmlEscaped(), run_when(row[R_START], row[R_END]).toHtmlEscaped());
 			break;
 		}
 	}
@@ -1604,11 +1693,7 @@ void SchedulerWidget::updateState() {
 }
 
 void SchedulerWidget::updateTasks() {
-	const SchedulerProperty *property = m_properties.contains(P_TASK_STATE) ? &m_properties[P_TASK_STATE] : nullptr;
-	fillList(m_tasks, property, 0, [](const QStringList& c) {
-		// the reason of an unplanned or unreachable task is the last column, empty from an older agent
-		return QStringList{ c[0], c[1], c[2], c[3], c[4], c[5], c[6] };
-	});
+	fillList(m_tasks, m_rows.value(P_TASKS), T_ID, T_NAME, task_light);
 
 	// the hook choices are the stored task names
 	QStringList names = storedTaskNames();
@@ -1624,17 +1709,14 @@ void SchedulerWidget::updateTasks() {
 }
 
 void SchedulerWidget::updatePlan() {
-	const SchedulerProperty *property = m_properties.contains(P_PLAN) ? &m_properties[P_PLAN] : nullptr;
-	fillList(m_plan, property, 1, [](const QStringList& c) {
-		return QStringList{ c[0], c[1], c[2], c[3], c[4], c[5] };
-	});
+	fillList(m_plan, m_rows.value(P_PLAN), R_ID, R_NAME, row_light);
 }
 
 void SchedulerWidget::updateHistory() {
-	const SchedulerProperty *property = m_properties.contains(P_HISTORY) ? &m_properties[P_HISTORY] : nullptr;
-	fillList(m_history, property, 1, [](const QStringList& c) {
-		return QStringList{ c[0], c[1], c[2], c[3], c[4], c[5] };
-	});
+	// newest first
+	QList<QStringList> rows = m_rows.value(P_HISTORY);
+	std::reverse(rows.begin(), rows.end());
+	fillList(m_history, rows, R_ID, R_NAME, row_light);
 }
 
 void SchedulerWidget::updateSettings() {
@@ -1661,7 +1743,7 @@ void SchedulerWidget::updateSettings() {
 		bool shown = hasHook(hooks, it.key().toUtf8().constData());
 		it.value()->setVisible(shown);
 		m_hook_labels[it.key()]->setVisible(shown);
-		if (!it.value()->lineEdit()->hasFocus()) it.value()->setCurrentText(hooks.text(it.key()));
+		if (!it.value()->lineEdit()->hasFocus()) it.value()->setCurrentText(hookDisplay(hooks.text(it.key())));
 	}
 
 	const SchedulerProperty data = m_properties.value(P_DATA);
@@ -1719,8 +1801,7 @@ void SchedulerWidget::updateSettings() {
 }
 
 void SchedulerWidget::updateEditorRunning() {
-	QString running = m_properties.value(P_CURRENT).text("CURRENT");
-	m_editor->setRunningTask(running);
+	m_editor->setRunningTask(runningTask());
 }
 
 // MARK: Tasks
@@ -1750,29 +1831,54 @@ QString SchedulerWidget::taskText(const QString& taskName) const {
 	return property.isEmpty() ? QString() : m_properties.value(property).text("TASK");
 }
 
+/* AGENT_SCHEDULER_TASK_12 for "#12", empty when there is no such task */
+QString SchedulerWidget::taskPropertyById(const QString& id) const {
+	QString property = P_TASK_PREFIX + id.mid(1);
+	return id.startsWith('#') && m_properties.contains(property) ? property : QString();
+}
+
+/* "#12" for the stored task with the name, empty for none */
+QString SchedulerWidget::taskId(const QString& taskName) const {
+	QString property = taskProperty(taskName);
+	return property.isEmpty() ? QString() : "#" + property.mid(strlen(P_TASK_PREFIX));
+}
+
+/* a hook names a task by its ID, so that a rename keeps it, or by its name: shown by the name */
+QString SchedulerWidget::hookDisplay(const QString& value) const {
+	QString property = taskPropertyById(value.trimmed());
+	return property.isEmpty() ? value : m_properties.value(property).label;
+}
+
+QString SchedulerWidget::hookValue(const QString& text) const {
+	QString id = taskId(text.trimmed());
+	return id.isEmpty() ? text.trimmed() : id;
+}
+
 QString SchedulerWidget::selectedTask() const {
 	QTreeWidgetItem *item = m_tasks->currentItem();
-	return item ? item->data(0, Qt::UserRole).toString() : m_tasks->property("selectedName").toString();
+	return item ? item->data(0, ROLE_TASK).toString() : m_tasks->property("selectedName").toString();
 }
 
 void SchedulerWidget::onTaskActivated(QTreeWidgetItem *item, int column) {
 	Q_UNUSED(column);
-	editTask(item->data(0, Qt::UserRole).toString());
+	editTask(item->data(0, ROLE_TASK).toString(), item->data(0, ROLE_NAME).toString());
 }
 
-void SchedulerWidget::editTask(const QString& name, bool urgent) {
-	if (name.isEmpty()) {
+void SchedulerWidget::editTask(const QString& id, const QString& name, bool urgent) {
+	if (id.isEmpty()) {
 		return;
 	}
-	if (taskProperty(name).isEmpty()) {
+	QString property = taskPropertyById(id);
+	if (property.isEmpty()) {
 		if (urgent) {
 			QMessageBox::information(this, "Edit task", QString("'%1' is a one-off urgent task, it is not stored and can not be edited.").arg(name));
 		} else {
-			QMessageBox::information(this, "Edit task", QString("There is no task '%1' any more, it was renamed or deleted after this run.").arg(name));
+			QMessageBox::information(this, "Edit task", QString("There is no task %1 '%2' any more, it was deleted after this run.").arg(id, name));
 		}
 		return;
 	}
-	if (m_editor->serverName() == name && !m_editor->isModified()) {
+	QString label = m_properties.value(property).label;
+	if (m_editor->serverName() == label && !m_editor->isModified()) {
 		m_tabs->setCurrentWidget(m_editor);
 		return;
 	}
@@ -1780,35 +1886,37 @@ void SchedulerWidget::editTask(const QString& name, bool urgent) {
 		return;
 	}
 	m_tabs->setCurrentWidget(m_editor);
-	m_editor->loadTask(taskText(name), m_properties.value(taskProperty(name)).label);
+	m_editor->loadTask(m_properties.value(property).text("TASK"), label);
 	updateEditorRunning();
 	handleScripting(SchedulerProperty());
 }
 
-void SchedulerWidget::taskCommand(const QString& name, const QString& command) {
-	if (name.isEmpty()) {
+void SchedulerWidget::taskCommand(const QString& id, const QString& command) {
+	if (id.isEmpty()) {
 		return;
 	}
 	QString agent = selectedAgent();
-	// the name and the command are sent in this order, see SCHEDULER.md
+	// the task and the command are sent in this order, see SCHEDULER.md
 	send({
-		SchedulerRequest::text(agent, P_TASK_NAME, "NAME", name),
+		SchedulerRequest::text(agent, P_TASK_NAME, "NAME", id),
 		SchedulerRequest::switches1(agent, P_TASK_COMMAND, command)
 	});
 }
 
-void SchedulerWidget::deleteTask(const QString& name) {
-	if (name.isEmpty()) {
+void SchedulerWidget::deleteTask(const QString& id) {
+	if (id.isEmpty()) {
 		return;
 	}
+	QString property = taskPropertyById(id);
+	QString name = property.isEmpty() ? id : m_properties.value(property).label;
 	QString question = QString("Delete the task '%1'?").arg(name);
-	if (name == m_properties.value(P_CURRENT).text("CURRENT")) {
+	if (task_of(current_run(m_properties.value(P_CURRENT).text("CURRENT")).first) == id) {
 		question += "\n\nThe task is running, it will be aborted.";
 	}
 	if (QMessageBox::question(this, "Delete task", question) != QMessageBox::Yes) {
 		return;
 	}
-	send({ SchedulerRequest::text(selectedAgent(), P_DELETE_TASK, "NAME", name) });
+	send({ SchedulerRequest::text(selectedAgent(), P_DELETE_TASK, "NAME", id) });
 }
 
 void SchedulerWidget::onTasksContextMenu(const QPoint& pos) {
@@ -1817,16 +1925,16 @@ void SchedulerWidget::onTasksContextMenu(const QPoint& pos) {
 		return;
 	}
 	m_tasks->setCurrentItem(item);
-	QString name = item->data(0, Qt::UserRole).toString();
-	bool stored = !taskProperty(name).isEmpty();
+	QString id = item->data(0, ROLE_TASK).toString();
+	QString property = taskPropertyById(id);
+	bool stored = !property.isEmpty();
+	QString name = stored ? m_properties.value(property).label : item->data(0, ROLE_NAME).toString();
 
 	QMenu menu(this);
-	menu.addAction("Edit", this, [this, name]() { editTask(name); })->setEnabled(stored);
+	menu.addAction("Edit", this, [this, id, name]() { editTask(id, name); })->setEnabled(stored);
 	menu.addAction("Save to file...", this, [this, name]() { saveTaskToFile(name); })->setEnabled(stored);
 	menu.addSeparator();
-	menu.addAction("Reset", this, [this, name]() { taskCommand(name, "RESET"); });
-	menu.addAction("Move up", this, [this, name]() { taskCommand(name, "MOVE_UP"); });
-	menu.addAction("Move down", this, [this, name]() { taskCommand(name, "MOVE_DOWN"); });
+	menu.addAction("Reset", this, [this, id]() { taskCommand(id, "RESET"); });
 	menu.addSeparator();
 	QMenu *hooks = menu.addMenu("Use as hook");
 	hooks->setEnabled(stored);
@@ -1834,10 +1942,10 @@ void SchedulerWidget::onTasksContextMenu(const QPoint& pos) {
 	for (const auto& hook : hook_items) {
 		if (!hasHook(hook_property, hook[0])) continue;
 		QString item_name = hook[0];
-		bool is_hook = hook_property.text(item_name) == name;
-		QAction *action = hooks->addAction(hook[1], this, [this, name, item_name, is_hook]() {
+		bool is_hook = hookDisplay(hook_property.text(item_name)).compare(name, Qt::CaseInsensitive) == 0;
+		QAction *action = hooks->addAction(hook[1], this, [this, id, name, property, item_name, is_hook]() {
 			QList<SchedulerRequest> requests;
-			SchedulerTask task = SchedulerTask::fromText(taskText(name));
+			SchedulerTask task = SchedulerTask::fromText(m_properties.value(property).text("TASK"));
 			if (!is_hook && task.value("priority").trimmed() != "hook") {
 				// @priority hook first, so that a running scheduler does not pick the task as an ordinary one
 				QStringList dropped;
@@ -1872,17 +1980,18 @@ void SchedulerWidget::onTasksContextMenu(const QPoint& pos) {
 						header.insert(at < header.size() ? at + 1 : 0, qMakePair(QString("priority"), QString("hook")));
 					}
 					task.setHeader(header);
-					requests.append(SchedulerRequest::text(selectedAgent(), taskProperty(name), "TASK", task.toText()));
+					requests.append(SchedulerRequest::text(selectedAgent(), property, "TASK", task.toText()));
 				}
 			}
-			requests.append(SchedulerRequest::text(selectedAgent(), P_HOOKS, item_name, is_hook ? QString() : name));
+			// by the task ID, a rename keeps the hook
+			requests.append(SchedulerRequest::text(selectedAgent(), P_HOOKS, item_name, is_hook ? QString() : id));
 			send(requests);
 		});
 		action->setCheckable(true);
 		action->setChecked(is_hook);
 	}
 	menu.addSeparator();
-	menu.addAction("Delete", this, [this, name]() { deleteTask(name); });
+	menu.addAction("Delete", this, [this, id]() { deleteTask(id); });
 	menu.exec(m_tasks->viewport()->mapToGlobal(pos));
 }
 

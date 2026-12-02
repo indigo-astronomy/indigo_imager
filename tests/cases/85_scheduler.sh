@@ -39,6 +39,18 @@ sched_lacks() {
 	! sched_has "$1"
 }
 
+task_row() {	# name, regex of the columns after the name: a row of the task list
+	sched_match "^SCHED SchedulerTasks #[0-9]+ \| $1 \| $2"
+}
+
+task_lacks() {	# name, the task list has no row of it
+	! task_row "$1" ""
+}
+
+added() {	# name, the editor shows the answer of the agent with the task ID
+	sched_match "^SCHED SchedulerEditorStatus Task #[0-9]+ '$1' added$"
+}
+
 hook_is() {	# item, value as indigo_prop_tool prints it
 	equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_HOOKS' "$1")" "$2"
 }
@@ -161,8 +173,8 @@ section "a task from a file is added"
 ain_do sched_open "$CASE_DIR/test.task"
 check "it is shown in the visual editor" sched_has "SCHED EditorMode visual"
 ain_do sched_click Apply
-check "the scheduler accepts it" wait_for 10 sched_has "SCHED SchedulerEditorStatus Accepted"
-check "the task list shows it" wait_for 10 sched_has "SCHED SchedulerTasks Test | QUEUED"
+check "the scheduler accepts it, the answer has the task ID" wait_for 10 added Test
+check "the task list shows it" wait_for 10 task_row Test "QUEUED \\|"
 check "the editor now edits the stored task" sched_has "SCHED SchedulerEditorTitle Task 'Test'"
 ain_do sched_page Text
 ain_do sched_text
@@ -177,7 +189,7 @@ section "a rejected task"
 ain_do sched_open "$CASE_DIR/bad.task"
 ain_do sched_click Apply
 check "the reason is shown" wait_for 10 sched_has "unknown key"
-check "it is not stored" sched_lacks "SCHED SchedulerTasks Bad"
+check "it is not stored" task_lacks Bad
 
 section "a task with code besides steps"
 ain_do sched_open "$CASE_DIR/code.task"
@@ -186,11 +198,11 @@ ain_do sched_page Steps
 check "the forms refuse it and say why" sched_has "SCHED EditorMode text"
 check "the reason is shown" sched_has "SCHED SchedulerEditorStatus The task can only be edited as text"
 ain_do sched_click Apply
-check "it is stored" wait_for 10 sched_has "SCHED SchedulerTasks Code | QUEUED"
+check "it is stored" wait_for 10 task_row Code "QUEUED \\|"
 ain_do sched_select Code
 ain_do answer Yes
 ain_do sched_click "Delete the task; a running task is aborted first"
-check "it is deleted" wait_for 10 sched_lacks "SCHED SchedulerTasks Code"
+check "it is deleted" wait_for 10 task_lacks Code
 
 section "the Sequence tab runs its own sequence"
 ain_do tab Sequence
@@ -218,8 +230,8 @@ check "the Sequence tab does not show the task of the scheduler" bash -c "! grep
 ain_do shot "$CASE_DIR/running.png"
 ain_do sched_deselect
 check "Escape clears the selection, the running task is not highlighted unless selected" sched_has_all "SCHED SchedulerTasksSelected none" "| highlighted  |"
-check "the history shows the run" wait_for 30 sched_has "| Test | run 1/1 | normal 50 | SUCCEEDED"
-check "the task is done" wait_for 10 sched_has "SCHED SchedulerTasks Test | DONE"
+check "the history shows the run with its run ID" wait_for 30 sched_match "^SCHED SchedulerHistory [-0-9]+ \\| [-0-9T:Z]+ \\| [-0-9T:Z]+ \\| #[0-9]+\\.1 \\| Test \\| task \\| normal 50 \\| SUCCEEDED \\| 1/1 \\|"
+check "the task is done, with its last run" wait_for 10 task_row Test "DONE \\| .* \\| #[0-9]+\\.1 SUCCEEDED \\|"
 check "the chart shows the finished run in green" sched_has "| ran Test:ok"
 check "the editor allows edits again" wait_for 10 sched_lacks "running, read only"
 check "the panel shows the end of the task" sched_has_all "SCHED SchedulerTaskStatus Complete" "SCHED SchedulerProgress Task: 100% complete"
@@ -230,7 +242,7 @@ check "the panel still shows the end of the last task" sched_has "SCHED Schedule
 section "a task with exposures"
 ain_do sched_open "$CASE_DIR/capture.task"
 ain_do sched_click Apply
-check "the scheduler accepts it" wait_for 10 sched_has "SCHED SchedulerTasks Capture | QUEUED"
+check "the scheduler accepts it" wait_for 10 task_row Capture "QUEUED \\|"
 ain_do sched_click Start
 check "the task runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Capture"
 check "the panel shows the exposure and the batch" wait_for 30 sched_has_all "SCHED SchedulerTaskStatus In progress" "seconds elapsed" "SCHED SchedulerBatch Batch: exposure" "of 2 complete"
@@ -240,13 +252,13 @@ check "the scheduler stops by itself" wait_for 15 sched_has "SCHED SchedulerStat
 ain_do answer Yes
 ain_do sched_select Capture
 ain_do sched_click "Delete the task; a running task is aborted first"
-check "it is deleted" wait_for 10 sched_lacks "SCHED SchedulerTasks Capture"
+check "it is deleted" wait_for 10 task_lacks Capture
 
 section "edits while a task runs"
 ain_do sched_open "$CASE_DIR/long.task"
 ain_do tab "Task editor"
 ain_do sched_click Apply
-check "the long task is stored" wait_for 10 sched_has "SCHED SchedulerTasks Long | QUEUED"
+check "the long task is stored" wait_for 10 task_row Long "QUEUED \\|"
 ain_do sched_click Start
 check "it runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
 check "the editor shows it read only" wait_for 10 sched_has "SCHED SchedulerEditorTitle Task 'Long' - running, read only"
@@ -259,7 +271,7 @@ ain_do sched_click New
 check "a new task can be edited" sched_has "SCHED SchedulerEditorTitle New task"
 ain_do sched_open "$CASE_DIR/standby.task"
 ain_do sched_click Apply
-check "a task from a file is uploaded" wait_for 10 sched_has "SCHED SchedulerTasks Standby | HOOK"
+check "a task from a file is uploaded" wait_for 10 task_row Standby "QUEUED \\| hook \\|"
 ain_do sched_page Scheduling
 ain_do sched_click Duration
 ain_do sched_click Apply
@@ -282,13 +294,13 @@ for task in Long Standby; do
 	ain_do answer Yes
 	ain_do sched_select $task
 	ain_do sched_click "Delete the task; a running task is aborted first"
-	check "$task is deleted" wait_for 10 sched_lacks "SCHED SchedulerTasks $task"
+	check "$task is deleted" wait_for 10 task_lacks "$task"
 done
 
 section "task commands"
 ain_do sched_select Test
 ain_do sched_click Reset
-check "reset queues the task again" wait_for 10 sched_has "SCHED SchedulerTasks Test | QUEUED"
+check "reset queues the task again" wait_for 10 task_row Test "QUEUED \\|"
 
 section "an edit of the stored task"
 ain_do sched_edit Test
@@ -319,14 +331,14 @@ check "the edit is accepted" wait_for 10 sched_has "SCHED SchedulerEditorStatus 
 ain_do sched_open "$CASE_DIR/test.task"
 ain_do sched_click Apply
 check "a file with the name of a stored task updates it" wait_for 10 sched_has "SCHED SchedulerEditorStatus Accepted"
-check "and adds no other task" equals "$(sched | grep -c '^SCHED SchedulerTasks Test |')" 1
+check "and adds no other task" equals "$(sched | grep -cE '^SCHED SchedulerTasks #[0-9]+ \| Test \|')" 1
 ain_do tab "Night plan"
 ain_do shot "$CASE_DIR/plan.png"
 
 section "hooks and settings"
 ain_do tab Hooks
 ain_do sched_hook IDLE Test
-check "the hook is set" wait_for 10 hook_is IDLE '"Test"'
+check "the hook is set by the task ID, a rename keeps it" wait_for 10 hook_is IDLE '"#1"'
 check "the settings keep their values" equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_SETTINGS' IDLE_CHECK_INTERVAL)" 30
 check "the night limit is kept" equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_NIGHT' NAUTICAL)" ON
 check "the data switches are kept" equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_DATA' OBJECT)$(item 'Scheduler Agent.AGENT_SCHEDULER_DATA' FOLDER)" ONOFF
@@ -353,8 +365,8 @@ ain_do sched_setting MIN_ALTITUDE 20
 ain_do sched_setting MAX_ALTITUDE 90
 check "and they are set back" wait_for 10 sched_has "| limits 20-90"
 ain_do sched_hook UNSAFE Test
-check "a safety hook is set" wait_for 10 hook_is UNSAFE '"Test"'
-check "and the other hooks are kept" wait_for 10 hook_is IDLE '"Test"'
+check "a safety hook is set" wait_for 10 hook_is UNSAFE '"#1"'
+check "and the other hooks are kept" wait_for 10 hook_is IDLE '"#1"'
 ain_do sched_hook UNSAFE ""
 check "and it is cleared" wait_for 10 hook_is UNSAFE '""'
 ain_do shot "$CASE_DIR/hooks.png"
@@ -376,9 +388,10 @@ check "the page shows it" wait_for 10 sched_has "SCHED SchedulerSafetyMissing UN
 ain_do sched_choose SchedulerSafetyMissing SAFE
 check "and safe is set back" wait_for 10 safety_missing_is SAFE
 ain_do shot "$CASE_DIR/settings.png"
-check "the task list shows the hook" wait_for 10 sched_has "SCHED SchedulerTasks Test | HOOK"
+check "the task list shows the hook" wait_for 10 task_row Test "QUEUED \\| hook \\| hook idle \\|"
+check "the Hooks page shows the task by its name" sched_has "SCHED Hook IDLE Test"
 ain_do sched_hook IDLE ""
-check "the hook is cleared" wait_for 10 sched_has "SCHED SchedulerTasks Test | QUEUED"
+check "the hook is cleared" wait_for 10 task_row Test "QUEUED \\|  \\| normal 50 \\|"
 ain_do tab History
 ain_do shot "$CASE_DIR/history.png"
 ain_do tab Tasks
@@ -388,9 +401,9 @@ section "delete"
 ain_do answer Yes
 ain_do sched_select Test
 ain_do sched_click "Delete the task; a running task is aborted first"
-check "the task is deleted" wait_for 10 sched_lacks "SCHED SchedulerTasks Test"
+check "the task is deleted" wait_for 10 task_lacks Test
 ain_do sched_history_edit Test
-check "its run in the history is not taken for an urgent task" bash -c "grep '^INFORMATION' '$CASE_DIR/ain.out' | tail -1 | grep -qF \"There is no task 'Test' any more, it was renamed or deleted after this run.\""
+check "its run in the history is not taken for an urgent task" bash -c "grep '^INFORMATION' '$CASE_DIR/ain.out' | tail -1 | grep -qF \"There is no task #1 'Test' any more, it was deleted after this run.\""
 
 section "a hook task"
 ain_do sched_open "$CASE_DIR/hook.task"
@@ -399,13 +412,13 @@ ain_do sched_page Scheduling
 ain_do shot "$CASE_DIR/hook.png"
 check "it is shown in the visual editor" sched_has "SCHED EditorMode visual"
 ain_do sched_click Apply
-check "the scheduler accepts it" wait_for 10 sched_has "SCHED SchedulerEditorStatus Accepted"
-check "the task list shows it as a hook" wait_for 10 sched_has "SCHED SchedulerTasks Park | HOOK | hook"
-check "its empty columns are empty, not '-'" sched_match '^SCHED SchedulerTasks Park \| HOOK \| hook[a-z ]* \|  \|  \|  \| $'
+check "the scheduler accepts it" wait_for 10 added Park
+check "the task list shows it as a hook" wait_for 10 task_row Park "QUEUED \\| hook \\| hook"
+check "its empty columns are empty, not '-'" sched_match '^SCHED SchedulerTasks #[0-9]+ \| Park \| QUEUED \| hook \| hook[a-z ]* \|  \|  \| [^|]+ \|  \|  \| $'
 ain_do answer Yes
 ain_do sched_select Park
 ain_do sched_click "Delete the task; a running task is aborted first"
-check "it is deleted" wait_for 10 sched_lacks "SCHED SchedulerTasks Park"
+check "it is deleted" wait_for 10 task_lacks Park
 
 section "the chart of the night"
 prop_set "Mount Agent.GEOGRAPHIC_COORDINATES.LATITUDE=42.7;LONGITUDE=23.3"
@@ -413,14 +426,14 @@ check "it has the site of the Mount Agent" wait_for 10 sched_has "SCHED Schedule
 check "and the altitude limits of the agent" sched_has "| limits 20-90"
 ain_do sched_open "$CASE_DIR/m31.task"
 ain_do sched_click Apply
-check "the task is stored" wait_for 10 sched_has "SCHED SchedulerTasks M31 | QUEUED"
+check "the task is stored" wait_for 10 task_row M31 "QUEUED \\|"
 ain_do tab Tasks
 ain_do sched_select M31
 check "it shows the target of the task, the selected task over the others" wait_for 10 sched_has_all "| targets M31 |" "| highlighted M31"
 check "and its run in the night plan" wait_for 10 sched_has "| runs M31 |"
 ain_do sched_open "$CASE_DIR/south.task"
 ain_do sched_click Apply
-check "a task whose target never rises is stored as unreachable, its card has the reason" wait_for 10 sched_line "SCHED SchedulerTasks South | UNREACHABLE | normal 50 | run 0/1 | retries left 0 | 0h01 estimated | never rises above the horizon"
+check "a task whose target never rises is stored as unreachable, its card has the reason" wait_for 10 task_row South "QUEUED \\| unreachable \\| normal 50 \\| 0/1 \\| 0 \\| 0h01 estimated \\|  \\|  \\| never rises above the horizon$"
 check "the chart does not show it" sched_has "| targets M31 |"
 ain_do tab Tasks
 ain_do sched_select M31

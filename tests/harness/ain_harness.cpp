@@ -191,6 +191,11 @@ static void sched_dump() {
 		QComboBox *combo = qobject_cast<QComboBox *>(named(name));
 		if (combo && !combo->isHidden()) out(QString("SCHED %1 %2 %3").arg(name, combo->currentData().toString(), combo->isEnabled() ? "on" : "off"));
 	}
+	// the hooks of the Hooks page as they show them
+	for (const char *hook : { "STARTUP", "SHUTDOWN", "NIGHT_START", "NIGHT_END", "IDLE", "RESUME", "UNSAFE", "SAFE" }) {
+		QComboBox *combo = qobject_cast<QComboBox *>(named(QString("SchedulerHook_") + hook));
+		if (combo && !combo->isHidden()) out(QString("SCHED Hook %1 %2").arg(hook, combo->currentText()));
+	}
 	// the settings of the agent, a hidden one is not in it
 	QList<QDoubleSpinBox *> settings;
 	for (QWidget *widget : QApplication::allWidgets()) {
@@ -217,9 +222,9 @@ static void sched_dump() {
 			for (int c = 0; c < tree->columnCount(); c++) columns << tree->topLevelItem(i)->text(c);
 			out(QString("SCHED %1 %2").arg(name, columns.join(" | ")));
 		}
-		// the selected row: its task and its first column
+		// the selected row: its task name and its ID
 		QTreeWidgetItem *current = tree ? tree->currentItem() : nullptr;
-		if (tree) out(QString("SCHED %1Selected %2").arg(name, current ? current->data(0, Qt::UserRole).toString() + " | " + current->text(0) : QString("none")));
+		if (tree) out(QString("SCHED %1Selected %2").arg(name, current ? current->data(0, Qt::UserRole + 4).toString() + " | " + current->data(0, Qt::UserRole).toString() : QString("none")));
 	}
 	out("SCHED_END");
 }
@@ -350,9 +355,10 @@ static void run(const QString &line) {
 		}
 		out("ERROR no editor page " + arg);
 	} else if (cmd == "sched_select" || cmd == "sched_edit") {
+		// by the NAME column of the task list
 		QTreeWidget *tree = qobject_cast<QTreeWidget *>(named("SchedulerTasks"));
 		for (int i = 0; tree && i < tree->topLevelItemCount(); i++) {
-			if (tree->topLevelItem(i)->text(0) == arg) {
+			if (tree->topLevelItem(i)->text(1) == arg) {
 				tree->setCurrentItem(tree->topLevelItem(i));
 				if (cmd == "sched_edit") emit tree->itemActivated(tree->topLevelItem(i), 0);
 				return;
@@ -363,7 +369,7 @@ static void run(const QString &line) {
 		// double clicks the newest run of a task in the history
 		QTreeWidget *tree = qobject_cast<QTreeWidget *>(named("SchedulerHistory"));
 		for (int i = 0; tree && i < tree->topLevelItemCount(); i++) {
-			if (tree->topLevelItem(i)->data(0, Qt::UserRole).toString() == arg) {
+			if (tree->topLevelItem(i)->data(0, Qt::UserRole + 4).toString() == arg) {
 				tree->setCurrentItem(tree->topLevelItem(i));
 				emit tree->itemActivated(tree->topLevelItem(i), 0);
 				return;
@@ -380,12 +386,12 @@ static void run(const QString &line) {
 		QKeyEvent press(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
 		QApplication::sendEvent(tree, &press);
 	} else if (cmd == "sched_plan_select") {
-		// sched_plan_select TASK [RUN]: a run of the night plan by its task, the first one or the one with that run column
+		// sched_plan_select TASK [REPEAT]: a run of the night plan by its task, the first one or the one with that REPEAT column
 		QTreeWidget *tree = qobject_cast<QTreeWidget *>(named("SchedulerPlan"));
 		QString task = arg.section(' ', 0, 0), run = arg.section(' ', 1);
 		for (int i = 0; tree && i < tree->topLevelItemCount(); i++) {
 			QTreeWidgetItem *item = tree->topLevelItem(i);
-			if (item->text(1) == task && (run.isEmpty() || item->text(2) == run)) {
+			if (item->text(4) == task && (run.isEmpty() || item->text(8) == run)) {
 				tree->setCurrentItem(item);
 				return;
 			}

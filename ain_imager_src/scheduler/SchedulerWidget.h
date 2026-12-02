@@ -72,7 +72,7 @@ public:
 	/* "Mount Agent" on the server of the selected scheduler, it has the site */
 	QString mountAgent() const;
 	bool isRunning() const;
-	/* the task or hook the scheduler runs now, empty when none */
+	/* the name of the task or hook the scheduler runs now, empty when none */
 	QString runningTask() const;
 
 signals:
@@ -119,13 +119,19 @@ private:
 
 	QString taskProperty(const QString& taskName) const;
 	QString taskText(const QString& taskName) const;
+	QString taskPropertyById(const QString& id) const;
+	QString taskId(const QString& taskName) const;
+	QString hookDisplay(const QString& value) const;
+	QString hookValue(const QString& text) const;
 	QStringList storedTaskNames() const;
+	/* the task ID of the selected task, "#12" */
 	QString selectedTask() const;
 
-	/* urgent: a run of the history of a one-off urgent task, which is not stored */
-	void editTask(const QString& name, bool urgent = false);
-	void taskCommand(const QString& name, const QString& command);
-	void deleteTask(const QString& name);
+	/* a task by its ID, "#12"; the name is the one of the row, urgent: a run of the history of a
+	   one-off urgent task, which is not stored */
+	void editTask(const QString& id, const QString& name, bool urgent = false);
+	void taskCommand(const QString& id, const QString& command);
+	void deleteTask(const QString& id);
 	void saveTaskToFile(const QString& name);
 	void send(const QList<SchedulerRequest>& requests);
 	void sendTask(const QString& property, const QString& text);
@@ -174,6 +180,8 @@ private:
 
 	// the properties of the selected scheduler agent by name
 	QMap<QString, SchedulerProperty> m_properties;
+	// the rows of the text tables of the task list, the plan and the history, by property name
+	QMap<QString, QList<QStringList>> m_rows;
 	// the sequence state of the Scripting Agent on its server
 	SchedulerProperty m_sequence_state;
 	SchedulerProperty m_step_state;
