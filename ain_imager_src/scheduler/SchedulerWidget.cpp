@@ -61,7 +61,6 @@
 #include <cstring>
 #include <functional>
 #include <indigo/indigo_names.h>
-#include <algorithm>
 
 #define SCHEDULER_AGENT_PREFIX     "Scheduler Agent"
 #define SCRIPTING_AGENT_PREFIX     "Scripting Agent"
@@ -916,7 +915,7 @@ QWidget *SchedulerWidget::buildHistoryPage() {
 	QFrame *page = makePage(&layout);
 	m_history = makeList(column_titles(row_columns), SchedulerCardDelegate::HistoryCard);
 	m_history->setObjectName("SchedulerHistory");
-	m_history->setToolTip("The finished runs and the unsafe holds and stops of the last nights, newest first.\nDouble click a run to edit its task.");
+	m_history->setToolTip("The finished runs and the unsafe holds and stops of the last nights, oldest first.\nDouble click a run to edit its task.");
 	connect(m_history, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item) {
 		// the history has the task ID, also of a renamed task, and the name the task had when it ran
 		editTask(item->data(0, ROLE_TASK).toString(), item->data(0, ROLE_NAME).toString(), item->text(R_KIND) == "urgent");
@@ -1725,10 +1724,11 @@ void SchedulerWidget::updatePlan() {
 }
 
 void SchedulerWidget::updateHistory() {
-	// newest first
-	QList<QStringList> rows = m_rows.value(P_HISTORY);
-	std::reverse(rows.begin(), rows.end());
-	fillList(m_history, rows, R_ID, R_NAME, row_light);
+	// oldest first as the agent has it; the list follows its end like a log, unless it was scrolled up
+	QScrollBar *bar = m_history->verticalScrollBar();
+	bool at_end = m_history->topLevelItemCount() == 0 || bar->value() == bar->maximum();
+	fillList(m_history, m_rows.value(P_HISTORY), R_ID, R_NAME, row_light);
+	if (at_end) m_history->scrollToBottom();
 }
 
 void SchedulerWidget::updateSettings() {

@@ -368,7 +368,8 @@ static void run(const QString &line) {
 	} else if (cmd == "sched_history_edit") {
 		// double clicks the newest run of a task in the history
 		QTreeWidget *tree = qobject_cast<QTreeWidget *>(named("SchedulerHistory"));
-		for (int i = 0; tree && i < tree->topLevelItemCount(); i++) {
+		// the history is oldest first, the newest run is the last one
+		for (int i = tree ? tree->topLevelItemCount() - 1 : -1; i >= 0; i--) {
 			if (tree->topLevelItem(i)->data(0, Qt::UserRole + 4).toString() == arg) {
 				tree->setCurrentItem(tree->topLevelItem(i));
 				emit tree->itemActivated(tree->topLevelItem(i), 0);
