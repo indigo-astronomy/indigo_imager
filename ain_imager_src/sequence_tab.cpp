@@ -214,8 +214,10 @@ void ImagerWindow::on_sequence_start_stop(bool clicked) {
 	if (m_scheduler->isRunning() && m_scheduler->scriptingAgent() == QString(selected_agent)) {
 		QString task = m_scheduler->runningTask();
 		if (!task.isEmpty()) {
+			// the Scheduler tab may be hidden, see show_scheduler_tab()
+			QString where = conf.scheduler_enabled ? "Stop or abort it in the Scheduler tab." : "Enable the scheduler in Settings to stop or abort it in the Scheduler tab.";
 			QMessageBox::warning(this, "Sequence",
-				QString("The running sequence is the task '%1' of the scheduler.\n\nStop or abort it in the Scheduler tab.").arg(task));
+				QString("The running sequence is the task '%1' of the scheduler.\n\n%2").arg(task, where));
 			return;
 		}
 		indigo_property *sequence_state = properties.get(selected_agent, "SEQUENCE_STATE");

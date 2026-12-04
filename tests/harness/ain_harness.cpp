@@ -34,6 +34,12 @@ QMessageBox::StandardButton QMessageBox::question(QWidget *, const QString &, co
 	return next_answer;
 }
 
+// Warnings are reported and closed at once.
+QMessageBox::StandardButton QMessageBox::warning(QWidget *, const QString &, const QString &text, QMessageBox::StandardButtons, QMessageBox::StandardButton) {
+	out("WARNING " + QString(text).replace('\n', ' '));
+	return QMessageBox::Ok;
+}
+
 // Information boxes are reported and closed at once.
 QMessageBox::StandardButton QMessageBox::information(QWidget *, const QString &, const QString &text, QMessageBox::StandardButtons, QMessageBox::StandardButton) {
 	out("INFORMATION " + QString(text).replace('\n', ' '));
@@ -95,8 +101,50 @@ static bool find_log(QString *text) {
 	return false;
 }
 
+// the tool tabs of the main window, the one with the Capture tab
+static QTabWidget *tool_tabs() {
+	for (QWidget *widget : QApplication::allWidgets()) {
+		QTabWidget *tabs = qobject_cast<QTabWidget *>(widget);
+		if (tabs && tabs->count() > 0 && bare(tabs->tabText(0)) == "Capture") return tabs;
+	}
+	return nullptr;
+}
+
+static bool tab_hidden(QTabWidget *tabs, int index) {
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+	if (!tabs->isTabVisible(index)) return true;
+#endif
+	return !tabs->isTabEnabled(index);
+}
+
 static void dump() {
 	out("DUMP");
+	// TABS lists the tool tabs, a hidden one with its visible and enabled state, CURRENT the selected one and VIEWER whether the scheduler view is shown
+	if (QTabWidget *tabs = tool_tabs()) {
+		QStringList list;
+		for (int i = 0; i < tabs->count(); i++) {
+			QString state = "on";
+			if (tab_hidden(tabs, i)) {
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+				state = QString("hidden(visible=%1,enabled=%2)").arg(tabs->isTabVisible(i) ? 1 : 0).arg(tabs->isTabEnabled(i) ? 1 : 0);
+#else
+				state = QString("hidden(enabled=%1)").arg(tabs->isTabEnabled(i) ? 1 : 0);
+#endif
+			}
+			list << bare(tabs->tabText(i)) + ":" + state;
+		}
+		out("TABS " + list.join(" "));
+		out("CURRENT " + bare(tabs->tabText(tabs->currentIndex())));
+	}
+	QWidget *view = nullptr;
+	for (QWidget *widget : QApplication::allWidgets()) {
+		if (widget->objectName() == "SchedulerView") view = widget;
+	}
+	out(QString("VIEWER scheduler=%1").arg(view && view->isVisible() ? 1 : 0));
+	for (const char *name : {"Enable scheduler"}) {
+		QAction *action = find_action(name);
+		out(QString("MENU %1 checked=%2").arg(name).arg(action && action->isChecked() ? 1 : 0));
+	}
 	for (const char *name : {"Astrometry Agent", "Platesolver Agent"}) {
 		QAction *action = find_action(name);
 		out(QString("MENU %1 checked=%2").arg(name).arg(action && action->isChecked() ? 1 : 0));
@@ -296,6 +344,11 @@ static void run(const QString &line) {
 			if (!tabs) continue;
 			for (int i = 0; i < tabs->count(); i++) {
 				if (bare(tabs->tabText(i)) == arg) {
+					// a user can not select a hidden tab
+					if (tab_hidden(tabs, i)) {
+						out("HIDDEN tab " + arg);
+						return;
+					}
 					tabs->setCurrentIndex(i);
 					return;
 				}
@@ -313,6 +366,24 @@ static void run(const QString &line) {
 			}
 		}
 		out("ERROR no tab " + arg);
+	} else if (cmd == "tool_key") {
+		// Ctrl+Tab or Ctrl+Shift+Tab on the tool tabs, as a user steps through them
+		QTabWidget *tabs = tool_tabs();
+		Qt::KeyboardModifiers modifiers = Qt::ControlModifier;
+		int key = Qt::Key_Tab;
+		if (arg == "ctrl+shift+tab") {
+			modifiers |= Qt::ShiftModifier;
+			key = Qt::Key_Backtab;
+		} else if (arg != "ctrl+tab") {
+			out("ERROR no key " + arg);
+			return;
+		}
+		if (tabs) {
+			QKeyEvent press(QEvent::KeyPress, key, modifiers);
+			QApplication::sendEvent(tabs, &press);
+		} else {
+			out("ERROR no tool tabs");
+		}
 	} else if (cmd == "dump") {
 		dump();
 	} else if (cmd == "seq_dump") {

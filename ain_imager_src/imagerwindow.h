@@ -313,6 +313,7 @@ public slots:
 	void on_restore_window_size_changed(bool status);
 	void on_compact_window_layout_changed(bool enabled);
 	void on_require_confirmtion(bool status);
+	void on_scheduler_enabled_changed(bool enabled);
 	void on_bonjour_changed(bool status);
 	void on_use_suffix_changed(bool status);
 	void on_use_state_icons_changed(bool status);
@@ -1185,7 +1186,7 @@ private:
 	bool m_solver_source_pending = false;
 
 	// solver agent switch: the servers still switching, true when the new driver is already requested
-	QSet<QString> m_solver_servers;
+	QSet<QString> m_solver_servers;	// the connected servers, also used to load the Scheduler Agent
 	QHash<QString, bool> m_solver_switch_pending;
 	int m_solver_switch_target = AIN_SOLVER_ASTROMETRY;
 	bool m_solver_switch_succeeded = false;
@@ -1242,6 +1243,8 @@ private:
 	QString m_last_remote_image_file;
 
 	void window_log(const char *message, int state = INDIGO_OK_STATE);
+	void show_scheduler_tab(bool show);
+	void load_scheduler_agent(const QString &server) const;
 
 	void change_jpeg_settings_property(
 		const char *agent,

@@ -25,6 +25,8 @@
 #include "propertycache.h"
 #include <conf.h>
 
+void write_conf();
+
 static SchedulerProperty scheduler_property(indigo_property *property) {
 	SchedulerProperty copy;
 	copy.device = QString::fromUtf8(property->device);
@@ -87,6 +89,46 @@ void ImagerWindow::on_scheduler_agent_selected(const QString& agent) {
 	QtConcurrent::run([=]() {
 		indigo_enumerate_properties(nullptr, &INDIGO_ALL_PROPERTIES);
 	});
+}
+
+/* The scheduler and the Sequence tab share the Scripting Agent, and few setups run the
+   Scheduler Agent, so the Scheduler tab is shown only when it is enabled in Settings.
+   Hidden, the tab is also disabled, which turns its shortcut off; the SchedulerWidget
+   still follows the agent, so the Sequence tab can tell a running scheduler task. */
+void ImagerWindow::show_scheduler_tab(bool show) {
+	if (!show && m_tools_tabbar->currentIndex() == SCHEDULER_TAB) {
+		m_tools_tabbar->setCurrentIndex(SEQUENCE_TAB);
+	}
+	m_tools_tabbar->setTabEnabled(SCHEDULER_TAB, show);
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+	m_tools_tabbar->setTabVisible(SCHEDULER_TAB, show);
+#endif
+}
+
+// like at the connection, only a server that has the agent loads it
+void ImagerWindow::load_scheduler_agent(const QString &server) const {
+	QByteArray device = server.toUtf8();
+	indigo_property *p = properties.get(device.constData(), "DRIVERS");
+	if (p && indigo_get_item(p, "indigo_agent_scheduler") != nullptr && !indigo_get_switch(p, "indigo_agent_scheduler")) {
+		change_server_driver(server, "indigo_agent_scheduler", true);
+	}
+}
+
+/* Turned off, the Scheduler Agent is not unloaded: other clients may use it, and an
+   unload would abort a running night */
+void ImagerWindow::on_scheduler_enabled_changed(bool enabled) {
+	conf.scheduler_enabled = enabled;
+	write_conf();
+	show_scheduler_tab(enabled);
+	if (enabled) {
+		for (const QString &server : m_solver_servers) {
+			load_scheduler_agent(server);
+		}
+	} else if (m_scheduler->isRunning()) {
+		QString message = QString("The scheduler keeps running on '%1', only its tab is hidden").arg(m_scheduler->selectedAgent());
+		window_log(message.toUtf8().constData(), INDIGO_BUSY_STATE);
+	}
+	indigo_debug("%s\n", __FUNCTION__);
 }
 
 void ImagerWindow::on_scheduler_send_requests(const QList<SchedulerRequest>& requests) {

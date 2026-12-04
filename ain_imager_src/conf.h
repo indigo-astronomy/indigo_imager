@@ -152,7 +152,8 @@ typedef struct {
 	int guider_plot_mode;   // 0 = Graph, 1 = Target, 2 = Both
 	guider_rmse_display_data guider_rmse_display;
 	char solver_agent_type; /* ain_solver_agent */
-	char unused[90];
+	char scheduler_enabled; /* the Scheduler tab is shown and the Scheduler Agent is loaded */
+	char unused[89];
 } conf_t;
 
 extern conf_t conf;

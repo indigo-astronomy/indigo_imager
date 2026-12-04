@@ -278,6 +278,12 @@ ImagerWindow::ImagerWindow(QWidget *parent) : QMainWindow(parent) {
 	act->setChecked(conf.compact_window_layout);
 	connect(act, &QAction::toggled, this, &ImagerWindow::on_compact_window_layout_changed);
 
+	act = menu->addAction(tr("Enable sc&heduler"));
+	act->setCheckable(true);
+	act->setChecked(conf.scheduler_enabled);
+	act->setToolTip(tr("Show the Scheduler tab and load the Scheduler Agent on the servers that have it;\nturned off, the tab is hidden and the agent stays loaded"));
+	connect(act, &QAction::toggled, this, &ImagerWindow::on_scheduler_enabled_changed);
+
 	act = menu->addAction(tr("Require user &confirmation"));
 	act->setCheckable(true);
 	act->setChecked(conf.require_confirmation);
@@ -508,6 +514,7 @@ ImagerWindow::ImagerWindow(QWidget *parent) : QMainWindow(parent) {
 	QFrame *scheduler_frame = new QFrame;
 	m_tools_tabbar->addTab(scheduler_frame,  "Sc&heduler");
 	create_scheduler_tab(scheduler_frame);
+	show_scheduler_tab(conf.scheduler_enabled);
 
 	QFrame *focuser_frame = new QFrame;
 	m_tools_tabbar->addTab(focuser_frame, "F&ocus");

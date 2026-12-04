@@ -19,7 +19,7 @@ export QT_QPA_PLATFORM=offscreen
 cd "$CASE_DIR" || exit 1
 ip link set lo up
 
-read -r CONF_OFFSET CONF_SIZE < <("$BUILD_DIR/conf_offset")
+read -r CONF_OFFSET CONF_SIZE SCHEDULER_OFFSET < <("$BUILD_DIR/conf_offset")
 
 cleanup() {
 	[ -n "$AIN_PID" ] && kill -9 "$AIN_PID" 2>/dev/null
@@ -157,6 +157,14 @@ set_saved_agent() {	# 0 Astrometry, 1 Platesolver
 
 saved_agent() {
 	od -An -tu1 -j "$CONF_OFFSET" -N1 "$XDG_CONFIG_HOME/indigo_imager.conf" | tr -d ' '
+}
+
+set_saved_scheduler() {	# 0 off, 1 on
+	printf "\\x0$1" | dd of="$XDG_CONFIG_HOME/indigo_imager.conf" bs=1 seek="$SCHEDULER_OFFSET" conv=notrunc status=none
+}
+
+saved_scheduler() {
+	od -An -tu1 -j "$SCHEDULER_OFFSET" -N1 "$XDG_CONFIG_HOME/indigo_imager.conf" | tr -d ' '
 }
 
 start_ain() {
