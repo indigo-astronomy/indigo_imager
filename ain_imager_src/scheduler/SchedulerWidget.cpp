@@ -74,7 +74,9 @@
 #define P_TASKS            AGENT_SCHEDULER_TASKS_PROPERTY_NAME
 #define P_TASK_NAME        AGENT_SCHEDULER_TASK_NAME_PROPERTY_NAME
 #define P_TASK_COMMAND     AGENT_SCHEDULER_TASK_COMMAND_PROPERTY_NAME
-#define P_CONTROL          AGENT_SCHEDULER_CONTROL_PROPERTY_NAME
+#define P_START_PROCESS    AGENT_START_PROCESS_PROPERTY_NAME
+#define P_ABORT_PROCESS    AGENT_ABORT_PROCESS_PROPERTY_NAME
+#define P_PAUSE_PROCESS    AGENT_PAUSE_PROCESS_PROPERTY_NAME
 #define P_STATE            AGENT_SCHEDULER_STATE_PROPERTY_NAME
 #define P_CURRENT          AGENT_SCHEDULER_CURRENT_PROPERTY_NAME
 #define P_SETTINGS         AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME
@@ -724,6 +726,12 @@ bool SchedulerWidget::isRunning() const {
 	return it != m_properties.end() && it->state == SCHEDULER_BUSY;
 }
 
+// AGENT_PAUSE_PROCESS is Busy with PAUSE_WAIT on while the scheduler is paused
+bool SchedulerWidget::isPaused() const {
+	auto it = m_properties.find(P_PAUSE_PROCESS);
+	return it != m_properties.end() && it->state == SCHEDULER_BUSY && it->on(AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME);
+}
+
 QString SchedulerWidget::runningTask() const {
 	return current_run(m_properties.value(P_CURRENT).text(AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME)).second;
 }
@@ -744,28 +752,35 @@ void SchedulerWidget::buildControlPanel() {
 
 	m_start_button = new QPushButton("Start");
 	m_start_button->setIcon(QIcon(":resource/play.png"));
-	m_start_button->setToolTip("Run the startup hook, then schedule the tasks");
+	m_start_button->setToolTip("Run the startup hook, then schedule the tasks; during a stop after the running task, keep the scheduler running");
+	m_pause_button = new QPushButton("Pause");
+	m_pause_button->setIcon(QIcon(":resource/pause.png"));
+	m_pause_button->setToolTip("Pause the running task before its next operation and start nothing new until resumed;\nthe unsafe, night end and shutdown hooks still run");
 	m_stop_button = new QPushButton("Stop");
-	m_stop_button->setIcon(QIcon(":resource/pause.png"));
+	m_stop_button->setIcon(QIcon(":resource/stop.png"));
 	m_stop_button->setToolTip("Let the running task finish, then run the shutdown hook and stop");
 	m_abort_button = new QPushButton("Abort");
 	m_abort_button->setIcon(QIcon(":resource/stop.png"));
 	m_abort_button->setToolTip("Abort the running task at once, run the shutdown hook and stop");
-	for (QPushButton *button : { m_start_button, m_stop_button, m_abort_button }) {
+	QHBoxLayout *buttons = new QHBoxLayout();
+	buttons->setContentsMargins(0, 0, 0, 0);
+	for (QPushButton *button : { m_start_button, m_pause_button, m_stop_button, m_abort_button }) {
 		button->setStyleSheet("min-width: 30px");
+		buttons->addWidget(button);
 	}
-	layout->addWidget(m_start_button, row, 0);
-	layout->addWidget(m_stop_button, row, 1);
-	layout->addWidget(m_abort_button, row++, 2);
+	layout->addLayout(buttons, row++, 0, 1, 3);
 	connect(m_start_button, &QPushButton::clicked, this, [this]() {
-		send({ SchedulerRequest::switches1(selectedAgent(), P_CONTROL, AGENT_SCHEDULER_CONTROL_START_ITEM_NAME) });
+		send({ SchedulerRequest::switches1(selectedAgent(), P_START_PROCESS, AGENT_SCHEDULER_START_ITEM_NAME) });
+	});
+	connect(m_pause_button, &QPushButton::clicked, this, [this]() {
+		send({ SchedulerRequest::switches1(selectedAgent(), P_PAUSE_PROCESS, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, !isPaused()) });
 	});
 	connect(m_stop_button, &QPushButton::clicked, this, [this]() {
-		send({ SchedulerRequest::switches1(selectedAgent(), P_CONTROL, AGENT_SCHEDULER_CONTROL_STOP_ITEM_NAME) });
+		send({ SchedulerRequest::switches1(selectedAgent(), P_START_PROCESS, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME) });
 	});
 	connect(m_abort_button, &QPushButton::clicked, this, [this]() {
 		if (QMessageBox::question(m_control_panel, "Abort scheduler", "Abort the running task and stop the scheduler?") == QMessageBox::Yes) {
-			send({ SchedulerRequest::switches1(selectedAgent(), P_CONTROL, AGENT_SCHEDULER_CONTROL_ABORT_ITEM_NAME) });
+			send({ SchedulerRequest::switches1(selectedAgent(), P_ABORT_PROCESS, AGENT_ABORT_PROCESS_ITEM_NAME) });
 		}
 	});
 
@@ -942,6 +957,8 @@ static const char *setting_items[][3] = {
 	{ AGENT_SCHEDULER_SETTINGS_NIGHT_END_OFFSET_ITEM_NAME, "Night end offset (min)", "Shift of the night end for the night hooks; negative is earlier" },
 	{ AGENT_SCHEDULER_SETTINGS_SETTING_WEIGHT_ITEM_NAME, "Setting soonest weight", "How strongly tasks whose constraints end soon are preferred within a priority class:\nup to 100 × weight points, 0 lets the level decide" },
 	{ AGENT_SCHEDULER_SETTINGS_ALTITUDE_WEIGHT_ITEM_NAME, "Altitude weight", "How strongly targets near their own culmination are preferred within a priority class:\nup to 100 × weight points, 0 lets the level decide" },
+	{ AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_WEIGHT_ITEM_NAME, "Fewest good nights left weight", "How strongly targets with few good nights left are preferred within a priority class:\n100 / good nights left × weight points, under best visibility as quality points of every run; 0 is off" },
+	{ AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_NIGHTS_ITEM_NAME, "Good nights counted ahead", "The nights over which the good nights of a target are counted\nfor the fewest good nights left weight" },
 	{ AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME, "Minimum altitude (°)", "Targets are scheduled only above this altitude; a task's own @altitude can only raise it.\nA task whose target never gets above it is unreachable" },
 	{ AGENT_SCHEDULER_SETTINGS_MAX_ALTITUDE_ITEM_NAME, "Maximum altitude (°)", "Targets are scheduled only below this altitude, for example to avoid the zenith.\nA task whose target never gets below it is unreachable" },
 	{ AGENT_SCHEDULER_SETTINGS_VISIBILITY_FLIP_PENALTY_ITEM_NAME, "Best visibility: meridian flip penalty (min)", "Best visibility only: the minutes of full-quality imaging given up to avoid one meridian flip,\n0 switches the cost off; ignored while the flip is disabled" },
@@ -1106,6 +1123,8 @@ QWidget *SchedulerWidget::buildSettingsPage() {
 	layout->addWidget(m_strategy, row++, 2, 1, 2);
 	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_SETTING_WEIGHT_ITEM_NAME);
 	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_ALTITUDE_WEIGHT_ITEM_NAME);
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_WEIGHT_ITEM_NAME);
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_LOOKAHEAD_NIGHTS_ITEM_NAME);
 	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_VISIBILITY_FLIP_PENALTY_ITEM_NAME);
 
 	addSection(layout, &row, "Target altitude:");
@@ -1314,7 +1333,9 @@ void SchedulerWidget::handleProperty(const SchedulerProperty& property) {
 	if (name == P_TASKS || name == P_PLAN || name == P_HISTORY) {
 		m_rows[name] = view_rows(property);
 	}
-	if (name == P_STATE || name == P_CURRENT) {
+	if (name == P_START_PROCESS || name == P_ABORT_PROCESS || name == P_PAUSE_PROCESS) {
+		updateState();
+	} else if (name == P_STATE || name == P_CURRENT) {
 		updateState();
 		updateEditorRunning();
 		updateTaskProgress();
@@ -1654,10 +1675,23 @@ void SchedulerWidget::updateState() {
 	bool connected = !selectedAgent().isEmpty() && m_properties.contains(P_STATE);
 	const SchedulerProperty state = m_properties.value(P_STATE);
 	const SchedulerProperty current = m_properties.value(P_CURRENT);
+	// AGENT_START_PROCESS is Busy while the scheduler runs, with GRACEFUL_STOP on while a graceful stop is on its way;
+	// AGENT_ABORT_PROCESS is Busy until an aborted scheduler has stopped
+	const SchedulerProperty start_process = m_properties.value(P_START_PROCESS);
+	bool busy = m_properties.contains(P_START_PROCESS) ? start_process.state == SCHEDULER_BUSY : state.state == SCHEDULER_BUSY;
+	bool stopping = busy && start_process.on(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME);
+	bool aborting = m_properties.value(P_ABORT_PROCESS).state == SCHEDULER_BUSY;
+	bool paused = busy && isPaused();
 
 	QString text;
 	if (!connected) {
 		text = "No scheduler agent";
+	} else if (aborting) {
+		text = "Aborting";
+	} else if (stopping) {
+		text = paused ? "Paused, stopping after the running task" : "Stopping after the running task";
+	} else if (paused) {
+		text = "Paused";
 	} else switch (state.state) {
 		case SCHEDULER_BUSY: text = "Running"; break;
 		case SCHEDULER_OK: text = "Stopped"; break;
@@ -1691,10 +1725,14 @@ void SchedulerWidget::updateState() {
 		.arg(int(state.number(AGENT_SCHEDULER_STATE_URGENT_DONE_ITEM_NAME))).arg(int(state.number(AGENT_SCHEDULER_STATE_URGENT_FAILED_ITEM_NAME))));
 	m_counters_label->setVisible(connected);
 
-	bool busy = state.state == SCHEDULER_BUSY;
-	m_start_button->setEnabled(connected && !busy);
-	m_stop_button->setEnabled(connected && busy);
-	m_abort_button->setEnabled(connected);
+	// START during a graceful stop keeps the scheduler running
+	m_start_button->setEnabled(connected && (!busy || stopping));
+	m_stop_button->setEnabled(connected && busy && !stopping && !aborting);
+	m_abort_button->setEnabled(connected && !aborting);
+	// the pause is accepted from START to the stop
+	m_pause_button->setText(paused ? "Resume" : "Pause");
+	m_pause_button->setIcon(QIcon(paused ? ":resource/play.png" : ":resource/pause.png"));
+	m_pause_button->setEnabled(connected && busy && !aborting && m_properties.contains(P_PAUSE_PROCESS));
 	setEnabled(true);
 	for (int i = 0; i < m_tabs->count(); i++) {
 		if (m_tabs->widget(i) != m_editor) {

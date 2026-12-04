@@ -286,6 +286,22 @@ ain_do sched_edit Long
 check "and is read only when shown again" wait_for 10 sched_has "SCHED SchedulerEditorTitle Task 'Long' - running, read only"
 ain_do sched_click Apply
 check "and can not be sent" bash -c "grep -q '^DISABLED Apply' '$CASE_DIR/ain.out'"
+ain_do sched_click Pause
+check "Pause pauses the scheduler" wait_for 10 sched_has "SCHED SchedulerState Paused"
+check "through the standard pause of the agent" equals "$(item 'Scheduler Agent.AGENT_PAUSE_PROCESS' PAUSE_WAIT)" ON
+scripting_paused() {
+	equals "$(item 'Scripting Agent.AGENT_PAUSE_PROCESS' PAUSE_WAIT)" "$1"
+}
+check "the running task is paused in the Scripting Agent" wait_for 10 scripting_paused ON
+ain_do sched_click Resume
+check "Resume resumes it" wait_for 10 sched_has "SCHED SchedulerState Running"
+check "and the agent and the Scripting Agent" wait_for 10 scripting_paused OFF
+check "the scheduler is not paused" equals "$(item 'Scheduler Agent.AGENT_PAUSE_PROCESS' PAUSE_WAIT)" OFF
+ain_do sched_click "Let the running task finish, then run the shutdown hook and stop"
+check "Stop waits for the running task" wait_for 10 sched_has "SCHED SchedulerState Stopping after the running task"
+check "which still runs" sched_has "SCHED SchedulerCurrent Running: Long"
+ain_do sched_click Start
+check "Start during the stop keeps the scheduler running" wait_for 10 sched_has "SCHED SchedulerState Running"
 ain_do answer Yes
 ain_do sched_click "Abort the running task at once, run the shutdown hook and stop"
 check "the scheduler is aborted" wait_for 30 sched_has "SCHED SchedulerState Stopped"
@@ -342,8 +358,8 @@ check "the hook is set by the task ID, a rename keeps it" wait_for 10 hook_is ID
 check "the settings keep their values" equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_SETTINGS' IDLE_CHECK_INTERVAL)" 30
 check "the night limit is kept" equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_NIGHT' NAUTICAL)" ON
 check "the data switches are kept" equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_DATA' OBJECT)$(item 'Scheduler Agent.AGENT_SCHEDULER_DATA' FOLDER)" ONOFF
-check "the page shows the settings of the agent" sched_has_all "SCHED Setting IDLE_CHECK_INTERVAL 30 on" "SCHED Setting SETTING_WEIGHT 1.0 on" "SCHED Setting VISIBILITY_FLIP_PENALTY 10 on" "SCHED Setting NIGHT_START_OFFSET 0 on" "SCHED SchedulerStrategy COMPACT on" "SCHED SchedulerSafetyMissing SAFE on" "SCHED Setting SAFE_DELAY 10.0 on" "SCHED Setting MIN_ALTITUDE 20 on" "SCHED Setting MAX_ALTITUDE 90 on"
-check "every setting has its place" equals "$(sched | grep -c '^SCHED Setting ')" 14
+check "the page shows the settings of the agent" sched_has_all "SCHED Setting IDLE_CHECK_INTERVAL 30 on" "SCHED Setting SETTING_WEIGHT 1.0 on" "SCHED Setting VISIBILITY_FLIP_PENALTY 10 on" "SCHED Setting NIGHT_START_OFFSET 0 on" "SCHED SchedulerStrategy COMPACT on" "SCHED SchedulerSafetyMissing SAFE on" "SCHED Setting SAFE_DELAY 10.0 on" "SCHED Setting MIN_ALTITUDE 20 on" "SCHED Setting MAX_ALTITUDE 90 on" "SCHED Setting LOOKAHEAD_WEIGHT 1.0 on" "SCHED Setting LOOKAHEAD_NIGHTS 30 on"
+check "every setting has its place" equals "$(sched | grep -c '^SCHED Setting ')" 16
 setting_is() {	# item, value
 	equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_SETTINGS' "$1")" "$2"
 }
@@ -353,6 +369,13 @@ check "and the other settings are kept" equals "$(item 'Scheduler Agent.AGENT_SC
 check "the page shows the new value" wait_for 10 sched_has "SCHED Setting IDLE_HOOK_DELAY 45 on"
 ain_do sched_setting IDLE_HOOK_DELAY 30
 check "and it is set back" wait_for 10 setting_is IDLE_HOOK_DELAY 30
+ain_do sched_setting LOOKAHEAD_NIGHTS 10
+check "the lookahead nights are sent" wait_for 10 setting_is LOOKAHEAD_NIGHTS 10
+ain_do sched_setting LOOKAHEAD_WEIGHT 0
+check "the lookahead weight is sent" wait_for 10 setting_is LOOKAHEAD_WEIGHT 0
+ain_do sched_setting LOOKAHEAD_NIGHTS 30
+ain_do sched_setting LOOKAHEAD_WEIGHT 1
+check "and they are set back" wait_for 10 sched_has_all "SCHED Setting LOOKAHEAD_WEIGHT 1.0 on" "SCHED Setting LOOKAHEAD_NIGHTS 30 on"
 ain_do sched_setting MIN_ALTITUDE 35
 check "the minimum altitude is sent" wait_for 10 setting_is MIN_ALTITUDE 35
 check "the chart shows the new limit" wait_for 10 sched_has "| limits 35-90"

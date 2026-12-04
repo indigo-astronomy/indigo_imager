@@ -73,6 +73,7 @@ public:
 	QString mountAgent() const;
 	bool isRunning() const;
 	/* the name of the task or hook the scheduler runs now, empty when none */
+	bool isPaused() const;
 	QString runningTask() const;
 
 signals:
@@ -139,6 +140,7 @@ private:
 	QWidget *m_control_panel;
 	QComboBox *m_agent_select;
 	QPushButton *m_start_button;
+	QPushButton *m_pause_button;
 	QPushButton *m_stop_button;
 	QPushButton *m_abort_button;
 	QLabel *m_state_label;
