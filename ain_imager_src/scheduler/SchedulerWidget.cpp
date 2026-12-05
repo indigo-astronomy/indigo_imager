@@ -81,6 +81,7 @@
 #define P_CURRENT          AGENT_SCHEDULER_CURRENT_PROPERTY_NAME
 #define P_TASK_PROGRESS    AGENT_SCHEDULER_TASK_PROGRESS_PROPERTY_NAME
 #define P_SETTINGS         AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME
+#define P_DURATIONS        AGENT_SCHEDULER_OPERATION_DURATIONS_PROPERTY_NAME
 #define P_HOOKS            AGENT_SCHEDULER_HOOKS_PROPERTY_NAME
 #define P_NIGHT            AGENT_SCHEDULER_NIGHT_PROPERTY_NAME
 #define P_STRATEGY         AGENT_SCHEDULER_STRATEGY_PROPERTY_NAME
@@ -968,9 +969,21 @@ static const char *setting_items[][3] = {
 	{ AGENT_SCHEDULER_SETTINGS_IDLE_CHECK_INTERVAL_ITEM_NAME, "Check interval (s)", "How often the scheduler checks the constraints while it waits,\nand checks for urgent tasks while a task runs" },
 	{ AGENT_SCHEDULER_SETTINGS_START_TIMEOUT_ITEM_NAME, "Start timeout (s)", "Time allowed for a started task's sequence to begin" },
 	{ AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, "Stop timeout (s)", "Time allowed for an aborted sequence and its agents to stop" },
-	{ AGENT_SCHEDULER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME, "Estimate overhead per frame (s)", "Time added per frame in the duration estimate (download, saving, dithering)" },
-	{ AGENT_SCHEDULER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME, "Estimate overhead per operation (s)", "Time added per slew, centering, focus or guiding start in the duration estimate" },
 };
+
+/* the tool tips of the items of AGENT_SCHEDULER_OPERATION_DURATIONS, the page shows the items
+   of the agent with their labels */
+static const char *duration_tips[][2] = {
+	{ AGENT_SCHEDULER_OPERATION_DURATIONS_FRAME_OVERHEAD_ITEM_NAME, "Time added per frame in the duration estimate (download, saving, dithering)" },
+	{ AGENT_SCHEDULER_OPERATION_DURATIONS_OPERATION_OVERHEAD_ITEM_NAME, "Time added per slew, centering, focus or guiding start in the duration estimate" },
+};
+
+static QString durationTip(const QString& name) {
+	for (const auto& tip : duration_tips) {
+		if (name == tip[0]) return tip[1];
+	}
+	return "Time the duration estimate counts for each such operation of a task";
+}
 
 /* a column of the page as the settings of the other tabs of Ain: bold section titles,
    the labels on the left, the values in the last column */
@@ -1151,9 +1164,12 @@ QWidget *SchedulerWidget::buildSettingsPage() {
 	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_START_TIMEOUT_ITEM_NAME);
 	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME);
 
-	addSection(layout, &row, "Task duration estimate:");
-	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_FRAME_OVERHEAD_ITEM_NAME);
-	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_OPERATION_OVERHEAD_ITEM_NAME);
+	// the items of AGENT_SCHEDULER_OPERATION_DURATIONS, hidden for an agent without it
+	m_durations_title = addSection(layout, &row, "Task duration estimate:");
+	m_durations_title->setObjectName("SchedulerDurationsTitle");
+	m_durations_layout = makeSettingsColumn();
+	m_durations_layout->setContentsMargins(0, 0, 0, 0);
+	layout->addLayout(m_durations_layout, row++, 0, 1, 4);
 
 	// the settings of a newer agent
 	layout->addItem(new QSpacerItem(1, 10, QSizePolicy::Minimum, QSizePolicy::Fixed), row++, 0);
@@ -1198,6 +1214,23 @@ void SchedulerWidget::sendSettings() {
 	}
 	if (!settings.items.isEmpty()) {
 		send({ settings });
+	}
+}
+
+void SchedulerWidget::sendDurations() {
+	const SchedulerProperty property = m_properties.value(P_DURATIONS);
+	SchedulerRequest durations;
+	durations.type = SchedulerRequest::Number;
+	durations.device = selectedAgent();
+	durations.property = P_DURATIONS;
+	for (const SchedulerItem& item : property.items) {
+		if (m_durations.contains(item.name)) {
+			durations.items.append(item.name);
+			durations.numbers.append(m_durations[item.name]->value());
+		}
+	}
+	if (!durations.items.isEmpty()) {
+		send({ durations });
 	}
 }
 
@@ -1357,7 +1390,7 @@ void SchedulerWidget::handleProperty(const SchedulerProperty& property) {
 	} else if (name == P_SETTINGS) {
 		updateSettings();
 		updateChart();
-	} else if (name == P_HOOKS || name == P_NIGHT || name == P_STRATEGY || name == P_SAFETY_MISSING || name == P_DATA || name == P_DATA_DIR) {
+	} else if (name == P_HOOKS || name == P_DURATIONS || name == P_NIGHT || name == P_STRATEGY || name == P_SAFETY_MISSING || name == P_DATA || name == P_DATA_DIR) {
 		updateSettings();
 	} else if (isTaskProperty(name)) {
 		updateChart();
@@ -1817,6 +1850,8 @@ void SchedulerWidget::updateSettings() {
 	}
 	if (!m_data_dir->hasFocus()) m_data_dir->setText(m_properties.value(P_DATA_DIR).text(AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME));
 
+	updateDurations();
+
 	const SchedulerProperty settings = m_properties.value(P_SETTINGS);
 	// the items this version does not know, under "Other"
 	QStringList other;
@@ -1861,6 +1896,50 @@ void SchedulerWidget::updateSettings() {
 		spin->setRange(item->min, item->max);
 		spin->setSingleStep(item->step > 0 ? item->step : 1);
 		spin->setValue(item->number);
+		spin->blockSignals(false);
+	}
+}
+
+/* The estimate durations and overheads of AGENT_SCHEDULER_OPERATION_DURATIONS, in the order
+   and with the labels of the agent */
+void SchedulerWidget::updateDurations() {
+	const SchedulerProperty durations = m_properties.value(P_DURATIONS);
+	QStringList names;
+	for (const SchedulerItem& item : durations.items) {
+		names.append(item.name);
+	}
+	if (names != m_duration_names) {
+		qDeleteAll(m_durations);
+		qDeleteAll(m_duration_labels);
+		m_durations.clear();
+		m_duration_labels.clear();
+		m_duration_names = names;
+		int row = 0;
+		for (const SchedulerItem& item : durations.items) {
+			QLabel *label = new QLabel(item.label + ":");
+			label->setObjectName("SchedulerDurationLabel_" + item.name);
+			label->setToolTip(durationTip(item.name));
+			m_durations_layout->addWidget(label, row, 0, 1, 2);
+			QDoubleSpinBox *spin = new QDoubleSpinBox();
+			spin->setObjectName("SchedulerDuration_" + item.name);
+			spin->setToolTip(label->toolTip());
+			spin->setKeyboardTracking(false);
+			connect(spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &SchedulerWidget::sendDurations);
+			m_durations_layout->addWidget(spin, row++, 2, 1, 2);
+			m_durations[item.name] = spin;
+			m_duration_labels[item.name] = label;
+		}
+	}
+	m_durations_title->setVisible(!names.isEmpty());
+	for (const SchedulerItem& item : durations.items) {
+		QDoubleSpinBox *spin = m_durations[item.name];
+		m_duration_labels[item.name]->setText(item.label + ":");
+		if (spin->hasFocus()) continue;
+		spin->blockSignals(true);
+		spin->setDecimals(item.step > 0 && item.step < 1 ? 1 : 0);
+		spin->setRange(item.min, item.max);
+		spin->setSingleStep(item.step > 0 ? item.step : 1);
+		spin->setValue(item.number);
 		spin->blockSignals(false);
 	}
 }

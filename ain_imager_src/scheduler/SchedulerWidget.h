@@ -115,6 +115,8 @@ private:
 	void updateSettings();
 	void sendHooks();
 	void sendSettings();
+	void sendDurations();
+	void updateDurations();
 	void updateEditorRunning();
 	void checkPendingResult(const SchedulerProperty& property);
 
@@ -177,6 +179,12 @@ private:
 	QGridLayout *m_other_layout;
 	QLabel *m_other_title;
 	QStringList m_other_settings;
+	// the items of AGENT_SCHEDULER_OPERATION_DURATIONS as the agent has them
+	QLabel *m_durations_title;
+	QGridLayout *m_durations_layout;
+	QMap<QString, QDoubleSpinBox*> m_durations;
+	QMap<QString, QLabel*> m_duration_labels;
+	QStringList m_duration_names;
 	QMap<QString, QCheckBox*> m_data;
 	QLineEdit *m_data_dir;
 

@@ -396,7 +396,8 @@ check "the settings keep their values" equals "$(item 'Scheduler Agent.AGENT_SCH
 check "the night limit is kept" equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_NIGHT' NAUTICAL)" ON
 check "the data switches are kept" equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_DATA' OBJECT)$(item 'Scheduler Agent.AGENT_SCHEDULER_DATA' FOLDER)" ONOFF
 check "the page shows the settings of the agent" sched_has_all "SCHED Setting IDLE_CHECK_INTERVAL 30 on" "SCHED Setting SETTING_WEIGHT 1.0 on" "SCHED Setting VISIBILITY_FLIP_PENALTY 10 on" "SCHED Setting NIGHT_START_OFFSET 0 on" "SCHED SchedulerStrategy COMPACT on" "SCHED SchedulerSafetyMissing SAFE on" "SCHED Setting SAFE_DELAY 10.0 on" "SCHED Setting MIN_ALTITUDE 20 on" "SCHED Setting MAX_ALTITUDE 90 on" "SCHED Setting LOOKAHEAD_WEIGHT 1.0 on" "SCHED Setting LOOKAHEAD_NIGHTS 30 on"
-check "every setting has its place" equals "$(sched | grep -c '^SCHED Setting ')" 16
+check "every setting has its place" equals "$(sched | grep -c '^SCHED Setting ')" 14
+check "the estimate overheads are not settings any more" sched_lacks "SCHED Setting FRAME_OVERHEAD"
 setting_is() {	# item, value
 	equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_SETTINGS' "$1")" "$2"
 }
@@ -424,6 +425,35 @@ check "a minimum above the maximum is refused, the agent keeps its value" wait_f
 ain_do sched_setting MIN_ALTITUDE 20
 ain_do sched_setting MAX_ALTITUDE 90
 check "and they are set back" wait_for 10 sched_has "| limits 20-90"
+duration_is() {	# item, value of AGENT_SCHEDULER_OPERATION_DURATIONS
+	equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_OPERATION_DURATIONS' "$1")" "$2"
+}
+durations_are() {	# ITEM=value..., all of them in one read of AGENT_SCHEDULER_OPERATION_DURATIONS
+	local values pair
+	values=$(prop list 'Scheduler Agent.AGENT_SCHEDULER_OPERATION_DURATIONS' -t 1)
+	for pair in "$@"; do
+		grep -qE "\\.${pair%%=*} = ${pair#*=}\$" <<< "$values" || return 1
+	done
+}
+check "the page has the estimate durations under their title" sched_has "SCHED DurationsTitle shown"
+check "every operation duration and overhead of the agent is shown" equals "$(sched | grep -c '^SCHED Duration [A-Z_]* ')" 16
+check "the overheads have their values and the labels of the agent" sched_has_all "SCHED Duration FRAME_OVERHEAD 1 on | Estimate overhead per frame (s):" "SCHED Duration OPERATION_OVERHEAD 1 on | Estimate overhead per operation (s):"
+check "and so have the operations" sched_has_all "SCHED Duration FOCUS 180 on | Focus (s):" "SCHED Duration SLEW 60 on | Slew (s):" "SCHED Duration ROTATOR_GOTO 60 on | Rotator goto (s):"
+ain_do sched_duration FRAME_OVERHEAD 5
+check "an overhead is sent to the operation durations" wait_for 10 duration_is FRAME_OVERHEAD 5
+check "and the other durations are kept" durations_are OPERATION_OVERHEAD=1 SLEW=60 FOCUS=180
+check "the page shows the new value" wait_for 10 sched_has "SCHED Duration FRAME_OVERHEAD 5 on"
+ain_do sched_duration OPERATION_OVERHEAD 7
+check "the overhead per operation is sent" wait_for 10 duration_is OPERATION_OVERHEAD 7
+ain_do sched_duration FOCUS 240
+check "an operation duration is sent" wait_for 10 duration_is FOCUS 240
+check "and the overheads are kept" durations_are FRAME_OVERHEAD=5 OPERATION_OVERHEAD=7
+check "the settings are left alone" equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_SETTINGS' IDLE_CHECK_INTERVAL)" 30
+ain_do sched_duration FRAME_OVERHEAD 1
+ain_do sched_duration OPERATION_OVERHEAD 1
+ain_do sched_duration FOCUS 180
+check "and they are set back" wait_for 10 sched_has_all "SCHED Duration FRAME_OVERHEAD 1 on" "SCHED Duration OPERATION_OVERHEAD 1 on" "SCHED Duration FOCUS 180 on"
+check "in the agent too" wait_for 10 duration_is FOCUS 180
 ain_do sched_hook UNSAFE Test
 check "a safety hook is set" wait_for 10 hook_is UNSAFE '"#1"'
 check "and the other hooks are kept" wait_for 10 hook_is IDLE '"#1"'

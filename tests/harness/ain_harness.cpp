@@ -254,6 +254,20 @@ static void sched_dump() {
 	for (QDoubleSpinBox *spin : settings) {
 		out(QString("SCHED Setting %1 %2 %3").arg(spin->objectName().mid(17), spin->text(), spin->isEnabled() ? "on" : "off"));
 	}
+	// the estimate durations of the agent, with the labels of the agent
+	QList<QDoubleSpinBox *> durations;
+	for (QWidget *widget : QApplication::allWidgets()) {
+		QDoubleSpinBox *spin = qobject_cast<QDoubleSpinBox *>(widget);
+		if (spin && spin->objectName().startsWith("SchedulerDuration_") && !spin->isHidden()) durations.append(spin);
+	}
+	std::sort(durations.begin(), durations.end(), [](QDoubleSpinBox *a, QDoubleSpinBox *b) { return a->objectName() < b->objectName(); });
+	for (QDoubleSpinBox *spin : durations) {
+		QString name = spin->objectName().mid(18);
+		QLabel *label = qobject_cast<QLabel *>(named("SchedulerDurationLabel_" + name));
+		out(QString("SCHED Duration %1 %2 %3 | %4").arg(name, spin->text(), spin->isEnabled() ? "on" : "off", label ? label->text() : QString("?")));
+	}
+	QLabel *durations_title = qobject_cast<QLabel *>(named("SchedulerDurationsTitle"));
+	out(QString("SCHED DurationsTitle %1").arg(durations_title ? (durations_title->isHidden() ? "hidden" : "shown") : "?"));
 	out(QString("SCHED EditorMode %1").arg(pages ? (pages->currentWidget() == named("SchedulerEditorText") ? "text" : "visual") : "?"));
 	out(QString("SCHED EditorPage %1").arg(pages ? pages->tabText(pages->currentIndex()) : QString("?")));
 	// the header card of the steps of the task; the Sequence tab has one too, always hidden
@@ -488,6 +502,14 @@ static void run(const QString &line) {
 		QDoubleSpinBox *spin = qobject_cast<QDoubleSpinBox *>(named("SchedulerSetting_" + arg.section(' ', 0, 0)));
 		if (!spin || spin->isHidden()) {
 			out("ERROR no setting " + arg);
+			return;
+		}
+		spin->setValue(arg.section(' ', 1).toDouble());
+	} else if (cmd == "sched_duration") {
+		// sched_duration ITEM value: an estimate duration of the Settings page, as the user types it
+		QDoubleSpinBox *spin = qobject_cast<QDoubleSpinBox *>(named("SchedulerDuration_" + arg.section(' ', 0, 0)));
+		if (!spin || spin->isHidden()) {
+			out("ERROR no duration " + arg);
 			return;
 		}
 		spin->setValue(arg.section(' ', 1).toDouble());
