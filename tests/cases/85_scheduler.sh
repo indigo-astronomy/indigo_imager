@@ -55,6 +55,34 @@ hook_is() {	# item, value as indigo_prop_tool prints it
 	equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_HOOKS' "$1")" "$2"
 }
 
+shown_percent() {	# the percentage of the Task bar of the panel, empty when it shows none
+	sched | sed -n 's/^SCHED SchedulerProgress Task: \(Failed (\)\?\([0-9]*\)% complete.*/\2/p'
+}
+
+agent_percent() {	# AGENT_SCHEDULER_TASK_PROGRESS.PROGRESS as a whole number
+	printf '%.0f' "$(item 'Scheduler Agent.AGENT_SCHEDULER_TASK_PROGRESS' PROGRESS)"
+}
+
+progress_follows_agent() {	# the Task bar shows the percentage of the agent, which is Busy
+	[ "$(state_of 'Scheduler Agent.AGENT_SCHEDULER_TASK_PROGRESS')" = BUSY ] && equals "$(shown_percent)" "$(agent_percent)"
+}
+
+progress_between() {	# low high, the Task bar is between them, both left out
+	local shown
+	shown=$(shown_percent)
+	[ -n "$shown" ] && [ "$shown" -gt "$1" ] && [ "$shown" -lt "$2" ]
+}
+
+progress_is() {	# percentage, the Task bar and the agent show it
+	equals "$(agent_percent)" "$1" && equals "$(shown_percent)" "$1"
+}
+
+progress_above() {	# percentage, the Task bar and the agent are above it
+	local shown
+	shown=$(shown_percent)
+	[ -n "$shown" ] && [ "$shown" -gt "$1" ] && progress_follows_agent
+}
+
 cat > "$CASE_DIR/test.task" <<'EOF'
 // @task     Test
 // @duration 1
@@ -82,7 +110,8 @@ sequence.start();
 EOF
 
 cat > "$CASE_DIR/long.task" <<'EOF'
-// @task Long
+// @task     Long
+// @duration 1
 
 var sequence = new Sequence(scheduler_task.name);
 sequence.wait(120);
@@ -224,8 +253,9 @@ ain_do sched_click Start
 check "the task runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Test"
 check "the editor shows it running and read only" wait_for 10 sched_has "SCHED SchedulerEditorTitle Task 'Test' - running, read only"
 check "the editor switches to the steps" sched_has "SCHED EditorMode visual"
-check "the first step is busy, the panel shows it" wait_for 10 sched_has_all "SCHED EditorSteps busy idle" "SCHED SchedulerTaskStatus In progress" "SCHED SchedulerProgress Task: 0% complete"
-check "the second step is busy after the first is done, the panel shows it" wait_for 10 sched_has_all "SCHED EditorSteps ok busy" "SCHED SchedulerTaskStatus In progress" "SCHED SchedulerProgress Task: 50% complete"
+check "the first step is busy, the panel shows it" wait_for 10 sched_has_all "SCHED EditorSteps busy idle" "SCHED SchedulerTaskStatus In progress"
+check "the second step is busy after the first is done, the panel shows it" wait_for 10 sched_has_all "SCHED EditorSteps ok busy" "SCHED SchedulerTaskStatus In progress"
+check "the Task bar follows the time against the 1 min duration, not the half of the steps" wait_for 5 progress_between 0 50
 seq > "$CASE_DIR/seq_running.txt"
 check "the Sequence tab does not show the task of the scheduler" bash -c "! grep -qE 'busy|In progress|Sequence: [1-9]' '$CASE_DIR/seq_running.txt'"
 ain_do shot "$CASE_DIR/running.png"
@@ -268,6 +298,7 @@ ain_do sched_page Text
 check "its text is shown read only" sched_has_all "SCHED EditorMode text" "SCHED EditorText read only"
 ain_do sched_page Steps
 check "and its steps again" sched_has_all "SCHED EditorMode visual" "SCHED EditorSteps busy" "running, read only"
+check "the Task bar follows the agent during the one long step" wait_for 10 progress_above 2
 ain_do sched_click New
 check "a new task can be edited" sched_has "SCHED SchedulerEditorTitle New task"
 ain_do sched_open "$CASE_DIR/standby.task"
@@ -294,9 +325,14 @@ scripting_paused() {
 	equals "$(item 'Scripting Agent.AGENT_PAUSE_PROCESS' PAUSE_WAIT)" "$1"
 }
 check "the running task is paused in the Scripting Agent" wait_for 10 scripting_paused ON
+paused_percent=$(agent_percent)
+check "the Task bar shows the progress of the paused task" wait_for 5 progress_is "$paused_percent"
+sleep 4
+check "which stands still during the pause, as the agent leaves the pause out" progress_is "$paused_percent"
 ain_do sched_click Resume
 check "Resume resumes it" wait_for 10 sched_has "SCHED SchedulerState Running"
 check "and the agent and the Scripting Agent" wait_for 10 scripting_paused OFF
+check "the Task bar moves again after the resume" wait_for 10 progress_above "$paused_percent"
 check "the scheduler is not paused" equals "$(item 'Scheduler Agent.AGENT_PAUSE_PROCESS' PAUSE_WAIT)" OFF
 ain_do sched_click "Let the running task finish, then run the shutdown hook and stop"
 check "Stop waits for the running task" wait_for 10 sched_has "SCHED SchedulerState Stopping after the running task"

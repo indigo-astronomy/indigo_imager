@@ -79,6 +79,7 @@
 #define P_PAUSE_PROCESS    AGENT_PAUSE_PROCESS_PROPERTY_NAME
 #define P_STATE            AGENT_SCHEDULER_STATE_PROPERTY_NAME
 #define P_CURRENT          AGENT_SCHEDULER_CURRENT_PROPERTY_NAME
+#define P_TASK_PROGRESS    AGENT_SCHEDULER_TASK_PROGRESS_PROPERTY_NAME
 #define P_SETTINGS         AGENT_SCHEDULER_SETTINGS_PROPERTY_NAME
 #define P_HOOKS            AGENT_SCHEDULER_HOOKS_PROPERTY_NAME
 #define P_NIGHT            AGENT_SCHEDULER_NIGHT_PROPERTY_NAME
@@ -1223,6 +1224,7 @@ void SchedulerWidget::clearAgent() {
 	m_task_started = false;
 	m_task_finished = false;
 	m_exposure_running = false;
+	m_task_percent = 0;
 	resetProgress();
 	m_pending_property.clear();
 	m_messages.clear();
@@ -1335,6 +1337,8 @@ void SchedulerWidget::handleProperty(const SchedulerProperty& property) {
 	}
 	if (name == P_START_PROCESS || name == P_ABORT_PROCESS || name == P_PAUSE_PROCESS) {
 		updateState();
+	} else if (name == P_TASK_PROGRESS) {
+		updateTaskProgress();
 	} else if (name == P_STATE || name == P_CURRENT) {
 		updateState();
 		updateEditorRunning();
@@ -1577,6 +1581,7 @@ void SchedulerWidget::updateTaskProgress() {
 			m_task_started = false;
 			m_task_finished = false;
 			m_exposure_running = false;
+			m_task_percent = 0;
 			resetProgress();
 			m_task_status->setText(ledHtml(SCHEDULER_BUSY) + " Starting");
 		} else if (!m_task_started) {
@@ -1602,6 +1607,16 @@ void SchedulerWidget::updateTaskProgress() {
 	double progress = m_sequence_state.number("PROGRESS");
 	double total = m_sequence_state.number("PROGRESS_TOTAL");
 	int percent = total > 0 ? int(progress / total * 100 + 0.5) : 0;
+	/* An agent with AGENT_SCHEDULER_TASK_PROGRESS gives the share of the expected duration
+	   of the task that has elapsed, without its pauses, which also moves during a long step.
+	   It is Busy while the task runs and Ok with 0 after it, so its last Busy value is kept. */
+	auto task_progress = m_properties.find(P_TASK_PROGRESS);
+	if (task_progress != m_properties.end()) {
+		if (task_progress->state == SCHEDULER_BUSY) {
+			m_task_percent = qBound(0, int(task_progress->number(AGENT_SCHEDULER_TASK_PROGRESS_PROGRESS_ITEM_NAME)), 100);
+		}
+		percent = m_task_percent;
+	}
 	double exposure = m_sequence_state.number("EXPOSURE");
 	double exposure_total = m_sequence_state.number("EXPOSURE_TOTAL");
 	switch (m_sequence_state.state) {
@@ -1617,7 +1632,7 @@ void SchedulerWidget::updateTaskProgress() {
 		case SCHEDULER_OK:
 			m_task_finished = true;
 			m_task_status->setText(ledHtml(SCHEDULER_OK) + " Complete");
-			setProgress(m_sequence_progress, 100, percent, "Task: %v% complete");
+			setProgress(m_sequence_progress, 100, 100, "Task: %v% complete");
 			m_sequence_label->setText("Total exposure: " + hms(exposure_total));
 			break;
 		case SCHEDULER_ALERT:

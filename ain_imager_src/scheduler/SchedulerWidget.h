@@ -199,6 +199,8 @@ private:
 	bool m_progress_shown = false;
 	bool m_task_started = false;
 	bool m_task_finished = false;
+	// the last percentage of AGENT_SCHEDULER_TASK_PROGRESS while the task ran
+	int m_task_percent = 0;
 	bool m_exposure_running = false;
 	// a selection made in one list while the other list follows it
 	bool m_syncing_selection = false;
