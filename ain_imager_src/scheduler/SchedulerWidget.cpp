@@ -969,6 +969,8 @@ static const char *setting_items[][3] = {
 	{ AGENT_SCHEDULER_SETTINGS_IDLE_CHECK_INTERVAL_ITEM_NAME, "Check interval (s)", "How often the scheduler checks the constraints while it waits,\nand checks for urgent tasks while a task runs" },
 	{ AGENT_SCHEDULER_SETTINGS_START_TIMEOUT_ITEM_NAME, "Start timeout (s)", "Time allowed for a started task's sequence to begin" },
 	{ AGENT_SCHEDULER_SETTINGS_STOP_TIMEOUT_ITEM_NAME, "Stop timeout (s)", "Time allowed for an aborted sequence and its agents to stop" },
+	{ AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME, "Sky conditions hold (min)", "How long a transparency, sky brightness or seeing reading must meet\nthe limit of a task without interruption before the task can start" },
+	{ AGENT_SCHEDULER_SETTINGS_CONDITIONS_STALE_ITEM_NAME, "Sky conditions stale after (min)", "A reading of the Auxiliary Agent older than this counts as missing:\nthe transparency is then assumed clear, a missing sky brightness or seeing passes" },
 };
 
 /* the tool tips of the items of AGENT_SCHEDULER_OPERATION_DURATIONS, the page shows the items
@@ -1144,6 +1146,11 @@ QWidget *SchedulerWidget::buildSettingsPage() {
 	addSection(layout, &row, "Target altitude:");
 	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_MIN_ALTITUDE_ITEM_NAME);
 	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_MAX_ALTITUDE_ITEM_NAME);
+
+	// the @transparency, @sky and @seeing limits of the tasks, hidden for an agent without them
+	m_conditions_title = addSection(layout, &row, "Sky conditions:");
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME);
+	addSetting(layout, &row, AGENT_SCHEDULER_SETTINGS_CONDITIONS_STALE_ITEM_NAME);
 
 	m_safety_title = addSection(layout, &row, "Safety:");
 	m_safety_missing = new QComboBox();
@@ -1880,6 +1887,7 @@ void SchedulerWidget::updateSettings() {
 		}
 		m_other_title->setVisible(!other.isEmpty());
 	}
+	m_conditions_title->setVisible(settings.items.isEmpty() || settings.item(AGENT_SCHEDULER_SETTINGS_CONDITIONS_HOLD_ITEM_NAME) != nullptr || settings.item(AGENT_SCHEDULER_SETTINGS_CONDITIONS_STALE_ITEM_NAME) != nullptr);
 	// the ranges come from the agent, an item an older agent does not have is hidden
 	for (auto it = m_settings.begin(); it != m_settings.end(); ++it) {
 		const SchedulerItem *item = settings.item(it.key());

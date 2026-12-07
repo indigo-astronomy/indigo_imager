@@ -301,6 +301,48 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 		[twilight]() { twilight->setCurrentText("astronomical"); }
 	);
 
+	// @transparency
+	QComboBox *transparency = combo({ "photometric", "clear", "cirrus", "any" });
+	addField("transparency", "Transparency", "The worst transparency reported by the cloud sensors of the Auxiliary Agent that the task accepts;\na level accepts every better one. Without it the task needs clear sky.\nWithout a cloud sensor the sky counts as clear, so a photometric task never runs.", { transparency },
+		[transparency]() { return transparency->currentText(); },
+		[transparency](const QString& value) { return setCombo(transparency, value); },
+		[transparency]() { transparency->setCurrentText("cirrus"); }
+	);
+
+	// @sky
+	QDoubleSpinBox *sky = doubleSpin(0, 25, 0.1, 2, 20.5);
+	sky->setPrefix("> ");
+	sky->setSuffix(" mag/arcsec²");
+	addField("sky", "Sky brightness", "Minimum sky brightness measured at the zenith by an SQM of the Auxiliary Agent;\nthe task runs while the sky is at least this dark, a missing reading passes", { sky },
+		[sky]() { return "> " + number(sky->value()); },
+		[sky](const QString& value) {
+			QRegularExpressionMatch match = QRegularExpression("^>=?\\s*" NUMBER "$").match(value.trimmed());
+			return match.hasMatch() && setSpin(sky, match.captured(1));
+		},
+		[sky]() { sky->setValue(20.5); }
+	);
+
+	// @seeing
+	QDoubleSpinBox *seeing = doubleSpin(0, 5, 0.1, 2, 2);
+	seeing->setPrefix("< ");
+	seeing->setSuffix("\"");
+	addField("seeing", "Seeing", "Maximum seeing FWHM in arcseconds reported by the Auxiliary Agent,\nscaled from the zenith to the airmass of the target; a missing reading passes", { seeing },
+		[seeing]() { return "< " + number(seeing->value()); },
+		[seeing](const QString& value) {
+			QRegularExpressionMatch match = QRegularExpression("^<=?\\s*" NUMBER "$").match(value.trimmed());
+			return match.hasMatch() && setSpin(seeing, match.captured(1));
+		},
+		[seeing]() { seeing->setValue(2); }
+	);
+
+	// @conditions
+	QComboBox *conditions = combo({ "continue", "abort" });
+	addField("conditions", "When the sky gets worse", "What happens to a running task when its transparency, sky brightness or seeing limit fails", { conditions },
+		[conditions]() { return conditions->currentText(); },
+		[conditions](const QString& value) { return setCombo(conditions, value); },
+		[conditions]() { conditions->setCurrentText("abort"); }
+	);
+
 	// @window
 	m_window_kind = combo({ "nightly", "absolute" });
 	m_window_kind->setToolTip("nightly: HH:MM every night, never expires\nabsolute: YYYY-MM-DD HH:MM, the task expires when the end has passed");
@@ -495,6 +537,8 @@ void SchedulerTaskForm::addField(const QString& key, const QString& label, const
 			new_row();
 			continue;
 		}
+		// the names let the tests find the values of a field
+		if (widget->objectName().isEmpty()) widget->setObjectName(QString("TaskField_%1_%2").arg(key).arg(field.widgets.size()));
 		field.widgets.append(widget);
 		connectChanged(widget);
 		if (qobject_cast<QToolButton*>(widget)) {
@@ -526,6 +570,7 @@ void SchedulerTaskForm::addField(const QString& key, const QString& label, const
 		m_layout->addWidget(name_label, m_row, 0);
 	} else {
 		field.enable = new QCheckBox(label);
+		field.enable->setObjectName("TaskField_" + key);
 		field.enable->setToolTip(QString("@%1: %2\nUnchecked: not set, the scheduler uses its default").arg(key, tooltip));
 		connect(field.enable, &QCheckBox::toggled, this, [this, key]() {
 			updateEnabled();
@@ -779,7 +824,8 @@ bool SchedulerTaskForm::isHook() const {
 
 const QStringList& SchedulerTaskForm::hookRejectedKeys() {
 	static const QStringList keys = {
-		"repeat", "retry", "enabled", "window", "altitude", "airmass", "ha", "moon", "illumination", "twilight", "preempted"
+		"repeat", "retry", "enabled", "window", "altitude", "airmass", "ha", "moon", "illumination", "twilight", "preempted",
+		"transparency", "sky", "seeing", "conditions"
 	};
 	return keys;
 }

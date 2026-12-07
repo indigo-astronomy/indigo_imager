@@ -172,6 +172,7 @@ private:
 	QComboBox *m_safety_missing;
 	QLabel *m_safety_missing_label;
 	QLabel *m_safety_title;
+	QLabel *m_conditions_title;
 	// the items of AGENT_SCHEDULER_SETTINGS at their place on the page, the items this
 	// version does not know are added under "Other"
 	QMap<QString, QDoubleSpinBox*> m_settings;

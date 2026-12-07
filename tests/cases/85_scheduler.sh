@@ -88,8 +88,8 @@ cat > "$CASE_DIR/test.task" <<'EOF'
 // @duration 1
 
 var sequence = new Sequence(scheduler_task.name);
-sequence.wait(2);
-sequence.wait(3);
+sequence.wait(4);
+sequence.wait(4);
 sequence.start();
 EOF
 
@@ -141,6 +141,28 @@ EOF
 cat > "$CASE_DIR/south.task" <<'EOF'
 // @task     South
 // @target   12:30:00 -80:00:00
+
+var sequence = new Sequence(scheduler_task.name);
+sequence.wait(1);
+sequence.start();
+EOF
+
+cat > "$CASE_DIR/sky.task" <<'EOF'
+// @task         Sky
+// @target       00:42:44 41:16:09
+// @transparency cirrus
+// @sky          > 19.5
+// @seeing       < 1.8
+// @conditions   abort
+
+var sequence = new Sequence(scheduler_task.name);
+sequence.wait(1);
+sequence.start();
+EOF
+
+cat > "$CASE_DIR/bad_seeing.task" <<'EOF'
+// @task   BadSeeing
+// @seeing < 7
 
 var sequence = new Sequence(scheduler_task.name);
 sequence.wait(1);
@@ -211,7 +233,7 @@ ain_do sched_text
 ain_do tab "Task editor"
 ain_do shot "$CASE_DIR/text.png"
 ain_do tab Tasks
-check "the stored task has the steps of the editor" grep -q '^SCHED_TEXT.*sequence.wait(3);' "$CASE_DIR/ain.out"
+check "the stored task has the steps of the editor" grep -q '^SCHED_TEXT.*sequence.wait(4);' "$CASE_DIR/ain.out"
 ain_do sched_page Steps
 check "and is shown visually again" sched_has "SCHED EditorMode visual"
 
@@ -396,7 +418,8 @@ check "the settings keep their values" equals "$(item 'Scheduler Agent.AGENT_SCH
 check "the night limit is kept" equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_NIGHT' NAUTICAL)" ON
 check "the data switches are kept" equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_DATA' OBJECT)$(item 'Scheduler Agent.AGENT_SCHEDULER_DATA' FOLDER)" ONOFF
 check "the page shows the settings of the agent" sched_has_all "SCHED Setting IDLE_CHECK_INTERVAL 30 on" "SCHED Setting SETTING_WEIGHT 1.0 on" "SCHED Setting VISIBILITY_FLIP_PENALTY 10 on" "SCHED Setting NIGHT_START_OFFSET 0 on" "SCHED SchedulerStrategy COMPACT on" "SCHED SchedulerSafetyMissing SAFE on" "SCHED Setting SAFE_DELAY 10.0 on" "SCHED Setting MIN_ALTITUDE 20 on" "SCHED Setting MAX_ALTITUDE 90 on" "SCHED Setting LOOKAHEAD_WEIGHT 1.0 on" "SCHED Setting LOOKAHEAD_NIGHTS 30 on"
-check "every setting has its place" equals "$(sched | grep -c '^SCHED Setting ')" 14
+check "every setting has its place" equals "$(sched | grep -c '^SCHED Setting ')" 16
+check "the sky conditions settings are shown with the values of the agent" sched_has_all "SCHED Setting CONDITIONS_HOLD 10.0 on" "SCHED Setting CONDITIONS_STALE 10 on"
 check "the estimate overheads are not settings any more" sched_lacks "SCHED Setting FRAME_OVERHEAD"
 setting_is() {	# item, value
 	equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_SETTINGS' "$1")" "$2"
@@ -414,6 +437,13 @@ check "the lookahead weight is sent" wait_for 10 setting_is LOOKAHEAD_WEIGHT 0
 ain_do sched_setting LOOKAHEAD_NIGHTS 30
 ain_do sched_setting LOOKAHEAD_WEIGHT 1
 check "and they are set back" wait_for 10 sched_has_all "SCHED Setting LOOKAHEAD_WEIGHT 1.0 on" "SCHED Setting LOOKAHEAD_NIGHTS 30 on"
+ain_do sched_setting CONDITIONS_HOLD 2.5
+check "the sky conditions hold is sent" wait_for 10 setting_is CONDITIONS_HOLD 2.5
+ain_do sched_setting CONDITIONS_STALE 30
+check "the stale age is sent" wait_for 10 setting_is CONDITIONS_STALE 30
+ain_do sched_setting CONDITIONS_HOLD 10
+ain_do sched_setting CONDITIONS_STALE 10
+check "and they are set back" wait_for 10 sched_has_all "SCHED Setting CONDITIONS_HOLD 10.0 on" "SCHED Setting CONDITIONS_STALE 10 on"
 ain_do sched_setting MIN_ALTITUDE 35
 check "the minimum altitude is sent" wait_for 10 setting_is MIN_ALTITUDE 35
 check "the chart shows the new limit" wait_for 10 sched_has "| limits 35-90"
@@ -540,6 +570,94 @@ ain_do shot "$CASE_DIR/chart.png"
 ain_do answer Yes
 ain_do sched_click "Delete the task; a running task is aborted first"
 check "a deleted task is not shown" wait_for 10 sched_has "| targets  |"
+
+section "sky condition constraints"
+form() {	# key, the FORM line of a new look at the field
+	ain_do sched_form "$1"
+	grep "^FORM $1 " "$CASE_DIR/ain.out" | tail -1
+}
+form_has() {	# key, text
+	form "$1" | grep -qF "$2"
+}
+editor_text() {	# the text of the task in the editor, its lines joined by \n
+	ain_do sched_page Text
+	ain_do sched_text
+	ain_do sched_page Scheduling
+	grep '^SCHED_TEXT' "$CASE_DIR/ain.out" | tail -1
+}
+text_has() {	# regex, the text of the task in the editor matches it
+	editor_text | grep -qE "$1"
+}
+text_lacks() {
+	! editor_text | grep -qE "$1"
+}
+ain_do sched_open "$CASE_DIR/sky.task"
+ain_do tab "Task editor"
+ain_do sched_page Scheduling
+check "the form shows the transparency" form_has transparency "FORM transparency Transparency on enabled | cirrus |"
+check "the sky brightness" form_has sky "FORM sky Sky brightness on enabled | > 19.50 mag/arcsec² |"
+check "the seeing" form_has seeing 'FORM seeing Seeing on enabled | < 1.80" |'
+check "and what happens when the sky gets worse" form_has conditions "FORM conditions When the sky gets worse on enabled | abort |"
+check "a field names its key" form_has seeing "| @seeing: Maximum seeing FWHM in arcseconds reported by the Auxiliary Agent,"
+ain_do sched_click Apply
+check "the agent accepts the task" wait_for 10 added Sky
+check "it is stored" wait_for 10 task_row Sky "QUEUED \\|"
+check "with its keys" text_has '@transparency cirrus\\n// @sky +> 19\.5\\n// @seeing +< 1\.8\\n// @conditions +abort\\n'
+ain_do sched_form_set transparency 0 photometric
+ain_do sched_form_set sky 0 21.25
+ain_do sched_form_set seeing 0 1.2
+ain_do sched_form_set conditions 0 continue
+check "the form has the edits" form_has sky "| > 21.25 mag/arcsec² |"
+check "the text has them" text_has '@transparency photometric\\n// @sky +> 21\.25\\n// @seeing +< 1\.2\\n// @conditions +continue\\n'
+ain_do sched_click Apply
+check "the edit is accepted" wait_for 10 sched_has "SCHED SchedulerEditorStatus Accepted"
+ain_do sched_edit Sky
+ain_do sched_page Scheduling
+check "the stored task has the new transparency" wait_for 10 form_has transparency "on enabled | photometric |"
+check "and the new sky brightness" form_has sky "on enabled | > 21.25 mag/arcsec² |"
+check "and seeing" form_has seeing 'on enabled | < 1.20" |'
+check "and goes on when the sky gets worse" form_has conditions "on enabled | continue |"
+ain_do sched_click "Sky brightness"
+ain_do sched_click Seeing
+check "unchecked fields are off, their values disabled" form_has sky "FORM sky Sky brightness off enabled | > 21.25 mag/arcsec²(disabled) |"
+check "and leave the text" text_lacks '@sky|@seeing'
+check "the other keys stay" text_has '@transparency photometric\\n// @conditions +continue\\n'
+ain_do sched_click Apply
+check "the edit without them is accepted" wait_for 10 sched_has "SCHED SchedulerEditorStatus Accepted"
+ain_do sched_edit Sky
+ain_do sched_page Scheduling
+check "the stored task has no sky brightness" wait_for 10 form_has sky "FORM sky Sky brightness off"
+check "and no seeing" form_has seeing "FORM seeing Seeing off"
+ain_do sched_click Transparency
+ain_do sched_click "When the sky gets worse"
+check "without the keys the task has the defaults of the agent" text_lacks '@transparency|@conditions|@sky|@seeing'
+ain_do sched_click Seeing
+check "a checked seeing starts from 2 arcsec" form_has seeing 'FORM seeing Seeing on enabled | < 2.00" |'
+ain_do sched_click Transparency
+check "a checked transparency starts from cirrus, as clear is the default" form_has transparency "on enabled | cirrus |"
+ain_do sched_click "Sky brightness"
+ain_do sched_click "When the sky gets worse"
+check "a checked reaction starts from abort, as continue is the default" form_has conditions "on enabled | abort |"
+ain_do sched_click Priority
+ain_do sched_combo normal hook
+check "the task is made a hook" text_has '@priority +hook\\n'
+for key in transparency sky seeing conditions; do
+	check "a hook can not have @$key" form_has $key "on disabled |"
+done
+check "the text of the hook has none of them" text_lacks '@transparency|@sky|@seeing|@conditions'
+ain_do sched_combo hook normal
+check "another class gets them back" text_has '@transparency cirrus\\n// @sky +> 20\.5\\n// @seeing +< 2\\n// @conditions +abort\\n'
+ain_do tab Tasks
+ain_do sched_select Sky
+ain_do answer Yes
+ain_do sched_click "Delete the task; a running task is aborted first"
+check "the task is deleted" wait_for 10 task_lacks Sky
+ain_do tab "Task editor"
+ain_do sched_open "$CASE_DIR/bad_seeing.task"
+check "a limit the form can not show is edited as text" sched_has "SCHED EditorMode text"
+ain_do sched_click Apply
+check "the agent refuses a seeing out of its range, the editor says why" wait_for 10 sched_has "'< arcsec' with arcsec 0-5"
+check "it is not stored" task_lacks BadSeeing
 
 section "a task made a hook by mistake"
 ain_do sched_open "$CASE_DIR/flats.task"

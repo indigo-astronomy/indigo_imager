@@ -523,6 +523,38 @@ static void run(const QString &line) {
 		}
 		combo->setCurrentIndex(index);
 		emit combo->activated(index);
+	} else if (cmd == "sched_form") {
+		// sched_form KEY: a field of the Scheduling page, its check box and its values as shown
+		QCheckBox *enable = qobject_cast<QCheckBox *>(named("TaskField_" + arg));
+		if (!enable) {
+			out("ERROR no field " + arg);
+			return;
+		}
+		QStringList values;
+		for (int i = 0; QWidget *widget = named(QString("TaskField_%1_%2").arg(arg).arg(i)); i++) {
+			if (QComboBox *combo = qobject_cast<QComboBox *>(widget)) values.append(combo->currentText());
+			else if (QAbstractSpinBox *spin = qobject_cast<QAbstractSpinBox *>(widget)) values.append(spin->text());
+			else if (QCheckBox *check = qobject_cast<QCheckBox *>(widget)) values.append(check->text() + (check->isChecked() ? ":on" : ":off"));
+			else if (QLineEdit *edit = qobject_cast<QLineEdit *>(widget)) values.append(edit->text());
+			else if (QLabel *label = qobject_cast<QLabel *>(widget)) values.append(label->text());
+			if (!widget->isEnabled()) values.last() += "(disabled)";
+		}
+		out(QString("FORM %1 %2 %3 %4 | %5 | %6").arg(arg, enable->text(), enable->isChecked() ? "on" : "off", enable->isEnabled() ? "enabled" : "disabled", values.join(" | "), enable->toolTip().section('\n', 0, 0)));
+	} else if (cmd == "sched_form_set") {
+		// sched_form_set KEY N VALUE: the Nth value of a field of the Scheduling page, as the user sets it
+		QWidget *widget = named(QString("TaskField_%1_%2").arg(arg.section(' ', 0, 0), arg.section(' ', 1, 1)));
+		QString value = arg.section(' ', 2);
+		if (QComboBox *combo = qobject_cast<QComboBox *>(widget)) {
+			int index = combo->findText(value);
+			if (index < 0) out("ERROR no choice " + arg);
+			else combo->setCurrentIndex(index);
+		} else if (QDoubleSpinBox *spin = qobject_cast<QDoubleSpinBox *>(widget)) {
+			spin->setValue(value.toDouble());
+		} else if (QSpinBox *spin = qobject_cast<QSpinBox *>(widget)) {
+			spin->setValue(value.toInt());
+		} else {
+			out("ERROR no value " + arg);
+		}
 	} else if (cmd == "sched_combo") {
 		// sched_combo FROM TO: the choice of a combo box of the scheduler showing FROM, as the user picks it
 		QString from = arg.section(' ', 0, 0), to = arg.section(' ', 1);
