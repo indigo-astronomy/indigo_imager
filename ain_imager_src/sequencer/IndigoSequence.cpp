@@ -33,6 +33,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QFont>
+#include <QTimer>
 #include <QLayoutItem>
 #include <QFileDialog>
 #include <QMessageBox>
@@ -365,6 +366,7 @@ void IndigoSequence::addItemFromMenu() {
 	int insertAt = determineInsertPosition(contextMenuPos);
 	containerLayout->insertWidget(insertAt, item);
 	setIdle();
+	notifyChanged();
 }
 
 void IndigoSequence::dragEnterEvent(QDragEnterEvent *event) {
@@ -451,6 +453,7 @@ void IndigoSequence::dropEvent(QDropEvent *event) {
 			dragSourceWidget = nullptr;
 		}
 		setIdle();
+		notifyChanged();
 		event->acceptProposedAction();
 	}
 }
@@ -517,6 +520,7 @@ void IndigoSequence::removeItem(IndigoSequenceItem* item) {
 		}
 	}
 	setIdle();
+	notifyChanged();
 }
 
 void IndigoSequence::onNumericRangeChanged(const QString& type, int paramId, double min, double max) {
@@ -648,6 +652,7 @@ void IndigoSequence::viewFromFunctionCalls(const QVector<FunctionCall>& calls) {
 
 		addItem(item);
 	}
+	notifyChanged();
 }
 
 static FunctionCall callFromItem(const IndigoSequenceItem* item, const QString& objectName) {
@@ -966,6 +971,19 @@ int IndigoSequence::getItemIndexByExecutedStep(int executedIndex) const {
 		}
 	}
 	return -1;
+}
+
+/* once for the changes of an event, sent from the event loop; a step deleted with its button
+   is taken out of its layout at once, the steps do not have it when the signal is sent */
+void IndigoSequence::notifyChanged() {
+	if (m_change_pending) {
+		return;
+	}
+	m_change_pending = true;
+	QTimer::singleShot(0, this, [this]() {
+		m_change_pending = false;
+		emit changed();
+	});
 }
 
 void IndigoSequence::setIdle() {

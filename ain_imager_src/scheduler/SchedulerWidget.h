@@ -30,6 +30,8 @@ class QPushButton;
 class QToolButton;
 class QProgressBar;
 class QTabWidget;
+class QStackedWidget;
+class QFrame;
 class QTreeWidget;
 class QTreeWidgetItem;
 class QCheckBox;
@@ -133,6 +135,10 @@ private:
 	/* a task by its ID, "#12"; the name is the one of the row, urgent: a run of the history of a
 	   one-off urgent task, which is not stored */
 	void editTask(const QString& id, const QString& name, bool urgent = false);
+	// the Tasks tab shows the list or, opened from a task, the editor in its place
+	void showEditor();
+	void showTaskList();
+	void updateUnsavedBar();
 	void taskCommand(const QString& id, const QString& command);
 	void deleteTask(const QString& id);
 	void saveTaskToFile(const QString& name);
@@ -162,6 +168,15 @@ private:
 	QTreeWidget *m_plan;
 	QTreeWidget *m_history;
 	SchedulerTaskEditor *m_editor;
+	QStackedWidget *m_tasks_stack;
+	QWidget *m_tasks_list;
+	QPushButton *m_editor_back;
+	// the tab the editor was opened from, the back button returns to it
+	QWidget *m_editor_origin = nullptr;
+	QFrame *m_unsaved_bar;
+	QLabel *m_unsaved_label;
+	// the parts of the task list that need the agent; New works without it
+	QList<QWidget*> m_tasks_agent_widgets;
 
 	QComboBox *m_night;
 	// AGENT_SCHEDULER_STRATEGY, hidden for an agent without it

@@ -47,8 +47,8 @@ task_lacks() {	# name, the task list has no row of it
 	! task_row "$1" ""
 }
 
-added() {	# name, the editor shows the answer of the agent with the task ID
-	sched_match "^SCHED SchedulerEditorStatus Task #[0-9]+ '$1' added$"
+added() {	# name, the editor says Accepted, the answer of the agent with the task ID is in the log
+	sched_has "SCHED SchedulerEditorStatus Accepted" && ain_log | grep -qE "Task #[0-9]+ '$1' added"
 }
 
 hook_is() {	# item, value as indigo_prop_tool prints it
@@ -128,9 +128,11 @@ sequence.wait(1);
 sequence.start();
 EOF
 
+# near the pole: at the site of the chart (latitude 42.7) the target is above its 30 degrees
+# all night, the plan has its run at any time the case runs
 cat > "$CASE_DIR/m31.task" <<'EOF'
 // @task     M31
-// @target   00:42:44 +41:16:09
+// @target   00:42:44 +85:00:00
 // @altitude > 30
 
 var sequence = new Sequence(scheduler_task.name);
@@ -163,6 +165,14 @@ EOF
 cat > "$CASE_DIR/bad_seeing.task" <<'EOF'
 // @task   BadSeeing
 // @seeing < 7
+
+var sequence = new Sequence(scheduler_task.name);
+sequence.wait(1);
+sequence.start();
+EOF
+
+cat > "$CASE_DIR/urgent.task" <<'EOF'
+// @task Urgent
 
 var sequence = new Sequence(scheduler_task.name);
 sequence.wait(1);
@@ -222,15 +232,17 @@ check "the scheduler is selected and not started" wait_for 20 sched_has "SCHED S
 check "no task progress is shown" sched_has_all "SCHED SchedulerTaskStatus Idle" "SCHED SchedulerExposure Exposure: Idle" "SCHED SchedulerBatch Batch: Idle" "SCHED SchedulerProgress Task: Idle"
 
 section "a task from a file is added"
+ain_do sched_click New
 ain_do sched_open "$CASE_DIR/test.task"
+check "a task from a file is not in the scheduler" sched_has "SCHED EditorState Not in the scheduler"
 check "it is shown in the visual editor" sched_has "SCHED EditorMode visual"
-ain_do sched_click Apply
+ain_do sched_click Submit
 check "the scheduler accepts it, the answer has the task ID" wait_for 10 added Test
 check "the task list shows it" wait_for 10 task_row Test "QUEUED \\|"
-check "the editor now edits the stored task" sched_has "SCHED SchedulerEditorTitle Task 'Test'"
+check "the editor now edits the stored task" sched_has "SCHED SchedulerEditorTitle Test"
+check "and says it is the one in the scheduler" sched_has "SCHED EditorState Same as in the scheduler"
 ain_do sched_page Text
 ain_do sched_text
-ain_do tab "Task editor"
 ain_do shot "$CASE_DIR/text.png"
 ain_do tab Tasks
 check "the stored task has the steps of the editor" grep -q '^SCHED_TEXT.*sequence.wait(4);' "$CASE_DIR/ain.out"
@@ -238,9 +250,11 @@ ain_do sched_page Steps
 check "and is shown visually again" sched_has "SCHED EditorMode visual"
 
 section "a rejected task"
+ain_do sched_click New
 ain_do sched_open "$CASE_DIR/bad.task"
-ain_do sched_click Apply
-check "the reason is shown" wait_for 10 sched_has "unknown key"
+ain_do sched_click Submit
+check "the editor says it is rejected" wait_for 10 sched_has "SCHED SchedulerEditorStatus Rejected"
+check "the reason is in the log" wait_for 10 log_has "unknown key"
 check "it is not stored" task_lacks Bad
 
 section "a task with code besides steps"
@@ -249,8 +263,9 @@ check "it is edited as text" sched_has "SCHED EditorMode text"
 ain_do sched_page Steps
 check "the forms refuse it and say why" sched_has "SCHED EditorMode text"
 check "the reason is shown" sched_has "SCHED SchedulerEditorStatus The task can only be edited as text"
-ain_do sched_click Apply
+ain_do sched_click Submit
 check "it is stored" wait_for 10 task_row Code "QUEUED \\|"
+ain_do tab Tasks
 ain_do sched_select Code
 ain_do answer Yes
 ain_do sched_click "Delete the task; a running task is aborted first"
@@ -268,12 +283,11 @@ seq >/dev/null
 section "the scheduler runs the task"
 ain_do tab Scheduler
 ain_do sched_edit Test
-ain_do tab "Task editor"
 ain_do sched_page Scheduling
 check "the editor shows the steps of the stored task" sched_has "SCHED EditorSteps idle idle"
 ain_do sched_click Start
 check "the task runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Test"
-check "the editor shows it running and read only" wait_for 10 sched_has "SCHED SchedulerEditorTitle Task 'Test' - running, read only"
+check "the editor shows it running and read only, the title has only the name" wait_for 10 sched_has_all "SCHED EditorState Running, read only" "SCHED SchedulerEditorTitle Test"
 check "the editor switches to the steps" sched_has "SCHED EditorMode visual"
 check "the first step is busy, the panel shows it" wait_for 10 sched_has_all "SCHED EditorSteps busy idle" "SCHED SchedulerTaskStatus In progress"
 check "the second step is busy after the first is done, the panel shows it" wait_for 10 sched_has_all "SCHED EditorSteps ok busy" "SCHED SchedulerTaskStatus In progress"
@@ -286,15 +300,62 @@ check "Escape clears the selection, the running task is not highlighted unless s
 check "the history shows the run with its run ID" wait_for 30 sched_match "^SCHED SchedulerHistory [-0-9]+ \\| [-0-9T:Z]+ \\| [-0-9T:Z]+ \\| #[0-9]+\\.1 \\| Test \\| task \\| normal 50 \\| SUCCEEDED \\| 1/1 \\|"
 check "the task is done, with its last run" wait_for 10 task_row Test "DONE \\| .* \\| #[0-9]+\\.1 SUCCEEDED \\|"
 check "the chart shows the finished run in green" sched_has "| ran Test:ok"
-check "the editor allows edits again" wait_for 10 sched_lacks "running, read only"
+check "the editor allows edits again" wait_for 10 sched_lacks "Running, read only"
 check "the panel shows the end of the task" sched_has_all "SCHED SchedulerTaskStatus Complete" "SCHED SchedulerProgress Task: 100% complete"
 ain_do tab Tasks
 check "the scheduler stops by itself" wait_for 15 sched_has "SCHED SchedulerState Stopped"
 check "the panel still shows the end of the last task" sched_has "SCHED SchedulerTaskStatus Complete"
 
+section "the editor takes the place of the task list"
+check "the tabs are the lists and the setup, the editor is not one of them" sched_has "SCHED TabNames Tasks, Night plan, History, Hooks, Settings"
+check "the Tasks tab shows the list" sched_has_all "SCHED TasksView list" "SCHED UnsavedBar hidden"
+ain_do sched_edit Test
+check "a double click on a task opens the editor in its place" sched_has_all "SCHED TasksView editor" "SCHED CurrentTab Tasks" "SCHED EditorBack Tasks | Back to Tasks, the editor keeps the task"
+check "the toolbar says the task is the one in the scheduler" sched_has "SCHED EditorState Same as in the scheduler"
+ain_do sched_page Steps
+ain_do sched_step_set 0 7
+check "an edit of a step marks it modified" wait_for 5 sched_has "SCHED EditorState Modified, not submitted"
+ain_do sched_step_set 0 4
+check "and the same value again unmarks it" wait_for 5 sched_has "SCHED EditorState Same as in the scheduler"
+ain_do sched_step_delete 1
+check "a deleted step is gone at once" sched_match '^SCHED EditorSteps idle$'
+check "and marks the task modified" wait_for 5 sched_has "SCHED EditorState Modified, not submitted"
+ain_do answer Yes
+ain_do sched_edit Test
+check "opened again, the stored task is the one in the scheduler" wait_for 5 sched_has_all "SCHED EditorState Same as in the scheduler" "SCHED EditorSteps idle idle"
+ain_do sched_page Scheduling
+ain_do sched_click Repeat
+check "an edit of the scheduling marks it modified" wait_for 5 sched_has "SCHED EditorState Modified, not submitted"
+ain_do sched_click "Back to Tasks, the editor keeps the task"
+check "back shows the list" sched_has "SCHED TasksView list"
+check "with a bar about the changes in the editor" sched_has "SCHED UnsavedBar shown | The editor has changes of 'Test' that are not submitted"
+ain_do sched_click "Continue editing"
+check "the bar leads back to them" sched_has_all "SCHED TasksView editor" "SCHED UnsavedBar hidden" "SCHED EditorBack Tasks | Back to Tasks, the editor keeps the task"
+ain_do sched_click Repeat
+check "without the edit it is the one in the scheduler again" wait_for 5 sched_has "SCHED EditorState Same as in the scheduler"
+ain_do tab Tasks
+check "a click on the shown Tasks tab returns to the list" sched_has "SCHED TasksView list"
+check "an editor without changes leaves no bar" sched_has "SCHED UnsavedBar hidden"
+ain_do tab History
+ain_do sched_history_edit Test
+check "a run in the history opens its task in the Tasks tab" sched_has_all "SCHED TasksView editor" "SCHED CurrentTab Tasks" "SCHED EditorBack History | Back to History, the editor keeps the task"
+ain_do sched_click "Back to History, the editor keeps the task"
+check "back returns to the history" sched_has_all "SCHED CurrentTab History" "SCHED TasksView list"
+ain_do sched_history_edit Test
+ain_do tab Tasks
+check "the Tasks tab itself returns to its list, not to the history" sched_has_all "SCHED CurrentTab Tasks" "SCHED TasksView list"
+ain_do tab History
+ain_do tab Tasks
+ain_do sched_click New
+check "New on the list opens a new task" sched_has_all "SCHED TasksView editor" "SCHED EditorBack Tasks | Back to Tasks, the editor keeps the task" "SCHED SchedulerEditorTitle New task"
+check "which is not in the scheduler, the title does not say it again" sched_has_all "SCHED EditorState Not in the scheduler" "SCHED SchedulerEditorTitle New task"
+check "only the toolbar" bash -c "! grep -q 'SchedulerEditorTitle New task (' '$CASE_DIR/ain.out'"
+ain_do tab Tasks
+
 section "a task with exposures"
+ain_do sched_click New
 ain_do sched_open "$CASE_DIR/capture.task"
-ain_do sched_click Apply
+ain_do sched_click Submit
 check "the scheduler accepts it" wait_for 10 task_row Capture "QUEUED \\|"
 ain_do sched_click Start
 check "the task runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Capture"
@@ -308,38 +369,38 @@ ain_do sched_click "Delete the task; a running task is aborted first"
 check "it is deleted" wait_for 10 task_lacks Capture
 
 section "edits while a task runs"
+ain_do sched_click New
 ain_do sched_open "$CASE_DIR/long.task"
-ain_do tab "Task editor"
-ain_do sched_click Apply
+ain_do sched_click Submit
 check "the long task is stored" wait_for 10 task_row Long "QUEUED \\|"
 ain_do sched_click Start
 check "it runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
-check "the editor shows it read only" wait_for 10 sched_has "SCHED SchedulerEditorTitle Task 'Long' - running, read only"
+check "the editor shows it read only" wait_for 10 sched_has_all "SCHED EditorState Running, read only" "SCHED SchedulerEditorTitle Long"
 check "all its pages can be shown" sched_has "SCHED EditorTabs Scheduling:on Steps:on Extra:on Text:on"
 ain_do sched_page Text
 check "its text is shown read only" sched_has_all "SCHED EditorMode text" "SCHED EditorText read only"
 ain_do sched_page Steps
-check "and its steps again" sched_has_all "SCHED EditorMode visual" "SCHED EditorSteps busy" "running, read only"
+check "and its steps again" sched_has_all "SCHED EditorMode visual" "SCHED EditorSteps busy" "Running, read only"
 check "the Task bar follows the agent during the one long step" wait_for 10 progress_above 2
 ain_do sched_click New
 check "a new task can be edited" sched_has "SCHED SchedulerEditorTitle New task"
 ain_do sched_open "$CASE_DIR/standby.task"
-ain_do sched_click Apply
+ain_do sched_click Submit
 check "a task from a file is uploaded" wait_for 10 task_row Standby "QUEUED \\| hook \\|"
 ain_do sched_page Scheduling
 ain_do sched_click Duration
-ain_do sched_click Apply
+ain_do sched_click Submit
 check "the stored task is edited" wait_for 10 sched_has "SCHED SchedulerEditorStatus Accepted"
 ain_do sched_edit Standby
 ain_do sched_page Text
 ain_do sched_text
 check "the scheduler has the edit" bash -c "grep '^SCHED_TEXT' '$CASE_DIR/ain.out' | tail -1 | grep 'Standby' | grep -qv 'duration'"
-check "Apply was never disabled" bash -c "! grep -q '^DISABLED Apply' '$CASE_DIR/ain.out'"
+check "Submit was never disabled" bash -c "! grep -q '^DISABLED Submit' '$CASE_DIR/ain.out'"
 check "the long task still runs" sched_has "SCHED SchedulerCurrent Running: Long"
 ain_do sched_edit Long
-check "and is read only when shown again" wait_for 10 sched_has "SCHED SchedulerEditorTitle Task 'Long' - running, read only"
-ain_do sched_click Apply
-check "and can not be sent" bash -c "grep -q '^DISABLED Apply' '$CASE_DIR/ain.out'"
+check "and is read only when shown again" wait_for 10 sched_has "SCHED EditorState Running, read only"
+ain_do sched_click Submit
+check "and can not be sent" bash -c "grep -q '^DISABLED Submit' '$CASE_DIR/ain.out'"
 ain_do sched_click Pause
 check "Pause pauses the scheduler" wait_for 10 sched_has "SCHED SchedulerState Paused"
 check "through the standard pause of the agent" equals "$(item 'Scheduler Agent.AGENT_PAUSE_PROCESS' PAUSE_WAIT)" ON
@@ -399,12 +460,12 @@ ain_do sched_click Repeat
 ain_do answer No
 ain_do sched_click New
 check "a new task asks to discard the changes of the task by its name" bash -c "grep '^QUESTION' '$CASE_DIR/ain.out' | tail -1 | grep -qF \"The task 'Test' is being edited and has changes\""
-check "and keeps them when not agreed" sched_has "SCHED SchedulerEditorTitle Task 'Test'"
+check "and keeps them when not agreed" sched_has "SCHED SchedulerEditorTitle Test"
 ain_do sched_click Repeat
-ain_do sched_click Apply
+ain_do sched_click Submit
 check "the edit is accepted" wait_for 10 sched_has "SCHED SchedulerEditorStatus Accepted"
 ain_do sched_open "$CASE_DIR/test.task"
-ain_do sched_click Apply
+ain_do sched_click Submit
 check "a file with the name of a stored task updates it" wait_for 10 sched_has "SCHED SchedulerEditorStatus Accepted"
 check "and adds no other task" equals "$(sched | grep -cE '^SCHED SchedulerTasks #[0-9]+ \| Test \|')" 1
 ain_do tab "Night plan"
@@ -526,15 +587,16 @@ ain_do sched_history_edit Test
 check "its run in the history is not taken for an urgent task" bash -c "grep '^INFORMATION' '$CASE_DIR/ain.out' | tail -1 | grep -qF \"There is no task #1 'Test' any more, it was deleted after this run.\""
 
 section "a hook task"
+ain_do sched_click New
 ain_do sched_open "$CASE_DIR/hook.task"
-ain_do tab "Task editor"
 ain_do sched_page Scheduling
 ain_do shot "$CASE_DIR/hook.png"
 check "it is shown in the visual editor" sched_has "SCHED EditorMode visual"
-ain_do sched_click Apply
+ain_do sched_click Submit
 check "the scheduler accepts it" wait_for 10 added Park
 check "the task list shows it as a hook" wait_for 10 task_row Park "QUEUED \\| hook \\| hook"
 check "its empty columns are empty, not '-'" sched_match '^SCHED SchedulerTasks #[0-9]+ \| Park \| QUEUED \| hook \| hook[a-z ]* \|  \|  \| [^|]+ \|  \|  \| $'
+ain_do tab Tasks
 ain_do answer Yes
 ain_do sched_select Park
 ain_do sched_click "Delete the task; a running task is aborted first"
@@ -544,15 +606,17 @@ section "the chart of the night"
 prop_set "Mount Agent.GEOGRAPHIC_COORDINATES.LATITUDE=42.7;LONGITUDE=23.3"
 check "it has the site of the Mount Agent" wait_for 10 sched_has "SCHED SchedulerChart site 42.7 23.3"
 check "and the altitude limits of the agent" sched_has "| limits 20-90"
+ain_do sched_click New
 ain_do sched_open "$CASE_DIR/m31.task"
-ain_do sched_click Apply
+ain_do sched_click Submit
 check "the task is stored" wait_for 10 task_row M31 "QUEUED \\|"
 ain_do tab Tasks
 ain_do sched_select M31
 check "it shows the target of the task, the selected task over the others" wait_for 10 sched_has_all "| targets M31 |" "| highlighted M31"
 check "and its run in the night plan" wait_for 10 sched_has "| runs M31 |"
+ain_do sched_click New
 ain_do sched_open "$CASE_DIR/south.task"
-ain_do sched_click Apply
+ain_do sched_click Submit
 check "a task whose target never rises is stored as unreachable, its card has the reason" wait_for 10 task_row South "QUEUED \\| unreachable \\| normal 50 \\| 0/1 \\| 0 \\| 0h01 estimated \\|  \\|  \\| never rises above the horizon$"
 check "the chart does not show it" sched_has "| targets M31 |"
 ain_do tab Tasks
@@ -591,15 +655,15 @@ text_has() {	# regex, the text of the task in the editor matches it
 text_lacks() {
 	! editor_text | grep -qE "$1"
 }
+ain_do sched_click New
 ain_do sched_open "$CASE_DIR/sky.task"
-ain_do tab "Task editor"
 ain_do sched_page Scheduling
 check "the form shows the transparency" form_has transparency "FORM transparency Transparency on enabled | cirrus |"
 check "the sky brightness" form_has sky "FORM sky Sky brightness on enabled | > 19.50 mag/arcsec² |"
 check "the seeing" form_has seeing 'FORM seeing Seeing on enabled | < 1.80" |'
 check "and what happens when the sky gets worse" form_has conditions "FORM conditions When the sky gets worse on enabled | abort |"
 check "a field names its key" form_has seeing "| @seeing: Maximum seeing FWHM in arcseconds reported by the Auxiliary Agent,"
-ain_do sched_click Apply
+ain_do sched_click Submit
 check "the agent accepts the task" wait_for 10 added Sky
 check "it is stored" wait_for 10 task_row Sky "QUEUED \\|"
 check "with its keys" text_has '@transparency cirrus\\n// @sky +> 19\.5\\n// @seeing +< 1\.8\\n// @conditions +abort\\n'
@@ -609,7 +673,7 @@ ain_do sched_form_set seeing 0 1.2
 ain_do sched_form_set conditions 0 continue
 check "the form has the edits" form_has sky "| > 21.25 mag/arcsec² |"
 check "the text has them" text_has '@transparency photometric\\n// @sky +> 21\.25\\n// @seeing +< 1\.2\\n// @conditions +continue\\n'
-ain_do sched_click Apply
+ain_do sched_click Submit
 check "the edit is accepted" wait_for 10 sched_has "SCHED SchedulerEditorStatus Accepted"
 ain_do sched_edit Sky
 ain_do sched_page Scheduling
@@ -622,7 +686,7 @@ ain_do sched_click Seeing
 check "unchecked fields are off, their values disabled" form_has sky "FORM sky Sky brightness off enabled | > 21.25 mag/arcsec²(disabled) |"
 check "and leave the text" text_lacks '@sky|@seeing'
 check "the other keys stay" text_has '@transparency photometric\\n// @conditions +continue\\n'
-ain_do sched_click Apply
+ain_do sched_click Submit
 check "the edit without them is accepted" wait_for 10 sched_has "SCHED SchedulerEditorStatus Accepted"
 ain_do sched_edit Sky
 ain_do sched_page Scheduling
@@ -652,16 +716,18 @@ ain_do sched_select Sky
 ain_do answer Yes
 ain_do sched_click "Delete the task; a running task is aborted first"
 check "the task is deleted" wait_for 10 task_lacks Sky
-ain_do tab "Task editor"
+check "the editor does not take it for stored any more, its title has the name in the task" wait_for 5 sched_has_all "SCHED EditorState Not in the scheduler" "SCHED SchedulerEditorTitle Sky"
+ain_do sched_click New
 ain_do sched_open "$CASE_DIR/bad_seeing.task"
 check "a limit the form can not show is edited as text" sched_has "SCHED EditorMode text"
-ain_do sched_click Apply
-check "the agent refuses a seeing out of its range, the editor says why" wait_for 10 sched_has "'< arcsec' with arcsec 0-5"
+ain_do sched_click Submit
+check "the agent refuses a seeing out of its range" wait_for 10 sched_has "SCHED SchedulerEditorStatus Rejected"
+check "the log says why" wait_for 10 log_has "'< arcsec' with arcsec 0-5"
 check "it is not stored" task_lacks BadSeeing
 
 section "a task made a hook by mistake"
+ain_do sched_click New
 ain_do sched_open "$CASE_DIR/flats.task"
-ain_do tab "Task editor"
 ain_do sched_page Scheduling
 ain_do sched_combo normal hook
 ain_do sched_page Text
@@ -672,6 +738,18 @@ ain_do sched_combo hook normal
 ain_do sched_page Text
 ain_do sched_text
 check "another class gets the keys and the level back" bash -c "grep '^SCHED_TEXT' '$CASE_DIR/ain.out' | tail -1 | grep -qF 'priority normal 40\\n// @twilight nautical\\n// @repeat   3'"
+
+section "an urgent task is not stored"
+ain_do sched_click New
+ain_do sched_open "$CASE_DIR/urgent.task"
+check "a task from a file is not in the scheduler" sched_has_all "SCHED EditorState Not in the scheduler" "SCHED SchedulerEditorTitle Task file: urgent.task"
+ain_do answer Yes
+ain_do sched_click "Submit urgent"
+check "the urgent task is accepted, a submit clears the answer of the last one" wait_for 10 sched_has "SCHED SchedulerEditorStatus Accepted"
+check "it is not taken for a stored task" sched_has_all "SCHED EditorState Not in the scheduler" "SCHED SchedulerEditorTitle Urgent"
+check "it is queued as a one-off urgent run" task_row Urgent "QUEUED \\|  \\| urgent \\|"
+
+check "every task file was opened in the editor the user sees" bash -c "! grep -qE '^(HIDDEN open|ERROR no scheduler)' '$CASE_DIR/ain.out'"
 
 stop_ain
 stop_server

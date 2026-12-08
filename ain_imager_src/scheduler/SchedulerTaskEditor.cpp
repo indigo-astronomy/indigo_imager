@@ -162,12 +162,13 @@ SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 	setObjectName("SchedulerTaskEditor");
 	QVBoxLayout *layout = new QVBoxLayout(this);
 
-	QHBoxLayout *toolbar = new QHBoxLayout();
+	QHBoxLayout *toolbar = m_toolbar = new QHBoxLayout();
 	toolbar->setContentsMargins(1, 1, 1, 1);
-	m_title = new QLabel();
-	m_title->setObjectName("SchedulerEditorTitle");
-	m_title->setStyleSheet("QLabel { font-weight: bold; }");
-	toolbar->addWidget(m_title, 1);
+	m_edit_state = new QLabel();
+	m_edit_state->setObjectName("SchedulerEditorState");
+	m_edit_state->setTextFormat(Qt::RichText);
+	toolbar->addWidget(m_edit_state);
+	toolbar->addStretch(1);
 
 	m_new_button = new QToolButton();
 	m_new_button->setText("New");
@@ -189,30 +190,51 @@ SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 
 	toolbar->addSpacing(12);
 
-	m_apply_button = new QPushButton("Apply");
+	// the same room around the text of both buttons, not the minimum width of the push buttons
+	const char *button_style = "min-width: 0px; padding: 3px 10px;";
+	m_apply_button = new QPushButton("Submit");
+	m_apply_button->setStyleSheet(button_style);
 	m_apply_button->setToolTip("Store the task in the scheduler: the stored task it was opened from, or the one with its name, is updated\nand keeps its state and counters; otherwise it is added as a new task");
 	connect(m_apply_button, &QPushButton::clicked, this, [this]() {
-		emit applyTask(m_server_name, taskText());
+		m_submitted_text = taskText();
+		m_submitted_stored = true;
+		setStatus(QString());
+		emit applyTask(m_server_name, m_submitted_text);
 	});
 	toolbar->addWidget(m_apply_button);
 
 	m_urgent_button = new QPushButton("Submit urgent");
+	m_urgent_button->setStyleSheet(button_style);
 	m_urgent_button->setToolTip("Run this task once as urgent: it interrupts the running task as soon as its own constraints hold.\nIt is not stored and is removed after its run.");
 	connect(m_urgent_button, &QPushButton::clicked, this, [this]() {
 		if (QMessageBox::question(this, "Submit urgent task",
 			"The urgent task interrupts the running task as soon as its constraints hold.\n\nSubmit it?") == QMessageBox::Yes) {
-			emit submitUrgent(taskText());
+			m_submitted_text = taskText();
+			m_submitted_stored = false;
+			setStatus(QString());
+			emit submitUrgent(m_submitted_text);
 		}
 	});
 	toolbar->addWidget(m_urgent_button);
 	layout->addLayout(toolbar);
 
+	// the task and the answer of the scheduler on a line of their own, the toolbar keeps its room
+	QHBoxLayout *header = new QHBoxLayout();
+	header->setContentsMargins(1, 1, 1, 1);
+	header->setSpacing(12);
+	m_title = new QLabel();
+	m_title->setObjectName("SchedulerEditorTitle");
+	m_title->setStyleSheet("QLabel { font-weight: bold; }");
+	header->addWidget(m_title, 0, Qt::AlignTop);
 	m_status = new QLabel();
 	m_status->setObjectName("SchedulerEditorStatus");
 	m_status->setWordWrap(true);
 	m_status->setTextFormat(Qt::RichText);
 	m_status->setVisible(false);
-	layout->addWidget(m_status);
+	// the answer of the scheduler on the right, under Submit
+	m_status->setAlignment(Qt::AlignRight | Qt::AlignTop);
+	header->addWidget(m_status, 1, Qt::AlignTop);
+	layout->addLayout(header);
 
 	// Scheduling, Steps and Extra edit the task in forms, Text edits all of it as JavaScript;
 	// the pages of the side that is not edited are filled from the other one when shown
@@ -249,6 +271,11 @@ SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 	m_text->setLineWrapMode(QPlainTextEdit::NoWrap);
 	m_text->setTabStopDistance(4 * m_text->fontMetrics().horizontalAdvance(' '));
 	new SchedulerTaskHighlighter(m_text->document());
+	// the task is compared with the one in the scheduler at every change of the forms, the steps
+	// or the text
+	connect(m_form, &SchedulerTaskForm::changed, this, &SchedulerTaskEditor::updateEditState);
+	connect(m_body, &IndigoSequence::changed, this, &SchedulerTaskEditor::updateEditState);
+	connect(m_text, &QPlainTextEdit::textChanged, this, &SchedulerTaskEditor::updateEditState);
 
 	m_pages->addTab(m_form_page, "Scheduling");
 	m_pages->setTabToolTip(0, "The header of the task: when and how the scheduler runs it");
@@ -457,6 +484,11 @@ void SchedulerTaskEditor::newTask() {
 	updateButtons();
 }
 
+void SchedulerTaskEditor::addLeadingWidget(QWidget *widget) {
+	m_toolbar->insertWidget(0, widget);
+	m_toolbar->insertSpacing(1, 8);
+}
+
 bool SchedulerTaskEditor::confirmDiscard() {
 	if (!isModified()) {
 		return true;
@@ -522,17 +554,31 @@ void SchedulerTaskEditor::onSaveFile() {
 	setStatus(QString("Saved to %1").arg(file_name));
 }
 
-void SchedulerTaskEditor::setResult(bool ok, const QString& message) {
+void SchedulerTaskEditor::setResult(bool ok, const QString& message, bool logged) {
 	if (ok) {
-		QString name = SchedulerTask::fromText(taskText()).name();
-		if (!name.isEmpty()) {
-			m_server_name = name;
+		// the scheduler has the text that was submitted, edits made since are not in it; an
+		// urgent task is not stored, the editor keeps the stored task it shows
+		if (m_submitted_stored) {
+			QString name = SchedulerTask::fromText(m_submitted_text).name();
+			if (!name.isEmpty()) {
+				m_server_name = name;
+			}
+			m_saved_text = m_submitted_text;
 		}
-		m_saved_text = taskText();
-		setStatus(message.isEmpty() ? "Accepted by the scheduler" : message, StatusOk);
+		setStatus(logged || message.isEmpty() ? QString("Accepted") : message, StatusOk);
 	} else {
-		setStatus(message.isEmpty() ? "Rejected by the scheduler" : message, StatusAlert);
+		setStatus(logged || message.isEmpty() ? QString("Rejected") : message, StatusAlert);
 	}
+	updateRunning();
+	updateTitle();
+	updateButtons();
+}
+
+void SchedulerTaskEditor::forgetStoredTask() {
+	if (m_server_name.isEmpty()) {
+		return;
+	}
+	m_server_name.clear();
 	updateRunning();
 	updateTitle();
 	updateButtons();
@@ -590,11 +636,11 @@ void SchedulerTaskEditor::showStepStates(const QVector<int>& states, int loopSte
 
 void SchedulerTaskEditor::updateTitle() {
 	if (m_server_name.isEmpty()) {
-		m_title->setText("New task (not in the scheduler)");
-	} else if (m_running) {
-		m_title->setText(QString("Task '%1' - running, read only").arg(m_server_name));
+		// a task not in the scheduler has the name written in it
+		QString name = SchedulerTask::fromText(taskText()).name().trimmed();
+		m_title->setText(name.isEmpty() ? QString("New task") : name);
 	} else {
-		m_title->setText(QString("Task '%1'").arg(m_server_name));
+		m_title->setText(m_server_name);
 	}
 }
 
@@ -603,6 +649,28 @@ void SchedulerTaskEditor::updateButtons() {
 	m_urgent_button->setEnabled(!m_running);
 	m_new_button->setEnabled(true);
 	m_open_button->setEnabled(true);
+	updateEditState();
+}
+
+void SchedulerTaskEditor::updateEditState() {
+	QString led, text;
+	if (m_running) {
+		led = "led-orange";
+		text = "Running, read only";
+	} else if (m_server_name.isEmpty()) {
+		led = "led-grey";
+		text = "Not in the scheduler";
+	} else if (isModified()) {
+		led = "led-blue";
+		text = "Modified, not submitted";
+	} else {
+		led = "led-green";
+		text = "Same as in the scheduler";
+	}
+	QString html = QString("<img src=\":resource/%1.png\"> %2").arg(led, text);
+	if (m_edit_state->text() != html) {
+		m_edit_state->setText(html);
+	}
 }
 
 void SchedulerTaskEditor::setStatus(const QString& text, StatusKind kind) {

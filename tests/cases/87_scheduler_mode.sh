@@ -131,9 +131,9 @@ section "turned off while the scheduler runs"
 ain_do click Enable scheduler
 check "the tab is shown again" tab_shown
 ain_do tab Scheduler
+ain_do sched_click New
 ain_do sched_open "$CASE_DIR/long.task"
-ain_do tab "Task editor"
-ain_do sched_click Apply
+ain_do sched_click Submit
 check "a long task is stored" wait_for 10 sched_has "| Long | QUEUED"
 ain_do sched_click Start
 check "it runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
@@ -191,6 +191,9 @@ check "the agent is not loaded by name" agent_absent "Scheduler Agent"
 check "the tab is shown, saying there is no agent" tab_shown
 ain_do tab Scheduler
 check "the panel has no agent" sched_has "SCHED SchedulerState No scheduler agent"
+ain_do sched_click New
+check "a task can still be written, to save it to a file" sched_has "SCHED TasksView editor"
+check "New is not disabled" bash -c "! grep -q '^DISABLED New' '$CASE_DIR/ain.out'"
 check "Ain still responds" ain_do sync
 stop_ain
 stop_server

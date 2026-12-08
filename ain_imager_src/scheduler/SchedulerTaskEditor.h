@@ -28,6 +28,7 @@ class QToolButton;
 class QPushButton;
 class QTabWidget;
 class QPlainTextEdit;
+class QHBoxLayout;
 class IndigoSequence;
 class SchedulerTaskForm;
 
@@ -50,7 +51,10 @@ public:
 	bool isModified() const;
 
 	/* The result of an upload or an edit sent from this editor. */
-	void setResult(bool ok, const QString& message);
+	// Accepted or Rejected, the message of the scheduler is in the log; a message of Ain itself is shown
+	void setResult(bool ok, const QString& message, bool logged = true);
+	// the task of the editor is not stored in the scheduler any more: deleted, or the agent is gone
+	void forgetStoredTask();
 
 	/* The task the scheduler runs, empty when none. While the editor shows it, the
 	   editor shows its progress and does not allow edits until the run ends; any
@@ -62,6 +66,8 @@ public:
 	/* Asks whether to drop unsent changes; true when there are none or the user
 	   agrees. */
 	bool confirmDiscard();
+	// a widget at the start of the toolbar, the way back of the page that shows the editor
+	void addLeadingWidget(QWidget *widget);
 
 	bool isVisualMode() const;
 
@@ -89,11 +95,15 @@ private:
 	void showText(const QString& text);
 	void updateTitle();
 	void updateButtons();
+	void updateEditState();
 	enum StatusKind { StatusInfo, StatusOk, StatusAlert };
 	void setStatus(const QString& text, StatusKind kind = StatusInfo);
 	void showPage(QWidget *page);
 
 	QLabel *m_title;
+	QHBoxLayout *m_toolbar;
+	// whether the task differs from the one in the scheduler
+	QLabel *m_edit_state;
 	QLabel *m_status;
 	QPushButton *m_apply_button;
 	QPushButton *m_urgent_button;
@@ -114,6 +124,9 @@ private:
 	QString m_server_name;
 	// the task as it was loaded, sent or saved, to tell whether it has been changed since
 	QString m_saved_text;
+	// the text of the last submit and whether it is stored, an urgent task is not
+	QString m_submitted_text;
+	bool m_submitted_stored = false;
 	bool m_running = false;
 	QString m_running_task;
 	QVector<int> m_step_states;

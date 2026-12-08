@@ -35,6 +35,7 @@
 #include <QDateTimeEdit>
 #include <QTimeZone>
 #include <QRegularExpression>
+#include <QAbstractButton>
 #include "SelectObject.h"
 
 IndigoSequenceItem::IndigoSequenceItem(const QString &type, QWidget *parent)
@@ -65,6 +66,29 @@ IndigoSequenceItem::IndigoSequenceItem(const QString &type, QWidget *parent)
 	statusButton->setChecked(false);
 
 	connect(this, &IndigoSequenceItem::enable, this, &IndigoSequenceItem::setEnabledState);
+
+	// an edit of a parameter changes the steps; a spin box or a date edit sets the text of its
+	// line edit with the signals blocked, it tells its own change, the switches are checkable buttons
+	for (QLineEdit *edit : findChildren<QLineEdit*>()) {
+		connect(edit, &QLineEdit::textChanged, this, &IndigoSequenceItem::notifyChanged);
+	}
+	for (QSpinBox *spin : findChildren<QSpinBox*>()) {
+		connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), this, &IndigoSequenceItem::notifyChanged);
+	}
+	for (QDoubleSpinBox *spin : findChildren<QDoubleSpinBox*>()) {
+		connect(spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &IndigoSequenceItem::notifyChanged);
+	}
+	for (QDateTimeEdit *edit : findChildren<QDateTimeEdit*>()) {
+		connect(edit, &QDateTimeEdit::dateTimeChanged, this, &IndigoSequenceItem::notifyChanged);
+	}
+	for (QComboBox *combo : findChildren<QComboBox*>()) {
+		connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &IndigoSequenceItem::notifyChanged);
+	}
+	for (QAbstractButton *button : findChildren<QAbstractButton*>()) {
+		if (button->isCheckable()) {
+			connect(button, &QAbstractButton::toggled, this, &IndigoSequenceItem::notifyChanged);
+		}
+	}
 }
 
 void IndigoSequenceItem::setupUI() {
@@ -542,11 +566,18 @@ QVariant IndigoSequenceItem::getParameter(const int paramID) const {
 
 void IndigoSequenceItem::removeWidget() {
 	if(!isEnabledState) return;
-	resetParentSequence();
+	IndigoSequence *sequence = parentSequence();
 	// Hide now so it disappears immediately, and defer destruction
 	// to the event loop to avoid a use-after-free.
 	hide();
+	// out of its layout now, the steps are made from the layouts: the sequence is told the
+	// change before the step is deleted
+	setParent(nullptr);
 	deleteLater();
+	if (sequence) {
+		sequence->setIdle();
+		sequence->notifyChanged();
+	}
 }
 
 void IndigoSequenceItem::mousePressEvent(QMouseEvent *event) {
@@ -952,17 +983,25 @@ void IndigoSequenceItem::addItemFromMenu() {
 	resetParentSequence();
 }
 
-void IndigoSequenceItem::resetParentSequence() {
-	IndigoSequence* sequence = nullptr;
-	QWidget* parent = parentWidget();
-	while (parent) {
-		if (sequence = qobject_cast<IndigoSequence*>(parent)) {
-			break;
+IndigoSequence *IndigoSequenceItem::parentSequence() const {
+	for (QWidget *parent = parentWidget(); parent; parent = parent->parentWidget()) {
+		if (IndigoSequence *sequence = qobject_cast<IndigoSequence*>(parent)) {
+			return sequence;
 		}
-		parent = parent->parentWidget();
 	}
-	if (sequence) {
+	return nullptr;
+}
+
+void IndigoSequenceItem::resetParentSequence() {
+	if (IndigoSequence *sequence = parentSequence()) {
 		sequence->setIdle();
+		sequence->notifyChanged();
+	}
+}
+
+void IndigoSequenceItem::notifyChanged() {
+	if (IndigoSequence *sequence = parentSequence()) {
+		sequence->notifyChanged();
 	}
 }
 

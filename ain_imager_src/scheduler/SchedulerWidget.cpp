@@ -46,6 +46,7 @@
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QTabWidget>
 #include <QTextStream>
 #include <QToolButton>
@@ -643,17 +644,41 @@ SchedulerWidget::SchedulerWidget(QWidget *parent) : QWidget(parent) {
 	QVBoxLayout *layout = new QVBoxLayout(this);
 	layout->setContentsMargins(0, 0, 0, 0);
 
-	// the editor has a page of its own, the header form and the steps need the room
+	/* the editor is opened from a task, so it is not a tab of its own: it takes the place of
+	   the task list, the header form and the steps need the room, and its back button returns
+	   to the list or the tab it was opened from */
 	m_editor = new SchedulerTaskEditor();
+	// the arrow of the previous image button of the image viewer and the tab it returns to;
+	// a push button as Submit beside it, a tool button does not center an icon with a text
+	m_editor_back = new QPushButton();
+	m_editor_back->setObjectName("SchedulerEditorBack");
+	m_editor_back->setIcon(QIcon(":resource/previous.png"));
+	// as wide as the arrow and the text, not the minimum width of the push buttons; the
+	// text starts with a space, a push button has no spacing between its icon and text
+	m_editor_back->setStyleSheet("min-width: 0px; padding: 3px 2px;");
+	connect(m_editor_back, &QToolButton::clicked, this, &SchedulerWidget::showTaskList);
+	m_editor->addLeadingWidget(m_editor_back);
+	m_tasks_stack = new QStackedWidget();
+	m_tasks_stack->setObjectName("SchedulerTasksStack");
+	m_tasks_list = buildTasksPage();
+	m_tasks_stack->addWidget(m_tasks_list);
+	m_tasks_stack->addWidget(m_editor);
 	m_tabs = new QTabWidget();
 	m_tabs->setObjectName("SchedulerTabs");
-	m_tabs->addTab(buildTasksPage(), "Tasks");
-	m_tabs->addTab(m_editor, "Task editor");
+	m_tabs->addTab(m_tasks_stack, "Tasks");
 	m_tabs->addTab(buildPlanPage(), "Night plan");
 	m_tabs->addTab(buildHistoryPage(), "History");
 	m_tabs->addTab(buildHooksPage(), "Hooks");
 	m_tabs->addTab(buildSettingsPage(), "Settings");
 	layout->addWidget(m_tabs);
+	// a click on the Tasks tab that is shown returns from the editor to the list
+	connect(m_tabs, &QTabWidget::tabBarClicked, this, [this](int index) {
+		if (index == m_tabs->currentIndex() && m_tabs->widget(index) == m_tasks_stack && m_tasks_stack->currentWidget() == m_editor) {
+			// the list of this tab, the back button is the way to the tab the editor was opened from
+			m_editor_origin = nullptr;
+			showTaskList();
+		}
+	});
 
 	connect(m_editor, &SchedulerTaskEditor::applyTask, this, [this](const QString& name, const QString& text) {
 		// the stored task the editor shows, else the one with the name of the task, else a new one
@@ -862,7 +887,25 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	m_chart->setAccentSource(m_tasks);
 	connect(m_tasks, &QTreeWidget::currentItemChanged, this, [this]() { selectionChanged(m_tasks); });
 	connect(m_tasks, &QTreeWidget::customContextMenuRequested, this, &SchedulerWidget::onTasksContextMenu);
+
+	// the edits are kept when the editor is left, the way back to them
+	m_unsaved_bar = new QFrame();
+	m_unsaved_bar->setObjectName("SchedulerUnsavedBar");
+	m_unsaved_bar->setFrameShape(QFrame::StyledPanel);
+	QHBoxLayout *unsaved_layout = new QHBoxLayout(m_unsaved_bar);
+	unsaved_layout->setContentsMargins(6, 2, 2, 2);
+	m_unsaved_label = new QLabel();
+	m_unsaved_label->setObjectName("SchedulerUnsavedLabel");
+	unsaved_layout->addWidget(m_unsaved_label, 1);
+	QToolButton *resume = new QToolButton();
+	resume->setText("Continue editing");
+	resume->setToolTip("Back to the editor and its changes");
+	connect(resume, &QToolButton::clicked, this, &SchedulerWidget::showEditor);
+	unsaved_layout->addWidget(resume);
+	m_unsaved_bar->setVisible(false);
+	layout->addWidget(m_unsaved_bar);
 	layout->addWidget(m_tasks);
+	m_tasks_agent_widgets.append(m_tasks);
 
 	QHBoxLayout *buttons = new QHBoxLayout();
 	auto button = [&](const QString& text, const QString& tooltip, std::function<void()> action) {
@@ -871,15 +914,17 @@ QWidget *SchedulerWidget::buildTasksPage() {
 		b->setToolTip(tooltip);
 		connect(b, &QToolButton::clicked, this, action);
 		buttons->addWidget(b);
+		m_tasks_agent_widgets.append(b);
 		return b;
 	};
-	button("New", "Write a new task in the editor", [this]() {
+	// a task can be written and saved to a file without an agent
+	m_tasks_agent_widgets.removeOne(button("New", "Write a new task in the editor", [this]() {
 		if (m_editor->confirmDiscard()) {
 			m_editor->newTask();
 			updateEditorRunning();
 		}
-		m_tabs->setCurrentWidget(m_editor);
-	});
+		showEditor();
+	}));
 	button("Edit", "Open the selected task in the editor", [this]() {
 		QTreeWidgetItem *item = m_tasks->currentItem();
 		editTask(selectedTask(), item ? item->data(0, ROLE_NAME).toString() : QString());
@@ -1250,6 +1295,8 @@ void SchedulerWidget::onAgentSelected(int index) {
 }
 
 void SchedulerWidget::clearAgent() {
+	// the task of the editor was stored in the agent that is left
+	m_editor->forgetStoredTask();
 	m_properties.clear();
 	m_rows.clear();
 	m_sequence_state = SchedulerProperty();
@@ -1284,6 +1331,7 @@ void SchedulerWidget::noteMessage(const QString& device, const QString& property
 	if (!m_result_property.isEmpty() && property == m_result_property) {
 		m_result_property.clear();
 		m_editor->setResult(m_result_ok, message);
+		updateUnsavedBar();
 		return;
 	}
 	m_messages[property] = message;
@@ -1318,6 +1366,11 @@ void SchedulerWidget::updateProperty(const SchedulerProperty& property) {
 
 void SchedulerWidget::deleteProperty(const QString& device, const QString& name) {
 	if (device == selectedAgent()) {
+		// the task of the editor is deleted, or its agent is gone; a renamed task is defined
+		// again under its new name right after
+		if (name.isEmpty() || (isTaskProperty(name) && m_properties.value(name).label.compare(m_editor->serverName(), Qt::CaseInsensitive) == 0)) {
+			m_editor->forgetStoredTask();
+		}
 		if (name.isEmpty()) {
 			// the agent is gone, or the host clears it
 			m_properties.clear();
@@ -1406,6 +1459,7 @@ void SchedulerWidget::handleProperty(const SchedulerProperty& property) {
 			QString text = property.text(AGENT_SCHEDULER_TASK_TASK_ITEM_NAME);
 			if (text != m_editor->taskText()) {
 				m_editor->loadTask(text, property.label);
+				updateUnsavedBar();
 				updateEditorRunning();
 			}
 		}
@@ -1423,6 +1477,7 @@ void SchedulerWidget::checkPendingResult(const SchedulerProperty& property) {
 		m_result_ok = property.state == SCHEDULER_OK;
 		m_result_property = message.isEmpty() ? property.name : QString();
 		m_editor->setResult(m_result_ok, message);
+		updateUnsavedBar();
 		updateEditorRunning();
 	}
 }
@@ -1790,9 +1845,12 @@ void SchedulerWidget::updateState() {
 	m_pause_button->setEnabled(connected && busy && !aborting && m_properties.contains(P_PAUSE_PROCESS));
 	setEnabled(true);
 	for (int i = 0; i < m_tabs->count(); i++) {
-		if (m_tabs->widget(i) != m_editor) {
+		if (m_tabs->widget(i) != m_tasks_stack) {
 			m_tabs->widget(i)->setEnabled(connected);
 		}
+	}
+	for (QWidget *widget : m_tasks_agent_widgets) {
+		widget->setEnabled(connected);
 	}
 }
 
@@ -2033,16 +2091,49 @@ void SchedulerWidget::editTask(const QString& id, const QString& name, bool urge
 	}
 	QString label = m_properties.value(property).label;
 	if (m_editor->serverName() == label && !m_editor->isModified()) {
-		m_tabs->setCurrentWidget(m_editor);
+		showEditor();
 		return;
 	}
 	if (!m_editor->confirmDiscard()) {
 		return;
 	}
-	m_tabs->setCurrentWidget(m_editor);
+	showEditor();
 	m_editor->loadTask(m_properties.value(property).text(AGENT_SCHEDULER_TASK_TASK_ITEM_NAME), label);
 	updateEditorRunning();
 	handleScripting(SchedulerProperty());
+}
+
+void SchedulerWidget::showEditor() {
+	QWidget *from = m_tabs->currentWidget();
+	if (from != m_tasks_stack || m_tasks_stack->currentWidget() != m_editor) {
+		m_editor_origin = from;
+	}
+	QString origin = m_tabs->tabText(m_tabs->indexOf(m_editor_origin ? m_editor_origin : m_tasks_stack));
+	m_editor_back->setText(" " + origin);
+	m_editor_back->setToolTip(QString("Back to %1, the editor keeps the task").arg(origin));
+	m_tasks_stack->setCurrentWidget(m_editor);
+	m_tabs->setCurrentWidget(m_tasks_stack);
+	m_unsaved_bar->setVisible(false);
+}
+
+void SchedulerWidget::showTaskList() {
+	m_tasks_stack->setCurrentWidget(m_tasks_list);
+	if (m_editor_origin && m_editor_origin != m_tasks_stack) {
+		m_tabs->setCurrentWidget(m_editor_origin);
+	}
+	m_editor_origin = nullptr;
+	updateUnsavedBar();
+}
+
+void SchedulerWidget::updateUnsavedBar() {
+	bool unsaved = m_tasks_stack->currentWidget() != m_editor && m_editor->isModified();
+	if (unsaved) {
+		QString name = SchedulerTask::fromText(m_editor->taskText()).name().trimmed();
+		if (name.isEmpty()) name = m_editor->serverName();
+		m_unsaved_label->setText(name.isEmpty() ? QString("The editor has a new task with changes that are not submitted") :
+			QString("The editor has changes of '%1' that are not submitted").arg(name));
+	}
+	m_unsaved_bar->setVisible(unsaved);
 }
 
 void SchedulerWidget::taskCommand(const QString& id, const QString& command) {
@@ -2224,7 +2315,8 @@ void SchedulerWidget::onImportTasks() {
 
 void SchedulerWidget::sendTask(const QString& property, const QString& text) {
 	if (selectedAgent().isEmpty()) {
-		m_editor->setResult(false, "No scheduler agent");
+		m_editor->setResult(false, "No scheduler agent", false);
+		updateUnsavedBar();
 		return;
 	}
 	m_pending_property = property;

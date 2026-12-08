@@ -30,6 +30,8 @@
 #include <QMouseEvent>
 #include <SequenceItemModel.h>
 
+class IndigoSequence;
+
 class IndigoSequenceItem : public QWidget {
 	Q_OBJECT
 
@@ -99,6 +101,9 @@ protected:
 	void dropEvent(QDropEvent *event) override;
 	void contextMenuEvent(QContextMenuEvent *event) override;
 	void resetParentSequence();
+	// tells the sequence of the step that its steps changed
+	void notifyChanged();
+	IndigoSequence *parentSequence() const;
 
 private slots:
 	void addItemFromMenu();

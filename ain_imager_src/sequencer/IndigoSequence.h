@@ -85,10 +85,13 @@ signals:
 	void enable(bool enabled);
 	void setSequenceIdle();
 	void headerActivated();
+	// the steps were added, removed, moved, edited or loaded, sent from the event loop
+	void changed();
 
 public slots:
 	void setEnabledState(bool enabled);
 	void setIdle();
+	void notifyChanged();
 
 protected:
 	void contextMenuEvent(QContextMenuEvent *event) override;
@@ -132,6 +135,7 @@ private:
 
 	bool isEnabledState;
 	bool m_taskMode = false;
+	bool m_change_pending = false;
 };
 
 #endif // __INDIGOSEQUENCE_H

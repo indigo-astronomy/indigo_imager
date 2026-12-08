@@ -268,6 +268,20 @@ static void sched_dump() {
 	}
 	QLabel *durations_title = qobject_cast<QLabel *>(named("SchedulerDurationsTitle"));
 	out(QString("SCHED DurationsTitle %1").arg(durations_title ? (durations_title->isHidden() ? "hidden" : "shown") : "?"));
+	// the Tasks tab shows the list or the editor in its place
+	QStackedWidget *tasks_stack = qobject_cast<QStackedWidget *>(named("SchedulerTasksStack"));
+	QTabWidget *sched_tabs = qobject_cast<QTabWidget *>(named("SchedulerTabs"));
+	out(QString("SCHED TasksView %1").arg(tasks_stack ? (tasks_stack->currentWidget() == editor ? "editor" : "list") : "?"));
+	out(QString("SCHED CurrentTab %1").arg(sched_tabs ? sched_tabs->tabText(sched_tabs->currentIndex()) : QString("?")));
+	out(QString("SCHED TabNames %1").arg([&]() { QStringList names; for (int i = 0; sched_tabs && i < sched_tabs->count(); i++) names.append(sched_tabs->tabText(i)); return names.join(", "); }()));
+	QAbstractButton *back = qobject_cast<QAbstractButton *>(named("SchedulerEditorBack"));
+	out(QString("SCHED EditorBack %1 | %2").arg(back ? back->text().trimmed() : QString("?"), back ? back->toolTip() : QString()));
+	QWidget *unsaved = named("SchedulerUnsavedBar");
+	QLabel *unsaved_label = qobject_cast<QLabel *>(named("SchedulerUnsavedLabel"));
+	out(QString("SCHED UnsavedBar %1 | %2").arg(unsaved ? (unsaved->isHidden() ? "hidden" : "shown") : "?", unsaved_label ? unsaved_label->text() : QString()));
+	// whether the task of the editor differs from the one in the scheduler, without the LED
+	QLabel *edit_state = qobject_cast<QLabel *>(named("SchedulerEditorState"));
+	out("SCHED EditorState " + (edit_state ? edit_state->text().remove(QRegularExpression("<[^>]*>")).trimmed() : QString("?")));
 	out(QString("SCHED EditorMode %1").arg(pages ? (pages->currentWidget() == named("SchedulerEditorText") ? "text" : "visual") : "?"));
 	out(QString("SCHED EditorPage %1").arg(pages ? pages->tabText(pages->currentIndex()) : QString("?")));
 	// the header card of the steps of the task; the Sequence tab has one too, always hidden
@@ -349,6 +363,8 @@ static void run(const QString &line) {
 		QTabWidget *scheduler_tabs = qobject_cast<QTabWidget *>(named("SchedulerTabs"));
 		for (int i = 0; scheduler_tabs && i < scheduler_tabs->count(); i++) {
 			if (scheduler_tabs->tabText(i) == arg) {
+				// as a click: a click on the shown Tasks tab returns from the editor to the list
+				emit scheduler_tabs->tabBarClicked(i);
 				scheduler_tabs->setCurrentIndex(i);
 				return;
 			}
@@ -407,10 +423,16 @@ static void run(const QString &line) {
 	} else if (cmd == "sched_click" || cmd == "sched_press") {
 		// a push or tool button of the Scheduler tab by its text or tooltip; sched_press
 		// clicks it from the event loop, for a button that opens a menu: the menu loop
-		// can not run the poll timer it was clicked from
+		// can not run the poll timer it was clicked from. The button the user sees comes
+		// first: New is on the task list and in the editor that takes its place.
+		QList<QAbstractButton *> matches;
 		for (QWidget *widget : QApplication::allWidgets()) {
 			QAbstractButton *button = qobject_cast<QAbstractButton *>(widget);
-			if (button && in_scheduler(button) && (bare(button->text()) == arg || button->toolTip() == arg)) {
+			if (button && in_scheduler(button) && (bare(button->text()) == arg || button->toolTip() == arg)) matches.append(button);
+		}
+		std::stable_sort(matches.begin(), matches.end(), [](QAbstractButton *a, QAbstractButton *b) { return a->isVisible() > b->isVisible(); });
+		for (QAbstractButton *button : matches) {
+			{
 				if (!button->isEnabled()) out("DISABLED " + arg);
 				else if (cmd == "sched_press") QTimer::singleShot(0, button, &QAbstractButton::click);
 				else button->click();
@@ -568,12 +590,38 @@ static void run(const QString &line) {
 			return;
 		}
 		out("ERROR no combo " + arg);
+	} else if (cmd == "sched_step_set" || cmd == "sched_step_delete") {
+		// the first number of a step of the task editor as a user types it: the step from 0, the
+		// value; or a click on the delete button of the step
+		int space = arg.indexOf(' ');
+		int index = arg.left(space).toInt();
+		QWidget *editor = named("SchedulerTaskEditor");
+		QList<QWidget *> steps;
+		for (QWidget *widget : editor ? editor->findChildren<QWidget *>() : QList<QWidget *>()) {
+			if (widget->inherits("IndigoSequenceItem") && !widget->parentWidget()->inherits("IndigoSequenceItem") && !widget->isHidden()) steps.append(widget);
+		}
+		std::sort(steps.begin(), steps.end(), [](QWidget *a, QWidget *b) { return a->y() < b->y(); });
+		if (cmd == "sched_step_delete") {
+			QToolButton *remove = nullptr;
+			for (QToolButton *button : index >= 0 && index < steps.size() ? steps[index]->findChildren<QToolButton *>() : QList<QToolButton *>()) {
+				if (button->text() == QString::fromUtf8("\u2715")) remove = button;
+			}
+			if (remove) remove->click();
+			else out("ERROR no step delete button " + arg);
+			return;
+		}
+		QAbstractSpinBox *spin = index >= 0 && index < steps.size() ? steps[index]->findChild<QAbstractSpinBox *>() : nullptr;
+		if (QDoubleSpinBox *box = qobject_cast<QDoubleSpinBox *>(spin)) box->setValue(arg.mid(space + 1).toDouble());
+		else if (QSpinBox *box = qobject_cast<QSpinBox *>(spin)) box->setValue(arg.mid(space + 1).toInt());
+		else out("ERROR no step number " + arg);
 	} else if (cmd == "sched_open") {
 		next_file = arg;
 		for (QWidget *widget : QApplication::allWidgets()) {
 			QToolButton *button = qobject_cast<QToolButton *>(widget);
 			if (button && in_scheduler(button) && button->toolTip() == "Open a task file") {
-				button->click();
+				// the button is in the editor, which a user opens first
+				if (!button->isVisible()) out("HIDDEN open task button");
+				else button->click();
 				return;
 			}
 		}
