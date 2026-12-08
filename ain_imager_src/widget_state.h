@@ -38,10 +38,11 @@ static const QColor DISABLED_TEXT(0x70, 0x70, 0x70);
 static const QColor LOG_BUSY_TEXT(0xff, 0xa5, 0x00);
 static const QColor LOG_ALERT_TEXT(0xe0, 0x00, 0x00);
 
-// the text of a state in the lists of the scheduler, its chart and its bars
-static const QColor STATE_OK_TEXT(0x90, 0xd0, 0x90);
-static const QColor STATE_BUSY_TEXT(0xe0, 0xd0, 0x70);
-static const QColor STATE_ALERT_TEXT(0xe8, 0x88, 0x88);
+// the text of a state in the lists of the scheduler, its altitude chart and its bars: the orange and
+// the red of led-orange.png and led-red.png, the green in the hue of led-green.png a little less saturated
+static const QColor STATE_OK_TEXT(0x59, 0xe6, 0x39);
+static const QColor STATE_BUSY_TEXT(241, 183, 1);
+static const QColor STATE_ALERT_TEXT(241, 1, 1);
 
 // the dots of where an image is saved or downloaded
 #define INDICATOR_GREEN                "#3b9640"
