@@ -901,12 +901,16 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	QLabel *unsaved_icon = new QLabel();
 	unsaved_icon->setObjectName("SchedulerUnsavedIcon");
 	unsaved_icon->setPixmap(QPixmap(":resource/led-warn-orange.png"));
-	unsaved_layout->addWidget(unsaved_icon);
+	// the icon close to its text, the buttons keep the spacing of the bar
+	QHBoxLayout *unsaved_text_layout = new QHBoxLayout();
+	unsaved_text_layout->setSpacing(0);
+	unsaved_text_layout->addWidget(unsaved_icon);
 	m_unsaved_label = new QLabel();
 	m_unsaved_label->setObjectName("SchedulerUnsavedLabel");
 	m_unsaved_label->setTextFormat(Qt::RichText);
 	m_unsaved_label->setStyleSheet(QString("color: %1;").arg(STATE_BUSY_TEXT.name()));
-	unsaved_layout->addWidget(m_unsaved_label, 1);
+	unsaved_text_layout->addWidget(m_unsaved_label, 1);
+	unsaved_layout->addLayout(unsaved_text_layout, 1);
 	QToolButton *resume = new QToolButton();
 	resume->setText("Edit");
 	resume->setToolTip("Back to the editor and its changes");
