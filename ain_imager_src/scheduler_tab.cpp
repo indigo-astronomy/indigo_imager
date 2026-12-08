@@ -80,6 +80,9 @@ void ImagerWindow::create_scheduler_tab(QFrame *scheduler_frame) {
 
 	connect(m_scheduler, &SchedulerWidget::sendRequests, this, &ImagerWindow::on_scheduler_send_requests);
 	connect(m_scheduler, &SchedulerWidget::agentSelected, this, &ImagerWindow::on_scheduler_agent_selected);
+	connect(m_scheduler, &SchedulerWidget::logMessage, this, [this](const QString& message, bool alert) {
+		window_log(message.toUtf8().constData(), alert ? INDIGO_ALERT_STATE : INDIGO_OK_STATE);
+	});
 }
 
 void ImagerWindow::on_scheduler_agent_selected(const QString& agent) {

@@ -692,6 +692,9 @@ SchedulerWidget::SchedulerWidget(QWidget *parent) : QWidget(parent) {
 	connect(m_editor, &SchedulerTaskEditor::submitUrgent, this, [this](const QString& text) {
 		sendTask(P_URGENT_TASK, text);
 	});
+	connect(m_editor, &SchedulerTaskEditor::logMessage, this, [this](const QString& message, bool alert) {
+		emit logMessage("Task editor: " + message, alert);
+	});
 
 	clearAgent();
 }
@@ -933,9 +936,9 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	QToolButton *remove = button("", "Delete the task; a running task is aborted first", [this]() { deleteTask(selectedTask()); });
 	remove->setIcon(QIcon(":resource/delete.png"));
 	buttons->addSpacing(12);
-	QToolButton *import = button("", "Import tasks from .task files", [this]() { onImportTasks(); });
+	QToolButton *import = button("", "Load tasks from .task files into the scheduler", [this]() { onImportTasks(); });
 	import->setIcon(QIcon(":resource/folder.png"));
-	QToolButton *exporting = button("", "Export all stored tasks as .task files to a folder", [this]() { onExportTasks(); });
+	QToolButton *exporting = button("", "Save all tasks of the scheduler as .task files to a folder", [this]() { onExportTasks(); });
 	exporting->setIcon(QIcon(":resource/save.png"));
 	buttons->addStretch();
 	button("Reset all", "Reset every task; the running task is left alone", [this]() {
@@ -2315,7 +2318,7 @@ void SchedulerWidget::onImportTasks() {
 
 void SchedulerWidget::sendTask(const QString& property, const QString& text) {
 	if (selectedAgent().isEmpty()) {
-		m_editor->setResult(false, "No scheduler agent", false);
+		m_editor->setResult(false, "Task not submitted: no scheduler agent", false);
 		updateUnsavedBar();
 		return;
 	}

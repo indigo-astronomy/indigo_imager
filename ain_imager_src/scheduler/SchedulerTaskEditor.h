@@ -75,6 +75,8 @@ signals:
 	/* stores the task: updates the stored task serverName or the one with its name, or adds it */
 	void applyTask(const QString& serverName, const QString& text);
 	void submitUrgent(const QString& text);
+	/* a note of the editor for the log of Ain, the status label has only a word or two of it */
+	void logMessage(const QString& message, bool alert);
 
 private slots:
 	void onPageChanged();
@@ -96,8 +98,8 @@ private:
 	void updateTitle();
 	void updateButtons();
 	void updateEditState();
-	enum StatusKind { StatusInfo, StatusOk, StatusAlert };
-	void setStatus(const QString& text, StatusKind kind = StatusInfo);
+	enum StatusKind { StatusOk, StatusWarning, StatusAlert };
+	void setStatus(const QString& text, StatusKind kind = StatusOk, const QString& log = QString());
 	void showPage(QWidget *page);
 
 	QLabel *m_title;

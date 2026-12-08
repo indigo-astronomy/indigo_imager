@@ -178,7 +178,7 @@ SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 
 	m_open_button = new QToolButton();
 	m_open_button->setIcon(QIcon(":resource/folder.png"));
-	m_open_button->setToolTip("Open a task file");
+	m_open_button->setToolTip("Open a task file for editing");
 	connect(m_open_button, &QToolButton::clicked, this, &SchedulerTaskEditor::onOpenFile);
 	toolbar->addWidget(m_open_button);
 
@@ -310,7 +310,7 @@ void SchedulerTaskEditor::onPageChanged() {
 		QString error;
 		if (!showVisual(m_text->toPlainText(), &error, page, true)) {
 			showPage(m_text);
-			setStatus(QString("The task can only be edited as text, the forms can not show it: %1.").arg(error), StatusAlert);
+			setStatus("Can not parse task", StatusAlert, QString("Task can not be parsed, edit it as text: %1").arg(error));
 			return;
 		}
 		setStatus(QString());
@@ -435,9 +435,11 @@ void SchedulerTaskEditor::applyTargetToSteps() {
 	}
 	m_body->viewFromFunctionCalls(calls);
 	if (call) {
-		setStatus("The first goto of the steps now goes to the target.");
+		setStatus("Goto updated", StatusOk, "The first goto now goes to the target");
 	} else {
-		setStatus(QString("A %1 to the target is added as the first step.").arg(m_form->preciseGoto() ? "precise goto" : "slew"));
+		bool precise = m_form->preciseGoto();
+		setStatus(precise ? "Goto added" : "Slew added", StatusOk,
+			QString("%1 to the target added as the first step").arg(precise ? "Precise goto" : "Slew"));
 	}
 	updateButtons();
 }
@@ -453,11 +455,17 @@ void SchedulerTaskEditor::loadTask(const QString& text, const QString& serverNam
 	// another task opens on its steps, the same task shown again keeps its page
 	bool other = serverName.isEmpty() || serverName != m_server_name;
 	m_server_name = serverName;
-	setStatus(QString());
+	// the same task shown again, as the scheduler stored it, keeps the answer of the submit
+	bool was_text = m_text_mode;
+	if (other) {
+		setStatus(QString());
+	}
 	QString error;
 	if (!showVisual(text, &error)) {
 		showText(text);
-		setStatus(QString("Shown as text, the visual editor can not show it: %1.").arg(error));
+		if (other || !was_text) {
+			setStatus("Task not parsed", StatusWarning, QString("Task shown as text, can not parse: %1").arg(error));
+		}
 	} else if (other) {
 		showPage(m_body);
 	}
@@ -523,8 +531,13 @@ void SchedulerTaskEditor::onOpenFile() {
 	}
 	s_last_dir = QFileInfo(file_name).absolutePath();
 	QTextStream in(&file);
-	loadTask(in.readAll(), QString());
-	m_title->setText(QString("Task file: %1").arg(QFileInfo(file_name).fileName()));
+	QString text = in.readAll();
+	// the title has the name in the task, as for any task that is not in the scheduler
+	emit logMessage(QString("Task loaded from %1").arg(file_name), false);
+	loadTask(text, QString());
+	if (m_status->isHidden()) {
+		setStatus("Task loaded");
+	}
 }
 
 void SchedulerTaskEditor::onSaveFile() {
@@ -551,7 +564,7 @@ void SchedulerTaskEditor::onSaveFile() {
 	if (m_server_name.isEmpty()) {
 		m_saved_text = text;
 	}
-	setStatus(QString("Saved to %1").arg(file_name));
+	setStatus("Task saved", StatusOk, QString("Task saved to %1").arg(file_name));
 }
 
 void SchedulerTaskEditor::setResult(bool ok, const QString& message, bool logged) {
@@ -565,9 +578,10 @@ void SchedulerTaskEditor::setResult(bool ok, const QString& message, bool logged
 			}
 			m_saved_text = m_submitted_text;
 		}
-		setStatus(logged || message.isEmpty() ? QString("Accepted") : message, StatusOk);
+		// the message of the scheduler is in the log already
+		setStatus("Accepted", StatusOk, logged ? QString() : message);
 	} else {
-		setStatus(logged || message.isEmpty() ? QString("Rejected") : message, StatusAlert);
+		setStatus("Rejected", StatusAlert, logged ? QString() : message);
 	}
 	updateRunning();
 	updateTitle();
@@ -673,14 +687,13 @@ void SchedulerTaskEditor::updateEditState() {
 	}
 }
 
-void SchedulerTaskEditor::setStatus(const QString& text, StatusKind kind) {
-	// the result of a request has the LED of its state, as the rest of the scheduler
-	QString led;
-	if (kind == StatusOk) {
-		led = "<img src=\":resource/led-green.png\"> ";
-	} else if (kind == StatusAlert) {
-		led = "<img src=\":resource/led-red.png\"> ";
+void SchedulerTaskEditor::setStatus(const QString& text, StatusKind kind, const QString& log) {
+	if (!log.isEmpty()) {
+		emit logMessage(log, kind == StatusAlert);
 	}
-	m_status->setText(led + text.toHtmlEscaped());
+	// the LED of the state, as the rest of the scheduler
+	const char *led = kind == StatusAlert ? "led-red" : kind == StatusWarning ? "led-orange" : "led-green";
+	QString html = QString("<img src=\":resource/%1.png\"> ").arg(led);
+	m_status->setText(html + text.toHtmlEscaped());
 	m_status->setVisible(!text.isEmpty());
 }

@@ -82,6 +82,8 @@ signals:
 	void sendRequests(const QList<SchedulerRequest>& requests);
 	/* the host enumerates the properties of the newly selected agent */
 	void agentSelected(const QString& agent);
+	/* a message of the scheduler UI for the log of Ain */
+	void logMessage(const QString& message, bool alert);
 
 private slots:
 	void onAgentSelected(int index);

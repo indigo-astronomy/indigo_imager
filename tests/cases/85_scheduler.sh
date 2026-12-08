@@ -260,9 +260,13 @@ check "it is not stored" task_lacks Bad
 section "a task with code besides steps"
 ain_do sched_open "$CASE_DIR/code.task"
 check "it is edited as text" sched_has "SCHED EditorMode text"
+check "the status says it in a few words" sched_has "SCHED SchedulerEditorStatus Task not parsed"
+check "the log says why" wait_for 10 log_has "Task editor: Task shown as text, can not parse:"
+check "and that the file is loaded" log_has "Task editor: Task loaded from $CASE_DIR/code.task"
 ain_do sched_page Steps
 check "the forms refuse it and say why" sched_has "SCHED EditorMode text"
-check "the reason is shown" sched_has "SCHED SchedulerEditorStatus The task can only be edited as text"
+check "the status is short" sched_has "SCHED SchedulerEditorStatus Can not parse task"
+check "the reason is in the log" wait_for 10 log_has "Task editor: Task can not be parsed, edit it as text:"
 ain_do sched_click Submit
 check "it is stored" wait_for 10 task_row Code "QUEUED \\|"
 ain_do tab Tasks
@@ -725,6 +729,17 @@ check "the agent refuses a seeing out of its range" wait_for 10 sched_has "SCHED
 check "the log says why" wait_for 10 log_has "'< arcsec' with arcsec 0-5"
 check "it is not stored" task_lacks BadSeeing
 
+section "the target goes to the steps"
+ain_do sched_click New
+ain_do sched_open "$CASE_DIR/sky.task"
+ain_do sched_page Scheduling
+ain_do sched_click precise
+check "a precise goto is added, the status says it in two words" sched_has "SCHED SchedulerEditorStatus Goto added"
+check "the log has the whole note" wait_for 10 log_has "Task editor: Precise goto to the target added as the first step"
+ain_do sched_click precise
+check "the goto that is there is changed" sched_has "SCHED SchedulerEditorStatus Goto updated"
+check "the log says it" wait_for 10 log_has "Task editor: The first goto now goes to the target"
+
 section "a task made a hook by mistake"
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/flats.task"
@@ -742,7 +757,9 @@ check "another class gets the keys and the level back" bash -c "grep '^SCHED_TEX
 section "an urgent task is not stored"
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/urgent.task"
-check "a task from a file is not in the scheduler" sched_has_all "SCHED EditorState Not in the scheduler" "SCHED SchedulerEditorTitle Task file: urgent.task"
+check "a task from a file is not in the scheduler" sched_has_all "SCHED EditorState Not in the scheduler" "SCHED SchedulerEditorTitle Urgent"
+check "the status says it is loaded, the log has the file" sched_has "SCHED SchedulerEditorStatus Task loaded"
+check "the log has the file" wait_for 10 log_has "Task editor: Task loaded from $CASE_DIR/urgent.task"
 ain_do answer Yes
 ain_do sched_click "Submit urgent"
 check "the urgent task is accepted, a submit clears the answer of the last one" wait_for 10 sched_has "SCHED SchedulerEditorStatus Accepted"

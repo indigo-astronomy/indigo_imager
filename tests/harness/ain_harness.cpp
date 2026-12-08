@@ -618,7 +618,7 @@ static void run(const QString &line) {
 		next_file = arg;
 		for (QWidget *widget : QApplication::allWidgets()) {
 			QToolButton *button = qobject_cast<QToolButton *>(widget);
-			if (button && in_scheduler(button) && button->toolTip() == "Open a task file") {
+			if (button && in_scheduler(button) && button->toolTip() == "Open a task file for editing") {
 				// the button is in the editor, which a user opens first
 				if (!button->isVisible()) out("HIDDEN open task button");
 				else button->click();
