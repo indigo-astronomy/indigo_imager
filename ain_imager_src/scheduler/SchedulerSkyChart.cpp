@@ -17,6 +17,7 @@
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "SchedulerSkyChart.h"
+#include "widget_state.h"
 #include "SchedulerProperty.h"
 
 #include <QDateTime>
@@ -176,9 +177,9 @@ void SchedulerSkyChart::setTaskStates(const QMap<QString, int>& states) {
 /* the colors of the states in the task list: busy yellow, ok green, alert red, idle the given one */
 static QColor stateColor(int state, const QColor& idle) {
 	switch (state) {
-		case SCHEDULER_OK: return QColor(0x90, 0xd0, 0x90);
-		case SCHEDULER_BUSY: return QColor(0xe0, 0xd0, 0x70);
-		case SCHEDULER_ALERT: return QColor(0xe8, 0x88, 0x88);
+		case SCHEDULER_OK: return STATE_OK_TEXT;
+		case SCHEDULER_BUSY: return STATE_BUSY_TEXT;
+		case SCHEDULER_ALERT: return STATE_ALERT_TEXT;
 		default: return idle;
 	}
 }

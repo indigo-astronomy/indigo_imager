@@ -22,6 +22,7 @@
 #include "SchedulerTaskForm.h"
 #include "SchedulerSkyChart.h"
 #include "SexagesimalConverter.h"
+#include "widget_state.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -438,21 +439,21 @@ private:
 	static const int PADDING_Y = 4;
 	static const int LINE_GAP = 1;
 
-	/* the colors of the property panels of the INDIGO Control Panel */
+	/* the colors of the cards are the state backgrounds of the widgets of Ain */
 	static QColor cardColor(int light) {
 		switch (light) {
-			case SCHEDULER_OK: return QColor(0x20, 0x32, 0x20);
-			case SCHEDULER_BUSY: return QColor(0x35, 0x35, 0x20);
-			case SCHEDULER_ALERT: return QColor(0x35, 0x22, 0x22);
-			default: return QColor(0x27, 0x27, 0x27);
+			case SCHEDULER_OK: return STATE_OK_BACKGROUND;
+			case SCHEDULER_BUSY: return STATE_BUSY_BACKGROUND;
+			case SCHEDULER_ALERT: return STATE_ALERT_BACKGROUND;
+			default: return STATE_IDLE_BACKGROUND;
 		}
 	}
 
 	static QColor stateTextColor(int light, const QColor& text) {
 		switch (light) {
-			case SCHEDULER_OK: return QColor(0x90, 0xd0, 0x90);
-			case SCHEDULER_BUSY: return QColor(0xe0, 0xd0, 0x70);
-			case SCHEDULER_ALERT: return QColor(0xe8, 0x88, 0x88);
+			case SCHEDULER_OK: return STATE_OK_TEXT;
+			case SCHEDULER_BUSY: return STATE_BUSY_TEXT;
+			case SCHEDULER_ALERT: return STATE_ALERT_TEXT;
 			default: return text;
 		}
 	}
@@ -900,7 +901,7 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	m_unsaved_label = new QLabel();
 	m_unsaved_label->setObjectName("SchedulerUnsavedLabel");
 	m_unsaved_label->setTextFormat(Qt::RichText);
-	m_unsaved_label->setStyleSheet("color: #e0d070;");	// the yellow of a busy task in the task list
+	m_unsaved_label->setStyleSheet(QString("color: %1;").arg(STATE_BUSY_TEXT.name()));
 	unsaved_layout->addWidget(m_unsaved_label, 1);
 	QToolButton *resume = new QToolButton();
 	resume->setText("Edit");

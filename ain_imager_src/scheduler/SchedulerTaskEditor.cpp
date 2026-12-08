@@ -22,6 +22,7 @@
 #include "IndigoSequence.h"
 #include "IndigoSequenceItem.h"
 #include "SequenceItemModel.h"
+#include "widget_state.h"
 
 #include <QDir>
 #include <QFile>
@@ -52,20 +53,20 @@ static QString s_last_dir;
    the edited lines, and the lines after them while a block comment opens or closes. */
 class SchedulerTaskHighlighter : public QSyntaxHighlighter {
 public:
-	// the colors suit the dark style sheet of the application
+	// the colors are the syntax palette of widget_state.h
 	explicit SchedulerTaskHighlighter(QTextDocument *document) : QSyntaxHighlighter(document) {
-		m_comment.setForeground(QColor(0x80, 0x80, 0x80));
+		m_comment.setForeground(SYNTAX_COMMENT);
 		m_comment.setFontItalic(true);
-		m_key.setForeground(QColor(0xe0, 0xa0, 0x60));
+		m_key.setForeground(SYNTAX_KEY);
 		m_key.setFontWeight(QFont::Bold);
-		m_value.setForeground(QColor(0xe0, 0xd0, 0xa0));
-		m_string.setForeground(QColor(0x90, 0xd0, 0x90));
-		m_number.setForeground(QColor(0xd0, 0xa0, 0xe0));
-		m_keyword.setForeground(QColor(0x80, 0xb0, 0xf0));
+		m_value.setForeground(SYNTAX_VALUE);
+		m_string.setForeground(SYNTAX_STRING);
+		m_number.setForeground(SYNTAX_NUMBER);
+		m_keyword.setForeground(SYNTAX_KEYWORD);
 		m_keyword.setFontWeight(QFont::Bold);
-		m_class.setForeground(QColor(0x60, 0xd0, 0xc0));
-		m_function.setForeground(QColor(0xe0, 0xe0, 0xa0));
-		m_variable.setForeground(QColor(0xa0, 0xd0, 0xf0));
+		m_class.setForeground(SYNTAX_CLASS);
+		m_function.setForeground(SYNTAX_FUNCTION);
+		m_variable.setForeground(SYNTAX_VARIABLE);
 	}
 
 protected:

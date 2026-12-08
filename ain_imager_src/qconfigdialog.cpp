@@ -35,7 +35,7 @@ QConfigDialog::QConfigDialog(QWidget *parent) : QDialog(parent) {
 	//------ Remove when stable -------
 	QLabel *label1 = new QLabel("Warning: This feature is experimental");
 	label1->setToolTip("<p>This feature is experimental and may change. Backward and forward compatibility is not guaranted for the time being.</p>");
-	label1->setStyleSheet(QString("color: #E00000; font: 8pt;"));
+	label1->setStyleSheet(QString("color: %1; font: 8pt;").arg(LOG_ALERT_TEXT.name()));
 	frame_layout->addWidget(label1, row, 0, 1, 3);
 	row++;
 	//---------------------------------

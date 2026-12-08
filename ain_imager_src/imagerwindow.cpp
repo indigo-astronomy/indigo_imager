@@ -828,11 +828,11 @@ void ImagerWindow::window_log(const char *message, int state) {
 	QString msg(message);
 	switch (state) {
 	case INDIGO_ALERT_STATE:
-		mLog->setTextColor(QColor::fromRgb(224, 0, 0));
+		mLog->setTextColor(LOG_ALERT_TEXT);
 		play_sound(AIN_ALERT_SOUND);
 		break;
 	case INDIGO_BUSY_STATE:
-		mLog->setTextColor(QColor::fromRgb(255, 165, 0));
+		mLog->setTextColor(LOG_BUSY_TEXT);
 		if (msg.contains("warn", Qt::CaseInsensitive)) {
 			play_sound(AIN_WARNING_SOUND);
 		}
@@ -847,10 +847,10 @@ void ImagerWindow::window_log(const char *message, int state) {
 					!msg.contains("adjustment knob", Qt::CaseInsensitive)
 				)
 			) {
-				mLog->setTextColor(QColor::fromRgb(224, 0, 0));
+				mLog->setTextColor(LOG_ALERT_TEXT);
 				play_sound(AIN_ALERT_SOUND);
 			} else if (msg.contains("warn", Qt::CaseInsensitive)) {
-				mLog->setTextColor(QColor::fromRgb(255, 165, 0));
+				mLog->setTextColor(LOG_BUSY_TEXT);
 				play_sound(AIN_WARNING_SOUND);
 			} else {
 				if (
