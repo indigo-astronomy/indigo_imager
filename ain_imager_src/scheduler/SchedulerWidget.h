@@ -115,6 +115,7 @@ private:
 	void updateState();
 	void updateTasks();
 	void updateHookChoices();
+	void discardEditorChanges();
 	void updatePlan();
 	void updateHistory();
 	void updateSettings();

@@ -332,14 +332,25 @@ ain_do sched_click Repeat
 check "an edit of the scheduling marks it modified" wait_for 5 sched_has "SCHED EditorState Modified, not submitted"
 ain_do sched_click "Back to Tasks, the editor keeps the task"
 check "back shows the list" sched_has "SCHED TasksView list"
-check "with a bar about the changes in the editor" sched_has "SCHED UnsavedBar shown | The editor has changes of 'Test' that are not submitted"
-ain_do sched_click "Continue editing"
+check "with a bar about the changes in the editor" sched_has "SCHED UnsavedBar shown | Task <b>Test</b> is changed but not submitted"
+ain_do shot "$CASE_DIR/unsaved.png"
+ain_do sched_click "Back to the editor and its changes"
 check "the bar leads back to them" sched_has_all "SCHED TasksView editor" "SCHED UnsavedBar hidden" "SCHED EditorBack Tasks | Back to Tasks, the editor keeps the task"
 ain_do sched_click Repeat
 check "without the edit it is the one in the scheduler again" wait_for 5 sched_has "SCHED EditorState Same as in the scheduler"
 ain_do tab Tasks
 check "a click on the shown Tasks tab returns to the list" sched_has "SCHED TasksView list"
 check "an editor without changes leaves no bar" sched_has "SCHED UnsavedBar hidden"
+ain_do sched_edit Test
+ain_do sched_page Scheduling
+ain_do sched_click Repeat
+ain_do sched_click "Back to Tasks, the editor keeps the task"
+ain_do answer No
+ain_do sched_click "Discard the changes, the editor shows the task as the scheduler has it"
+check "discard asks first, No keeps the changes" sched_has_all "SCHED UnsavedBar shown | Task <b>Test</b> is changed but not submitted" "SCHED EditorState Modified, not submitted"
+ain_do answer Yes
+ain_do sched_click "Discard the changes, the editor shows the task as the scheduler has it"
+check "Yes discards them, the bar is gone" wait_for 5 sched_has_all "SCHED UnsavedBar hidden" "SCHED EditorState Same as in the scheduler" "SCHED TasksView list"
 ain_do tab History
 ain_do sched_history_edit Test
 check "a run in the history opens its task in the Tasks tab" sched_has_all "SCHED TasksView editor" "SCHED CurrentTab Tasks" "SCHED EditorBack History | Back to History, the editor keeps the task"

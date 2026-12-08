@@ -899,12 +899,19 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	unsaved_layout->setContentsMargins(6, 2, 2, 2);
 	m_unsaved_label = new QLabel();
 	m_unsaved_label->setObjectName("SchedulerUnsavedLabel");
+	m_unsaved_label->setTextFormat(Qt::RichText);
+	m_unsaved_label->setStyleSheet("color: #e0d070;");	// the yellow of a busy task in the task list
 	unsaved_layout->addWidget(m_unsaved_label, 1);
 	QToolButton *resume = new QToolButton();
-	resume->setText("Continue editing");
+	resume->setText("Edit");
 	resume->setToolTip("Back to the editor and its changes");
 	connect(resume, &QToolButton::clicked, this, &SchedulerWidget::showEditor);
 	unsaved_layout->addWidget(resume);
+	QToolButton *discard = new QToolButton();
+	discard->setText("Discard");
+	discard->setToolTip("Discard the changes, the editor shows the task as the scheduler has it");
+	connect(discard, &QToolButton::clicked, this, &SchedulerWidget::discardEditorChanges);
+	unsaved_layout->addWidget(discard);
 	m_unsaved_bar->setVisible(false);
 	layout->addWidget(m_unsaved_bar);
 	layout->addWidget(m_tasks);
@@ -2148,10 +2155,24 @@ void SchedulerWidget::updateUnsavedBar() {
 	if (unsaved) {
 		QString name = SchedulerTask::fromText(m_editor->taskText()).name().trimmed();
 		if (name.isEmpty()) name = m_editor->serverName();
-		m_unsaved_label->setText(name.isEmpty() ? QString("The editor has a new task with changes that are not submitted") :
-			QString("The editor has changes of '%1' that are not submitted").arg(name));
+		m_unsaved_label->setText(name.isEmpty() ? QString("New task is not submitted") :
+			QString("Task <b>%1</b> is changed but not submitted").arg(name.toHtmlEscaped()));
 	}
 	m_unsaved_bar->setVisible(unsaved);
+}
+
+void SchedulerWidget::discardEditorChanges() {
+	if (!m_editor->confirmDiscard()) {
+		return;
+	}
+	// a stored task is shown again as the scheduler has it, a task never submitted is dropped
+	QString property = m_editor->serverName().isEmpty() ? QString() : taskProperty(m_editor->serverName());
+	if (property.isEmpty()) {
+		m_editor->newTask();
+	} else {
+		m_editor->loadTask(m_properties.value(property).text(AGENT_SCHEDULER_TASK_TASK_ITEM_NAME), m_properties.value(property).label);
+	}
+	updateUnsavedBar();
 }
 
 void SchedulerWidget::taskCommand(const QString& id, const QString& command) {
