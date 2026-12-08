@@ -1239,12 +1239,18 @@ QWidget *SchedulerWidget::buildSettingsPage() {
 }
 
 void SchedulerWidget::sendHooks() {
+	// only the hook picked or typed in is sent changed, the others keep the value of the agent,
+	// so that a box showing a stale name never overwrites a hook set by the task ID
 	const SchedulerProperty hooks = m_properties.value(P_HOOKS);
+	QObject *source = sender();
 	QStringList items, values;
 	bool changed = false;
 	for (const auto& hook : hook_items) {
 		if (!hasHook(hooks, hook[0])) continue;
-		QString value = hookValue(m_hooks[hook[0]]->currentText());
+		QComboBox *box = m_hooks[hook[0]];
+		QString value = hooks.text(hook[0]);
+		bool edited = source ? (source == box || source == box->lineEdit()) : box->currentText().trimmed() != hookDisplay(value);
+		if (edited) value = hookValue(box->currentText());
 		changed |= value != hooks.text(hook[0]);
 		items.append(hook[0]);
 		values.append(value);
@@ -1381,6 +1387,7 @@ void SchedulerWidget::deleteProperty(const QString& device, const QString& name)
 		} else {
 			m_properties.remove(name);
 			m_rows.remove(name);
+			if (isTaskProperty(name)) updateHookChoices();
 		}
 		// the task list is deleted to be defined again with a new task, it is shown again then
 		if (name.isEmpty()) {
@@ -1457,6 +1464,8 @@ void SchedulerWidget::handleProperty(const SchedulerProperty& property) {
 		updateSettings();
 	} else if (isTaskProperty(name)) {
 		updateChart();
+		// a renamed task is defined again under its new name, after the task list may have come
+		updateHookChoices();
 		// a stored task changed elsewhere, show it again unless it has local changes
 		if (m_editor->serverName() == property.label && !m_editor->isModified() && name != m_pending_property) {
 			QString text = property.text(AGENT_SCHEDULER_TASK_TASK_ITEM_NAME);
@@ -1859,11 +1868,17 @@ void SchedulerWidget::updateState() {
 
 void SchedulerWidget::updateTasks() {
 	fillList(m_tasks, m_rows.value(P_TASKS), T_ID, T_NAME, task_light);
+	updateHookChoices();
+}
 
-	// the hook choices are the stored task names
+void SchedulerWidget::updateHookChoices() {
+	// the hook choices are the stored task names; a box shows the hook of the agent again, so a renamed
+	// task shows its new name, only the text being typed in is kept
 	QStringList names = storedTaskNames();
-	for (QComboBox *box : m_hooks) {
-		QString text = box->currentText();
+	const SchedulerProperty hooks = m_properties.value(P_HOOKS);
+	for (auto it = m_hooks.begin(); it != m_hooks.end(); ++it) {
+		QComboBox *box = it.value();
+		QString text = box->lineEdit()->hasFocus() ? box->currentText() : hookDisplay(hooks.text(it.key()));
 		box->blockSignals(true);
 		box->clear();
 		box->addItem("");

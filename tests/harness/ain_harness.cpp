@@ -574,6 +574,10 @@ static void run(const QString &line) {
 			spin->setValue(value.toDouble());
 		} else if (QSpinBox *spin = qobject_cast<QSpinBox *>(widget)) {
 			spin->setValue(value.toInt());
+		} else if (QLineEdit *edit = qobject_cast<QLineEdit *>(widget)) {
+			edit->setText(value);
+			emit edit->textEdited(value);
+			emit edit->editingFinished();
 		} else {
 			out("ERROR no value " + arg);
 		}

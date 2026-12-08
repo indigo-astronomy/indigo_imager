@@ -114,6 +114,7 @@ private:
 
 	void updateState();
 	void updateTasks();
+	void updateHookChoices();
 	void updatePlan();
 	void updateHistory();
 	void updateSettings();

@@ -552,6 +552,24 @@ check "in the agent too" wait_for 10 duration_is FOCUS 180
 ain_do sched_hook UNSAFE Test
 check "a safety hook is set" wait_for 10 hook_is UNSAFE '"#1"'
 check "and the other hooks are kept" wait_for 10 hook_is IDLE '"#1"'
+rename_test() {	# from to: the task renamed in the editor, it keeps its ID
+	ain_do sched_edit "$1"
+	ain_do sched_page Scheduling
+	ain_do sched_form_set task 0 "$2"
+	ain_do sched_page Steps
+	ain_do sched_click Submit
+	wait_for 10 task_row "$2" ""
+}
+check "the task of the hooks is renamed" rename_test Test Renamed
+ain_do tab Hooks
+check "the Hooks page shows the new name" wait_for 10 sched_has_all "SCHED Hook IDLE Renamed" "SCHED Hook UNSAFE Renamed"
+ain_do sched_hook UNSAFE ""
+check "another hook is changed" wait_for 10 hook_is UNSAFE '""'
+check "the hook of the renamed task keeps the task ID, a stale name is not sent" hook_is IDLE '"#1"'
+check "the task is renamed back" rename_test Renamed Test
+ain_do tab Hooks
+ain_do sched_hook UNSAFE Test
+check "the safety hook is set again" wait_for 10 hook_is UNSAFE '"#1"'
 ain_do sched_hook UNSAFE ""
 check "and it is cleared" wait_for 10 hook_is UNSAFE '""'
 ain_do shot "$CASE_DIR/hooks.png"
