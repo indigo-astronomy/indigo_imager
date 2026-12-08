@@ -175,7 +175,85 @@ static void testFallback() {
 		"sequence.focus(5);\n"
 		"sequence.start();\n";
 	editor.loadTask(with_comment, "A");
-	CHECK(!editor.isVisualMode(), "comments in the body are edited as text");
+	CHECK(editor.isVisualMode(), "a comment alone on its line is shown with the steps");
+	CHECK(editor.taskText() == with_comment, "and kept in its place");
+
+	const char *comments_everywhere =
+		"// @task A\n\n"
+		"// before the sequence\n"
+		"var s = new Sequence(scheduler_task.name);\n"
+		"// the focus\n"
+		"//   indented, with { braces } and (parentheses); and \"quotes\"\n"
+		"s.focus(5);\n"
+		"s.repeat(2, function() {\n"
+		"\t// in the repeat\n"
+		"\ts.capture_batch(1, 10);\n"
+		"\t// at the end of the repeat\n"
+		"});\n"
+		"// an omitted step\n"
+		"//* s.wait(3);\n"
+		"// before start\n"
+		"s.start();\n"
+		"// after start\n";
+	editor.loadTask(comments_everywhere, "A");
+	CHECK(editor.isVisualMode(), "comments before, between, in a repeat and after the steps are shown with them");
+	CHECK(editor.taskText() == comments_everywhere, "and kept where they are");
+
+	const char *omitted_repeat =
+		"// @task A\n\n"
+		"var sequence = new Sequence(scheduler_task.name);\n"
+		"// an omitted repeat\n"
+		"//* sequence.repeat(2, function() {\n"
+		"\t// in the omitted repeat\n"
+		"\t//* sequence.wait(1);\n"
+		"//* });\n"
+		"sequence.start();\n";
+	editor.loadTask(omitted_repeat, "A");
+	CHECK(editor.isVisualMode(), "comments in an omitted repeat are shown with the steps");
+	CHECK(editor.taskText() == omitted_repeat, "and kept, not omitted");
+
+	const char *split_call =
+		"// @task A\n\n"
+		"var sequence = new Sequence(scheduler_task.name);\n"
+		"sequence.wait(\n"
+		"\t// seconds\n"
+		"\t5);\n"
+		"sequence.start();\n";
+	IndigoSequenceParser split_parser;
+	QVector<FunctionCall> split_calls = split_parser.parse(SchedulerTask::fromText(split_call).body());
+	CHECK(split_calls.size() == 3 && split_calls[1].functionName == "wait" && split_calls[1].parameters == QStringList("5") && split_calls[1].comments.isEmpty(),
+		"a comment in a call split over lines is not taken for a step or a parameter");
+	CHECK(split_parser.unparsedCode() == QStringList("// seconds"), "it is code the steps can not show");
+	editor.loadTask(split_call, "A");
+	CHECK(!editor.isVisualMode(), "so the task is edited as text");
+	CHECK(editor.taskText() == split_call, "and kept unchanged");
+
+	const char *empty_comment =
+		"// @task A\n"
+		"//\n"
+		"// Notes: focus first\n"
+		"var sequence = new Sequence(scheduler_task.name);\n"
+		"sequence.focus(5);\n"
+		"sequence.start();\n";
+	editor.loadTask(empty_comment, "A");
+	CHECK(editor.isVisualMode() && editor.taskText().contains("//\n// Notes: focus first\nvar sequence"), "an empty comment after the header is kept with the comments of the body");
+
+	editor.loadTask(comments_everywhere, "A");
+	IndigoSequence *steps = editor.findChild<IndigoSequence*>();
+	while (steps && steps->itemCount() > 0) {
+		steps->removeItem(steps->getItemAt(0));
+	}
+	QString emptied = editor.taskText();
+	CHECK(steps && !emptied.contains("// before") && !emptied.contains("// after start") && emptied.contains("var sequence = new Sequence("), "without steps the comments and the variable of the loaded task go");
+
+	const char *trailing_comment =
+		"// @task A\n\n"
+		"var sequence = new Sequence(scheduler_task.name);\n"
+		"sequence.focus(5); // after the code\n"
+		"sequence.start();\n";
+	editor.loadTask(trailing_comment, "A");
+	CHECK(!editor.isVisualMode(), "a comment after code on its line is edited as text");
+	CHECK(editor.taskText() == trailing_comment, "and kept unchanged");
 
 	const char *bad_header = "// @task A\n// @window 21:00 .. 2026-01-01 03:00\n\nvar sequence = new Sequence(scheduler_task.name);\nsequence.start();\n";
 	editor.loadTask(bad_header, "A");
@@ -409,7 +487,7 @@ static void testRunning() {
 	const char *b = "// @task B\n\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(2);\nsequence.start();\n";
 	SchedulerTaskEditor editor;
 	QPushButton *apply = nullptr;
-	for (QPushButton *button : editor.findChildren<QPushButton*>()) if (button->text() == "Apply") apply = button;
+	for (QPushButton *button : editor.findChildren<QPushButton*>()) if (button->text() == "Submit") apply = button;
 	editor.loadTask(a, "A");
 	editor.setRunningTask("A");
 	CHECK(editor.isRunning() && apply && !apply->isEnabled(), "the running task is read only");
@@ -435,6 +513,7 @@ static void testRunning() {
 	CHECK(!editor.isRunning() && apply->isEnabled(), "another stored task can be edited and sent while A runs");
 	editor.loadTask(a, QString());
 	CHECK(!editor.isRunning() && apply->isEnabled(), "a task from a file can be edited and sent while A runs");
+	apply->click();
 	editor.setResult(true, QString());
 	CHECK(editor.isRunning() && !apply->isEnabled(), "a file that is sent as the running task is read only");
 	editor.loadTask(b, "B");

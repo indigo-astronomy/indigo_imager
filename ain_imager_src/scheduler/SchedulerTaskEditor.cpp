@@ -360,12 +360,7 @@ bool SchedulerTaskEditor::isModified() const {
 
 bool SchedulerTaskEditor::showVisual(const QString& text, QString *error, QWidget *page, bool keepHookKeys) {
 	SchedulerTask task = SchedulerTask::fromText(text);
-	// the sequence editor drops comments, notes in the body would be lost
-	static const QRegularExpression comment(R"(^\s*//(?!\*))", QRegularExpression::MultilineOption);
-	if (comment.match(task.body()).hasMatch()) {
-		if (error) *error = "the body has comments";
-		return false;
-	}
+	// a comment alone on its line is kept with the step after it, any other is code the steps can not show
 	if (!m_form->setHeader(task.header(), error, keepHookKeys)) {
 		return false;
 	}
@@ -415,7 +410,7 @@ void SchedulerTaskEditor::applyTargetToSteps() {
 	FunctionCall *call = first_goto(calls);
 	FunctionCall target_goto;
 	target_goto.omitted = false;
-	target_goto.objectName = "sequence";
+	target_goto.objectName = m_body->sequenceVariable();
 	if (m_form->preciseGoto()) {
 		target_goto.functionName = SC_PRECISE_GOTO;
 		target_goto.parameters = QStringList() << QString::number(m_form->preciseExposure(), 'g', 10) << TASK_TARGET_RA << TASK_TARGET_DEC;

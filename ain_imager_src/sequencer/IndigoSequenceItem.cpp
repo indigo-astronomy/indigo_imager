@@ -637,6 +637,7 @@ void IndigoSequenceItem::mousePressEvent(QMouseEvent *event) {
 						nestedParameters[QString::number(it.key())] = nestedItem->getParameter(it.key());
 					}
 					dataStream << nestedParameters;
+					dataStream << nestedItem->comments();
 				}
 			}
 		}

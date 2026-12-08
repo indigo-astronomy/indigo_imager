@@ -438,9 +438,11 @@ void IndigoSequence::dropEvent(QDropEvent *event) {
 					QString nestedType;
 					bool nestedIsOmitted;
 					QVariantMap nestedParameters;
-					dataStream >> nestedType >> nestedIsOmitted >> nestedParameters;
+					QStringList nestedComments;
+					dataStream >> nestedType >> nestedIsOmitted >> nestedParameters >> nestedComments;
 
 					IndigoSequenceItem *nestedItem = new IndigoSequenceItem(nestedType, dragSourceWidget);
+					nestedItem->setComments(nestedComments);
 
 					nestedItem->setOmitted(nestedIsOmitted);
 
@@ -519,6 +521,13 @@ void IndigoSequence::removeItem(IndigoSequenceItem* item) {
 			break;
 		}
 	}
+	if (containerLayout->count() == 0) {
+		// without steps the sequence starts again: the comments and the variable of a loaded script go
+		m_sequence_variable = "sequence";
+		m_constructor_comments.clear();
+		m_start_comments.clear();
+		m_end_comments.clear();
+	}
 	setIdle();
 	notifyChanged();
 }
@@ -566,6 +575,10 @@ void IndigoSequence::viewFromFunctionCalls(const QVector<FunctionCall>& calls) {
 		delete item;
 	}
 	sequenceNameEdit->setText("");
+	m_sequence_variable = "sequence";
+	m_constructor_comments.clear();
+	m_start_comments.clear();
+	m_end_comments.clear();
 
 	if (calls.isEmpty()) return;
 
@@ -588,16 +601,28 @@ void IndigoSequence::viewFromFunctionCalls(const QVector<FunctionCall>& calls) {
 
 	for (const FunctionCall& call : calls) {
 		if (call.functionName == "Sequence") {
+			// the script keeps the name of its variable when it is made from the view again
+			if (!call.objectName.isEmpty()) {
+				m_sequence_variable = call.objectName;
+			}
+			m_constructor_comments = call.comments;
 			sequenceNameEdit->setText(call.parameters.isEmpty() ? "" : cleanStringParameter(call.parameters[0]));
 			continue;
 		}
 		if (call.functionName == "start") {
+			m_start_comments = call.comments;
+			continue;
+		}
+		if (call.functionName.isEmpty()) {
+			// the comments at the end of the script
+			m_end_comments = call.comments;
 			continue;
 		}
 
 		IndigoSequenceItem* item = new IndigoSequenceItem(call.functionName, this);
 
 		item->setOmitted(call.omitted);
+		item->setComments(call.comments);
 
 		const auto& widgetTypes = SequenceItemModel::instance().getWidgetTypes();
 		if (widgetTypes.contains(call.functionName)) {
@@ -622,10 +647,14 @@ void IndigoSequence::viewFromFunctionCalls(const QVector<FunctionCall>& calls) {
 
 		if (call.functionName == "repeat" && !call.nestedCalls.isEmpty()) {
 			for (const FunctionCall& nestedCall : call.nestedCalls) {
-				if (nestedCall.functionName != "Sequence" && nestedCall.functionName != "start") {
+				if (nestedCall.functionName.isEmpty()) {
+					// the comments at the end of the repeat
+					item->setEndComments(nestedCall.comments);
+				} else if (nestedCall.functionName != "Sequence" && nestedCall.functionName != "start") {
 					IndigoSequenceItem* nestedItem = new IndigoSequenceItem(nestedCall.functionName, item);
 
 					nestedItem->setOmitted(nestedCall.omitted);
+					nestedItem->setComments(nestedCall.comments);
 
 					if (widgetTypes.contains(nestedCall.functionName)) {
 						const auto& nestedWidgetInfo = widgetTypes[nestedCall.functionName];
@@ -661,6 +690,7 @@ static FunctionCall callFromItem(const IndigoSequenceItem* item, const QString& 
 	call.functionName = item->getType();
 	call.omitted = item->isOmitted();
 	call.parameters = item->scriptParameters();
+	call.comments = item->comments();
 
 	if (item->getType() == SC_REPEAT) {
 		QVBoxLayout* repeatLayout = const_cast<IndigoSequenceItem*>(item)->getRepeatLayout();
@@ -670,11 +700,18 @@ static FunctionCall callFromItem(const IndigoSequenceItem* item, const QString& 
 				call.nestedCalls.append(callFromItem(nestedItem, objectName));
 			}
 		}
+		if (!item->endComments().isEmpty()) {
+			FunctionCall end;
+			end.omitted = false;
+			end.comments = item->endComments();
+			call.nestedCalls.append(end);
+		}
 	}
 	return call;
 }
 
-const QVector<FunctionCall> IndigoSequence::functionCallsFromView(const QString& objectName) const {
+const QVector<FunctionCall> IndigoSequence::functionCallsFromView(const QString& name) const {
+	QString objectName = name.isEmpty() ? m_sequence_variable : name;
 	QVector<FunctionCall> calls;
 	FunctionCall constructorCall;
 	constructorCall.objectName = objectName;
@@ -691,6 +728,7 @@ const QVector<FunctionCall> IndigoSequence::functionCallsFromView(const QString&
 			constructorCall.parameters.append("\"" + escapedSeqName + "\"");
 		}
 	}
+	constructorCall.comments = m_constructor_comments;
 	calls.append(constructorCall);
 
 	for (int i = 0; i < containerLayout->count(); ++i) {
@@ -704,7 +742,14 @@ const QVector<FunctionCall> IndigoSequence::functionCallsFromView(const QString&
 	startCall.objectName = objectName;
 	startCall.functionName = "start";
 	startCall.omitted = false;
+	startCall.comments = m_start_comments;
 	calls.append(startCall);
+	if (!m_end_comments.isEmpty()) {
+		FunctionCall end;
+		end.omitted = false;
+		end.comments = m_end_comments;
+		calls.append(end);
+	}
 
 	return calls;
 }

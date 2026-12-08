@@ -49,7 +49,10 @@ public:
 	void setSequenceName(const QString& name) { sequenceNameEdit->setText(name); }
 
 	void viewFromFunctionCalls(const QVector<FunctionCall>& calls);
-	const QVector<FunctionCall> functionCallsFromView(const QString& objectName = "sequence") const;
+	/* the calls of the steps on the variable of the sequence, by default the one the steps were loaded with */
+	const QVector<FunctionCall> functionCallsFromView(const QString& objectName = QString()) const;
+	/* the name of the variable of the sequence in the script, "sequence" unless a loaded script names it otherwise */
+	QString sequenceVariable() const { return m_sequence_variable; }
 
 	void saveSequence();
 	void loadSequence();
@@ -135,6 +138,11 @@ private:
 
 	bool isEnabledState;
 	bool m_taskMode = false;
+	QString m_sequence_variable = "sequence";
+	/* the comment lines of the script before the constructor, before start() and after the last call */
+	QStringList m_constructor_comments;
+	QStringList m_start_comments;
+	QStringList m_end_comments;
 	bool m_change_pending = false;
 };
 

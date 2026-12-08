@@ -30,6 +30,9 @@ struct FunctionCall {
 	QString functionName;
 	QStringList parameters;
 	QVector<FunctionCall> nestedCalls;
+	/* the comment lines before the call, each alone on its line; a call with no
+	   functionName holds the comments that end its level, after its last call */
+	QStringList comments;
 };
 
 class IndigoSequenceParser : public QObject {
@@ -44,9 +47,10 @@ public:
 	   would lose it. */
 	const QStringList& unparsedCode() const { return m_unparsed; }
 
-	/* Compares two parsed sequences by their steps and parameter values, so that
-	   "5" equals "5.0" and "00:42:44.3" equals 0.712306. The constructor is not
-	   compared. Returns an empty string when they are equal, or the difference. */
+	/* Compares two parsed sequences by their steps, parameter values and comments,
+	   so that "5" equals "5.0" and "00:42:44.3" equals 0.712306. Of the constructor
+	   only the comments are compared. Returns an empty string when they are equal,
+	   or the difference. */
 	static QString compareCalls(const QVector<FunctionCall>& a, const QVector<FunctionCall>& b);
 
 signals:
@@ -55,6 +59,8 @@ signals:
 private:
 	QVector<FunctionCall> parseCode(QString code) const;
 	mutable QStringList m_unparsed;
+	/* the comment lines of the code being parsed, by the index in their markers */
+	mutable QStringList m_comments;
 };
 
 #endif // __INDIGOSEQUENCEPARSER_H

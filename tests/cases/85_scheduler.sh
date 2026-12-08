@@ -740,6 +740,71 @@ ain_do sched_click precise
 check "the goto that is there is changed" sched_has "SCHED SchedulerEditorStatus Goto updated"
 check "the log says it" wait_for 10 log_has "Task editor: The first goto now goes to the target"
 
+section "the steps keep the name of the sequence variable"
+cat > "$CASE_DIR/named.task" <<'EOF'
+// @task   Named
+// @target 00:42:44 +85:00:00
+var task = new Sequence(scheduler_task.name);
+task.wait(1);
+task.start();
+EOF
+named_text() {	# the text of the task in the editor, from the Text page
+	ain_do sched_page Text
+	ain_do sched_text
+	grep '^SCHED_TEXT' "$CASE_DIR/ain.out" | tail -1
+}
+ain_do sched_click New
+ain_do sched_open "$CASE_DIR/named.task"
+check "a task with another variable is shown as steps" sched_has "SCHED EditorMode visual"
+ain_do sched_page Scheduling
+ain_do sched_click precise
+text=$(named_text)
+check "the text made from the steps keeps the variable" grep -qF 'var task = new Sequence(scheduler_task.name);' <<< "$text"
+check "the steps and the goto added for the target use it" grep -qE 'task\.precise_goto\(.*\\ntask\.wait\(1\);\\ntask\.start\(\);' <<< "$text"
+check "nothing uses a sequence variable" bash -c '! grep -qF "sequence." <<< "$1"' _ "$text"
+ain_do sched_page Steps
+ain_do sched_click New
+check "a new task names it sequence" grep -qF 'var sequence = new Sequence(' <<< "$(named_text)"
+ain_do sched_page Steps
+
+section "the steps keep the comments of the task"
+cat > "$CASE_DIR/commented.task" <<'EOF'
+// @task   Commented
+//
+// notes of the task
+var sequence = new Sequence(scheduler_task.name);
+// wait a bit
+sequence.wait(1);
+sequence.repeat(2, function() {
+	// in the loop
+	sequence.wait(1);
+});
+sequence.start();
+// the end
+EOF
+commented_has() {	# the text of the editor, made from the steps, has the comments in their places
+	# the dump has \n for the line ends, the tabs are kept
+	named_text | grep -qF '//\n// notes of the task\nvar sequence = new Sequence(scheduler_task.name);\n// wait a bit\nsequence.wait(1);\nsequence.repeat(2, function() {\n'$'\t''// in the loop\n'$'\t''sequence.wait(1);\n});\nsequence.start();\n// the end'
+}
+ain_do sched_click New
+ain_do sched_open "$CASE_DIR/commented.task"
+check "a task with comments alone on their lines is shown as steps" sched_has "SCHED EditorMode visual"
+ain_do sched_page Scheduling
+check "the text made from the steps has the comments in their places" commented_has
+ain_do sched_page Steps
+ain_do sched_click Submit
+check "the scheduler accepts it" wait_for 10 sched_has "SCHED SchedulerEditorStatus Accepted"
+check "the stored task is the one in the editor, with the comments" wait_for 5 sched_has "SCHED EditorState Same as in the scheduler"
+ain_do tab Tasks
+ain_do sched_edit Commented
+check "opened again from the scheduler it is shown as steps" wait_for 5 sched_has "SCHED EditorMode visual"
+check "with the comments" commented_has
+ain_do sched_page Steps
+ain_do tab Tasks
+ain_do sched_select Commented
+ain_do sched_click "Delete the task; a running task is aborted first"
+check "the task is deleted" wait_for 10 task_lacks Commented
+
 section "a task made a hook by mistake"
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/flats.task"

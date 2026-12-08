@@ -76,6 +76,13 @@ public:
 	   trailing parameters at their default left out. */
 	QStringList scriptParameters() const;
 
+	/* the comment lines of the script before this step, they move with it */
+	const QStringList& comments() const { return m_comments; }
+	void setComments(const QStringList& comments) { m_comments = comments; }
+	/* of a repeat: the comment lines after its last step */
+	const QStringList& endComments() const { return m_end_comments; }
+	void setEndComments(const QStringList& comments) { m_end_comments = comments; }
+
 	struct ParameterInfo {
 		QString label;
 		QString widgetType;
@@ -110,6 +117,8 @@ private slots:
 	void removeWidget();
 
 private:
+	QStringList m_comments;
+	QStringList m_end_comments;
 	QString type;
 	QToolButton *statusButton; // Changed from QLabel to QToolButton
 	QLabel *typeLabel;

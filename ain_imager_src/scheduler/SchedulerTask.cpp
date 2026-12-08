@@ -41,19 +41,26 @@ SchedulerTask SchedulerTask::fromText(const QString& text) {
 	}
 	QStringList lines = source.split('\n');
 	int line = 0;
+	// empty comments between keys are part of the header, the ones after the last key start the body
+	int empty_from = -1;
 	for (; line < lines.size(); line++) {
 		QString current = lines[line];
 		if (current.endsWith('\r')) {
 			current.chop(1);
 		}
 		if (emptyComment.match(current).hasMatch()) {
+			if (empty_from < 0) empty_from = line;
 			continue;
 		}
 		QRegularExpressionMatch match = headerLine.match(current);
 		if (!match.hasMatch()) {
 			break;
 		}
+		empty_from = -1;
 		task.m_header.append(qMakePair(match.captured(1).toLower(), match.captured(2).trimmed()));
+	}
+	if (empty_from >= 0) {
+		line = empty_from;
 	}
 	QStringList body = lines.mid(line);
 	// the blank line that ends the header is written again by toText()

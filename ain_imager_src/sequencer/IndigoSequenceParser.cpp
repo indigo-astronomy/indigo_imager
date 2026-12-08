@@ -41,8 +41,39 @@ static QString resolve_legacy_name(const QString &name) {
 	return name;
 }
 
+/* a comment alone on its line is parsed as a call of this object, its index in m_comments the parameter */
+static const char COMMENT_OBJECT[] = "__sequence_comment__";
+
+/* follows the open brackets of a line of code: strings and a trailing comment are skipped,
+   the code of an omitted line after its //* counts */
+static void follow_brackets(const QString& line, QString& open) {
+	QString code = line.trimmed();
+	if (code.startsWith("//*")) {
+		code = code.mid(3);
+	}
+	QChar quote;
+	for (int i = 0; i < code.length(); i++) {
+		QChar c = code[i];
+		if (!quote.isNull()) {
+			if (c == '\\') i++;
+			else if (c == quote) quote = QChar();
+			continue;
+		}
+		if (c == '"' || c == '\'') {
+			quote = c;
+		} else if (c == '/' && i + 1 < code.length() && code[i + 1] == '/') {
+			break;
+		} else if (c == '(' || c == '{' || c == '[') {
+			open.append(c);
+		} else if ((c == ')' || c == '}' || c == ']') && !open.isEmpty()) {
+			open.chop(1);
+		}
+	}
+}
+
 QVector<FunctionCall> IndigoSequenceParser::parse(QString code) const {
 	m_unparsed.clear();
+	m_comments.clear();
 	return parseCode(code);
 }
 
@@ -54,11 +85,23 @@ QVector<FunctionCall> IndigoSequenceParser::parseCode(QString code) const {
 
 	QString processedCode = "";
 	QStringList lines = code.split('\n');
+	QString open;	// the brackets open before the line
 	for (const QString& line : lines) {
-		// skip regular comments (not a //* - omitted item)
-		if (line.trimmed().startsWith("//") && !line.trimmed().startsWith("//*")) {
+		// a regular comment (not a //* - omitted item) between statements becomes a marker call, it stays
+		// in its place among the calls and is kept with the call after it; the markers of a nested repeat
+		// are replaced already
+		QString trimmed = line.trimmed();
+		if (trimmed.startsWith("//") && !trimmed.startsWith("//*")) {
+			if (open.isEmpty() || open.endsWith('{')) {
+				processedCode += QString("%1.line(%2);\n").arg(COMMENT_OBJECT).arg(m_comments.size());
+				m_comments.append(trimmed);
+			} else {
+				// in a call split over lines it is skipped, and the call can not be shown with it
+				m_unparsed.append(trimmed);
+			}
 			continue;
 		}
+		follow_brackets(line, open);
 		processedCode += line + "\n";
 	}
 
@@ -117,6 +160,10 @@ QVector<FunctionCall> IndigoSequenceParser::parseCode(QString code) const {
 			call.parameters.append("lambda"); // Placeholder for the lambda function
 
 			QString nestedCode = callMatch.captured(6).trimmed();
+			// the //* of the closing "//* });" of an omitted repeat is not code of its body
+			if (isOmitted && nestedCode.endsWith("//*")) {
+				nestedCode.chop(3);
+			}
 			// the markers are restored here as the nested parse replaces them again
 			nestedCode.replace(lpMarker, "(").replace(rpMarker, ")").replace(commaMarker, ",");
 			call.nestedCalls = parseCode(nestedCode);
@@ -124,7 +171,9 @@ QVector<FunctionCall> IndigoSequenceParser::parseCode(QString code) const {
 			// If the parent repeat is omitted, mark all nested calls as omitted
 			if (isOmitted) {
 				for (auto& nestedCall : call.nestedCalls) {
-					nestedCall.omitted = true;
+					if (!nestedCall.functionName.isEmpty()) {
+						nestedCall.omitted = true;
+					}
 				}
 			}
 		} else if (!callMatch.captured(7).isEmpty()) {
@@ -154,13 +203,36 @@ QVector<FunctionCall> IndigoSequenceParser::parseCode(QString code) const {
 	}
 	keepUnparsed(parsedTo, processedCode.length());
 
-	return calls;
+	// the comments go to the call after them, the ones after the last call to a call without a function
+	QVector<FunctionCall> result;
+	QStringList comments;
+	for (const FunctionCall& call : calls) {
+		if (call.objectName == COMMENT_OBJECT && call.functionName == "line" && call.parameters.size() == 1) {
+			comments.append(m_comments.value(call.parameters.first().toInt()));
+			continue;
+		}
+		result.append(call);
+		result.last().comments = comments;
+		comments.clear();
+	}
+	if (!comments.isEmpty()) {
+		FunctionCall end;
+		end.omitted = false;
+		end.comments = comments;
+		result.append(end);
+	}
+	return result;
 }
 
 bool IndigoSequenceParser::validateCalls(const QVector<FunctionCall>& calls) const {
 	const auto& widgetTypeMap = SequenceItemModel::instance().getWidgetTypes();
 
 	for (const FunctionCall& call : calls) {
+		if (call.functionName.isEmpty()) {
+			// the comments at the end
+			continue;
+		}
+
 		if (call.functionName == "start") {
 			if (call.parameters.size() != 0) {
 				emit validationError(QString("start() does not accept parameters"));
@@ -220,6 +292,13 @@ QString IndigoSequenceParser::generate(const QVector<FunctionCall>& calls, int i
 	QString indentStr(indent, '\t');
 
 	for (const FunctionCall& call : calls) {
+		// a comment is not omitted, the //* prefix would make it a step
+		for (const QString& comment : call.comments) {
+			script += indentStr + comment + "\n";
+		}
+		if (call.functionName.isEmpty()) {
+			continue;
+		}
 		QString linePrefix = call.omitted ? indentStr + "//* " : indentStr;
 
 		if (call.functionName == "repeat") {
@@ -288,11 +367,17 @@ static bool sameParameter(const QString& a, const QString& b) {
 
 QString IndigoSequenceParser::compareCalls(const QVector<FunctionCall>& a, const QVector<FunctionCall>& b) {
 	QVector<FunctionCall> stepsA, stepsB;
+	QStringList constructorA, constructorB;
 	for (const FunctionCall& call : a) {
 		if (call.functionName != "Sequence") stepsA.append(call);
+		else constructorA += call.comments;
 	}
 	for (const FunctionCall& call : b) {
 		if (call.functionName != "Sequence") stepsB.append(call);
+		else constructorB += call.comments;
+	}
+	if (constructorA != constructorB) {
+		return QString("the comments before the sequence can not be shown");
 	}
 	for (int i = 0; i < qMax(stepsA.size(), stepsB.size()); i++) {
 		if (i >= stepsA.size()) {
@@ -303,6 +388,9 @@ QString IndigoSequenceParser::compareCalls(const QVector<FunctionCall>& a, const
 		}
 		const FunctionCall& ca = stepsA[i];
 		const FunctionCall& cb = stepsB[i];
+		if (ca.comments != cb.comments) {
+			return QString("the comment '%1' can not be shown").arg((ca.comments.isEmpty() ? cb.comments : ca.comments).value(0));
+		}
 		if (ca.functionName != cb.functionName) {
 			return QString("%1() can not be shown").arg(ca.functionName);
 		}
