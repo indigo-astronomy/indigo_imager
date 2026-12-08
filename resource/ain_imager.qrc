@@ -22,6 +22,7 @@
 		<file>led-green-cb.png</file>
 		<file>led-orange-cb.png</file>
 		<file>led-noexec-cb.png</file>
+		<file>led-warn-orange.png</file>
 		<file>stop.png</file>
 		<file>play.png</file>
 		<file>pause.png</file>

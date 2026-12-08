@@ -898,6 +898,10 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	m_unsaved_bar->setFrameShape(QFrame::StyledPanel);
 	QHBoxLayout *unsaved_layout = new QHBoxLayout(m_unsaved_bar);
 	unsaved_layout->setContentsMargins(6, 2, 2, 2);
+	QLabel *unsaved_icon = new QLabel();
+	unsaved_icon->setObjectName("SchedulerUnsavedIcon");
+	unsaved_icon->setPixmap(QPixmap(":resource/led-warn-orange.png"));
+	unsaved_layout->addWidget(unsaved_icon);
 	m_unsaved_label = new QLabel();
 	m_unsaved_label->setObjectName("SchedulerUnsavedLabel");
 	m_unsaved_label->setTextFormat(Qt::RichText);
