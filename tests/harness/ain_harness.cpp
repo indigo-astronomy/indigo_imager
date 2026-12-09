@@ -660,6 +660,31 @@ static void run(const QString &line) {
 		if (QWidget *popup = open_popup()) popup->close();
 	} else if (cmd == "answer") {
 		next_answer = arg == "Yes" ? QMessageBox::Yes : QMessageBox::No;
+	} else if (cmd == "set") {
+		// set NAME VALUE: a named text field or spin box, as the user types in it and leaves it
+		QWidget *widget = named(arg.section(' ', 0, 0));
+		QString value = arg.section(' ', 1);
+		if (QLineEdit *edit = qobject_cast<QLineEdit *>(widget)) {
+			edit->setText(value);
+			emit edit->editingFinished();
+		} else if (QDoubleSpinBox *spin = qobject_cast<QDoubleSpinBox *>(widget)) {
+			spin->setValue(value.toDouble());
+		} else if (QSpinBox *spin = qobject_cast<QSpinBox *>(widget)) {
+			spin->setValue(value.toInt());
+		} else {
+			out("ERROR no field " + arg);
+		}
+	} else if (cmd == "checkbox") {
+		// checkbox on|off TEXT: a check box, clicked by the user when it is not in that state yet
+		bool on = arg.section(' ', 0, 0) == "on";
+		QString text = arg.section(' ', 1);
+		QCheckBox *found = nullptr;
+		for (QWidget *widget : QApplication::allWidgets()) {
+			QCheckBox *box = qobject_cast<QCheckBox *>(widget);
+			if (box && bare(box->text()) == text) found = box;
+		}
+		if (!found) out("ERROR no check box " + text);
+		else if (found->isChecked() != on) found->click();
 	} else if (cmd == "sync") {
 		out("SYNC " + arg);
 	}

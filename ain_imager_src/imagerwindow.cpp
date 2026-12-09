@@ -1133,7 +1133,7 @@ void ImagerWindow::on_tab_changed(int index) {
 	togglePolarAlignmentOverlay(showPolarOverlay);
 }
 
-void ImagerWindow::on_create_preview(indigo_property *property, indigo_item *item, bool save_blob) {
+void ImagerWindow::on_create_preview(indigo_property *property, indigo_item *item, bool save_blob, bool saved_remotely) {
 	char selected_agent[INDIGO_VALUE_SIZE];
 	if (item == nullptr || item->blob.value == nullptr) {
 		return;
@@ -1164,7 +1164,7 @@ void ImagerWindow::on_create_preview(indigo_property *property, indigo_item *ite
 		}
 		indigo_debug("save_blob: %d", save_blob);
 		if (save_blob && strcasecmp(".raw", m_indigo_item->blob.format)) {
-			save_blob_item(m_indigo_item);
+			save_blob_item(m_indigo_item, saved_remotely);
 			indigo_log("save_blob_item: %s", m_indigo_item->blob.format);
 		}
 	} else if (
@@ -1370,7 +1370,7 @@ void ImagerWindow::on_message_received(char *device_name, char *property_name, i
 	free(message);
 }
 
-void ImagerWindow::save_blob_item(indigo_item *item) {
+void ImagerWindow::save_blob_item(indigo_item *item, bool saved_remotely) {
 	if (item->blob.value != NULL) {
 		char file_name[PATH_LEN] = {0};
 		char message[PATH_LEN+100];
@@ -1385,8 +1385,10 @@ void ImagerWindow::save_blob_item(indigo_item *item) {
 		if (save_blob_item_with_prefix(item, location, file_name)) {
 			m_imager_viewer->setText(basename(file_name));
 			m_imager_viewer->setToolTip(file_name);
+			// what the camera did with this frame, a sequence of the scripting agent, also of a
+			// scheduler task, sets the upload mode itself whatever the settings of Ain are
 			char *indicator;
-			if (conf.save_images_on_server) {
+			if (saved_remotely) {
 				indicator = SAVE_BOTH_INDICATOR;
 			} else {
 				indicator = SAVE_LOCAL_INDICATOR;

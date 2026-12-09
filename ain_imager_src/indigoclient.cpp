@@ -107,16 +107,61 @@ bool IndigoClient::is_exposing(const char* device) {
 bool IndigoClient::consume_is_exposing(const char* device) {
 	QMutexLocker locker(&m_exposing_mutex);
 	const bool was_pending = m_blob_pending.take(device);
+	m_frame_pending.remove(device);
 	return was_pending || m_is_exposing.value(device, false);
 }
 
 void IndigoClient::remove_is_exposing_entry(const char* device) {
 	QMutexLocker locker(&m_exposing_mutex);
 	m_is_exposing.remove(device);
+	m_blob_pending.remove(device);
+	m_saved_remotely.remove(device);
+	m_frame_pending.remove(device);
+}
+
+// A CCD_IMAGE came, downloaded or not: the frame of the exposure is not in flight any more.
+void IndigoClient::image_received(const char* device) {
+	QMutexLocker locker(&m_exposing_mutex);
+	m_frame_pending.remove(device);
+	m_blob_pending.remove(device);
+}
+
+void IndigoClient::forget_upload_mode(const char* device) {
+	QMutexLocker locker(&m_exposing_mutex);
+	m_saved_remotely.remove(device);
+}
+
+// Whether the camera of the imager agent also saves the frames on the server. A sequence of the
+// scripting agent, also of a scheduler task, sets the upload mode itself, so Ain's own settings
+// do not tell it.
+bool IndigoClient::saves_remotely(const char* device) {
+	QMutexLocker locker(&m_exposing_mutex);
+	return m_saved_remotely.value(device, false);
 }
 
 void IndigoClient::update_save_blob(indigo_property *property)	 {
-	if (client_match_device_prefix_property(property, "Imager Agent", AGENT_START_PROCESS_PROPERTY_NAME)) {
+	if (client_match_device_prefix_property(property, "Imager Agent", CCD_UPLOAD_MODE_PROPERTY_NAME)) {
+		bool remote = false;
+		for (int i = 0; i < property->count; i++) {
+			if (
+				(client_match_item(&property->items[i], CCD_UPLOAD_MODE_LOCAL_ITEM_NAME) ||
+				client_match_item(&property->items[i], CCD_UPLOAD_MODE_BOTH_ITEM_NAME)) &&
+				property->items[i].sw.value
+			) {
+				remote = true;
+			}
+		}
+		QMutexLocker locker(&m_exposing_mutex);
+		m_saved_remotely.insert(property->device, remote);
+	} else if (client_match_device_prefix_property(property, "Imager Agent", CCD_EXPOSURE_PROPERTY_NAME) && property->state == INDIGO_BUSY_STATE) {
+		// a new exposure, a focus frame or a preview after a batch, is not the last frame of the batch;
+		// an exposure of a batch has its frame in flight until its CCD_IMAGE comes
+		QMutexLocker locker(&m_exposing_mutex);
+		m_blob_pending.remove(property->device);
+		if (m_is_exposing.value(property->device, false)) {
+			m_frame_pending.insert(property->device, true);
+		}
+	} else if (client_match_device_prefix_property(property, "Imager Agent", AGENT_START_PROCESS_PROPERTY_NAME)) {
 		bool is_exposing = false;
 		if(property->state != INDIGO_BUSY_STATE) {
 			is_exposing = false;
@@ -131,18 +176,22 @@ void IndigoClient::update_save_blob(indigo_property *property)	 {
 			is_exposing = sequence_running || batch_running;
 		}
 		QMutexLocker locker(&m_exposing_mutex);
-		// If a batch just ended, latch a one-shot flag so that a CCD_IMAGE
-		// blob that was already in-flight (URL sent before AGENT_START_PROCESS
-		// went OK) is still treated as a batch frame.
-		if (m_is_exposing.value(property->device, false) && !is_exposing) {
+		// If a batch just ended with the CCD_IMAGE of its last exposure still in flight (it
+		// comes after AGENT_START_PROCESS went OK), latch a one-shot flag so that it is still
+		// treated as a batch frame. A frame that already came, also one not downloaded with the
+		// previews of the server, leaves no latch: a CCD_IMAGE sent again later is not saved.
+		if (m_is_exposing.value(property->device, false) && !is_exposing && m_frame_pending.value(property->device, false)) {
 			m_blob_pending.insert(property->device, true);
+		}
+		if (!is_exposing) {
+			m_frame_pending.remove(property->device);
 		}
 		m_is_exposing.insert(property->device, is_exposing);
 	}
 }
 
 
-static bool download_blob_async(indigo_property *property, QAtomicInt *downloading, bool save_blob = false) {
+static bool download_blob_async(indigo_property *property, QAtomicInt *downloading, bool save_blob = false, bool saved_remotely = false) {
 	const int max_concurrent_downloads = 1;
 	IndigoClient &client = IndigoClient::instance();
 
@@ -160,7 +209,7 @@ static bool download_blob_async(indigo_property *property, QAtomicInt *downloadi
 		emit(client.imager_download_started());
 	}
 
-	QtConcurrent::run([property, downloading, save_blob]() {
+	QtConcurrent::run([property, downloading, save_blob, saved_remotely]() {
 		IndigoClient &client = IndigoClient::instance();
 		for (int row = 0; row < property->count; row++) {
 			indigo_item *blob_item = (indigo_item*)malloc(sizeof(indigo_item));
@@ -173,7 +222,7 @@ static bool download_blob_async(indigo_property *property, QAtomicInt *downloadi
 				auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
 				property->items[row].blob.value = nullptr;
 				indigo_log("BLOB: %s.%s (%s, %ld bytes) downloaded in %ld ms", property->device, property->name, blob_item->blob.url, blob_item->blob.size, ms);
-				emit(client.create_preview(property, blob_item, save_blob));
+				emit(client.create_preview(property, blob_item, save_blob, saved_remotely));
 			} else {
 				if (blob_item->blob.value) free(blob_item->blob.value);
 				free(blob_item);
@@ -200,8 +249,11 @@ static void handle_blob_property(indigo_property *property) {
 	static char error_message[] = "Error: Download is not fast enough, skipping frame.";
 	if (property->state == INDIGO_OK_STATE && property->perm != INDIGO_WO_PERM) {
 		if (!strncmp(property->device, "Imager Agent", 12)) {
-			if (!strncmp(property->name, CCD_IMAGE_PROPERTY_NAME, INDIGO_NAME_SIZE) && (conf.preview_mode < ALL_FINE_PREVIEWS)) {
-				if (!download_blob_async(property, &client.imager_downloading, client.consume_is_exposing(property->device))) {
+			if (!strncmp(property->name, CCD_IMAGE_PROPERTY_NAME, INDIGO_NAME_SIZE) && (conf.preview_mode >= ALL_FINE_PREVIEWS)) {
+				client.image_received(property->device);
+			} else if (!strncmp(property->name, CCD_IMAGE_PROPERTY_NAME, INDIGO_NAME_SIZE)) {
+				// the upload mode is the one of this frame, a sequence changes it only between batches
+				if (!download_blob_async(property, &client.imager_downloading, client.consume_is_exposing(property->device), client.saves_remotely(property->device))) {
 					client.m_logger->log(property, error_message);
 				}
 			} else if (!strncmp(property->name, AGENT_IMAGER_DOWNLOAD_IMAGE_PROPERTY_NAME, INDIGO_NAME_SIZE)) {
@@ -329,6 +381,8 @@ static indigo_result client_delete_property(indigo_client *client, indigo_device
 
 	if (client_match_device_prefix_property(property, "Imager Agent", AGENT_START_PROCESS_PROPERTY_NAME)) {
 		IndigoClient::instance().remove_is_exposing_entry(property->device);
+	} else if (client_match_device_prefix_property(property, "Imager Agent", CCD_UPLOAD_MODE_PROPERTY_NAME)) {
+		IndigoClient::instance().forget_upload_mode(property->device);
 	}
 
 	indigo_property *property_copy = (indigo_property*)malloc(sizeof(indigo_property));

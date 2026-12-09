@@ -352,7 +352,7 @@ public slots:
 	void on_statistics_show(bool enabled);
 	void on_imager_show_reference(bool status);
 	void on_antialias_guide_view(bool status);
-	void on_create_preview(indigo_property *property, indigo_item *item, bool save_blob);
+	void on_create_preview(indigo_property *property, indigo_item *item, bool save_blob, bool saved_remotely);
 	void on_obsolete_preview(indigo_property *property, indigo_item *item);
 	void on_remove_preview(indigo_property *property, indigo_item *item);
 
@@ -1417,7 +1417,7 @@ private:
 	void show_selected_preview_in_solver_tab(QString &solver_source);
 	bool save_blob_item_with_prefix(indigo_item *item, const char *prefix, char *file_name, bool auto_construct = true);
 	bool save_blob_item(indigo_item *item, char *file_name);
-	void save_blob_item(indigo_item *item);
+	void save_blob_item(indigo_item *item, bool saved_remotely);
 
 	void sync_remote_files();
 	void remove_synced_remote_files();

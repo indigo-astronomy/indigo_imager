@@ -105,6 +105,7 @@ cat > "$CASE_DIR/capture.task" <<EOF
 
 var sequence = new Sequence(scheduler_task.name);
 sequence.select_imager_camera("$SIM_CAMERA");
+sequence.set_object_name("M31");
 sequence.capture_batch(2, 2);
 sequence.start();
 EOF
@@ -378,6 +379,13 @@ check "the panel shows the exposure and the batch" wait_for 30 sched_has_all "SC
 ain_do shot "$CASE_DIR/exposure.png"
 check "and the end of them" wait_for 30 sched_has_all "SCHED SchedulerTaskStatus Complete" "SCHED SchedulerExposure Exposure: Complete" "SCHED SchedulerBatch Batch: Complete" "SCHED SchedulerProgress Task: 100% complete"
 check "the scheduler stops by itself" wait_for 15 sched_has "SCHED SchedulerState Stopped"
+dots_are() {	# dot, text, count: the lines of the log of Ain with the dot of where the image is kept
+	equals "$(grep -c "<b>$1</b></font> $2" "$CASE_DIR/ain.log")" "$3"
+}
+# the sequence saves on the server (BOTH) although Ain does not save images on the server
+check "each frame saved on the server and by Ain has the dot of both places for the server" wait_for 10 dots_are ● 'Image saved remotely' 2
+check "and for Ain" wait_for 10 dots_are ● 'Image saved locally' 2
+check "none has a dot of one place alone" bash -c "! grep -q '<b>◉</b></font> Image saved' '$CASE_DIR/ain.log'"
 ain_do answer Yes
 ain_do sched_select Capture
 ain_do sched_click "Delete the task; a running task is aborted first"

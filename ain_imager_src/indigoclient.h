@@ -188,6 +188,8 @@ public:
 	~IndigoClient() {
 		m_is_exposing.clear();
 		m_blob_pending.clear();
+		m_saved_remotely.clear();
+		m_frame_pending.clear();
 		stop();
 	}
 
@@ -201,6 +203,9 @@ public:
 
 	bool is_exposing(const char* device);
 	bool consume_is_exposing(const char* device);
+	bool saves_remotely(const char* device);
+	void forget_upload_mode(const char* device);
+	void image_received(const char* device);
 	void remove_is_exposing_entry(const char* device);
 
 	void start(const char *name);
@@ -227,7 +232,8 @@ signals:
 	void message_received_v2(indigo_property* property, char *message_copy);
 	void message_received_v3(char* device_name_copy, char *property_name_copy, int property_state, char *message_copy);
 
-	void create_preview(indigo_property* property, indigo_item *blob_item_copy, bool save_blob);
+	/* saved_remotely: the camera also saved the frame on the server, its upload mode was LOCAL or BOTH */
+	void create_preview(indigo_property* property, indigo_item *blob_item_copy, bool save_blob, bool saved_remotely);
 	void imager_download_started();
 	void imager_download_completed();
 	void obsolete_preview(indigo_property* property, indigo_item *item);
@@ -238,6 +244,8 @@ private:
 	QMutex m_exposing_mutex;
 	QHash<QString, bool> m_is_exposing;
 	QHash<QString, bool> m_blob_pending;
+	QHash<QString, bool> m_saved_remotely;
+	QHash<QString, bool> m_frame_pending;
 };
 
 inline IndigoClient& IndigoClient::instance() {

@@ -77,6 +77,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("Exposure (s):");
 	capture_frame_layout->addWidget(label, row, 0);
 	m_exposure_time = new QDoubleSpinBox();
+	m_exposure_time->setObjectName("CaptureExposure");
 	m_exposure_time->setDecimals(3);
 	m_exposure_time->setMaximum(10000);
 	m_exposure_time->setMinimum(0);
@@ -99,6 +100,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("No frames:");
 	capture_frame_layout->addWidget(label, row, 0);
 	m_frame_count = new QSpinBox();
+	m_frame_count->setObjectName("CaptureCount");
 	m_frame_count->setMaximum(100000);
 	m_frame_count->setMinimum(-1);
 	m_frame_count->setSpecialValueText("∞");
@@ -116,6 +118,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("Object:");
 	capture_frame_layout->addWidget(label, row, 0);
 	m_object_name = new QLineEdit();
+	m_object_name->setObjectName("CaptureObject");
 	m_object_name->setPlaceholderText("Image file prefix e.g. M16, M33 ...");
 	m_object_name->setToolTip("Object name or any text that will be used as a file name prefix.\nIf empty images will not be saved.\nSpecial characters like / \\ $ will be replaced with _");
 	capture_frame_layout->addWidget(m_object_name, row, 1, 1, 5);

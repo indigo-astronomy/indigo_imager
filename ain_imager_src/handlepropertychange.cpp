@@ -203,12 +203,14 @@ void update_ccd_image_file(ImagerWindow *w, indigo_property *property) {
 		if (client_match_item(&property->items[i], CCD_IMAGE_FILE_ITEM_NAME)) {
 			w->m_last_remote_image_file = QString(property->items[i].text.value);
 			char message[PATH_LEN+100];
-			char *indicator;
-			if (conf.preview_mode > GUIDER_COARSE_PREVIEW) {
-				indicator = PREVIEW_REMOTE_INDICATOR;
-			} else {
-				indicator = SAVE_REMOTE_INDICATOR;
-			}
+			// the dot of both places when Ain saves the frame too, as save_blob_item() does: the frame of
+			// an exposure batch, also of a sequence or a scheduler task, downloaded whole, with an object name
+			QString object_name = w->m_remote_object_name.trimmed();
+			bool saved_locally =
+				conf.preview_mode < ALL_FINE_PREVIEWS &&
+				IndigoClient::instance().is_exposing(property->device) &&
+				(conf.save_noname_images || (!object_name.isEmpty() && object_name != DEFAULT_OBJECT_NAME));
+			const char *indicator = saved_locally ? SAVE_REMOTE_INDICATOR : PREVIEW_REMOTE_INDICATOR;
 			snprintf(message, sizeof(message), "%s Image saved remotely as: '%s'", indicator, w->m_last_remote_image_file.toUtf8().constData());
 			w->window_log(message);
 			break;
