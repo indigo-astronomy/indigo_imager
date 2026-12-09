@@ -18,6 +18,7 @@
 
 #include "imagerwindow.h"
 #include "propertycache.h"
+#include "downloadname.h"
 #include <libgen.h>
 #include <conf.h>
 #include <utils.h>
@@ -963,9 +964,18 @@ void ImagerWindow::sync_remote_files() {
 	get_selected_imager_agent(selected_agent);
 
 	indigo_property *p = properties.get(selected_agent, AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY_NAME);
+	int unsafe_count = 0;
+	QString unsafe_name;
 	if (p) {
 		for (int i = 0; i < p->count; i++) {
-			if (sutil.needs_sync(p->items[i].name)) {
+			QString subdir, base;
+			if (!split_download_name(p->items[i].name, subdir, base)) {
+				// told once per download, a file that stays on the server is found again by every download
+				if (unsafe_count++ == 0) {
+					unsafe_name = p->items[i].name;
+				}
+				indigo_debug("Unsafe:      %s", p->items[i].name);
+			} else if (sutil.needs_sync(p->items[i].name)) {
 				m_files_to_download.append(p->items[i].name);
 				indigo_debug("Remote file: %s", p->items[i].name);
 			} else {
@@ -973,6 +983,10 @@ void ImagerWindow::sync_remote_files() {
 			}
 
 		}
+	}
+	if (unsafe_count > 0) {
+		snprintf(message, sizeof(message), "Not downloaded: %d files with unsafe names, like '%s'", unsafe_count, unsafe_name.toUtf8().constData());
+		window_log(message, INDIGO_BUSY_STATE);
 	}
 
 	if (!m_files_to_download.empty()) {
@@ -1009,7 +1023,8 @@ void ImagerWindow::remove_synced_remote_files() {
 	indigo_property *p = properties.get(selected_agent, AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY_NAME);
 	if (p) {
 		for (int i = 0; i < p->count; i++) {
-			if (!sutil.needs_sync(p->items[i].name) && sutil.syncable(p->items[i].name)) {
+			QString subdir, base;
+			if (!sutil.needs_sync(p->items[i].name) && sutil.syncable(p->items[i].name) && split_download_name(p->items[i].name, subdir, base)) {
 				m_files_to_remove.append(p->items[i].name);
 				indigo_debug("To remove: %s", p->items[i].name);
 			} else {

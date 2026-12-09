@@ -156,6 +156,25 @@ static void testGuideTasks() {
 	fprintf(stderr, "guide tasks: %d, visual: %d\n", int(tasks.size()), visual);
 }
 
+static void testSubdirectory() {
+	const char *with_subdirectory =
+		"// @task A\n\n"
+		"var sequence = new Sequence(scheduler_task.name);\n"
+		"sequence.set_directory(\"/data/images\");\n"
+		"sequence.set_subdirectory(\"targets/%o\");\n"
+		"sequence.capture_batch(1, 10);\n"
+		"sequence.start();\n";
+	IndigoSequenceParser parser;
+	QVector<FunctionCall> calls = parser.parse(SchedulerTask::fromText(with_subdirectory).body());
+	CHECK(calls.size() == 5 && calls[2].functionName == "set_subdirectory" && calls[2].parameters == QStringList("\"targets/%o\""),
+		"set_subdirectory() is a step with its subfolder: %s", calls.size() > 2 ? u(calls[2].parameters.join(",")).constData() : "");
+	CHECK(parser.unparsedCode().isEmpty(), "and nothing is left unparsed");
+	SchedulerTaskEditor editor;
+	editor.loadTask(with_subdirectory, "A");
+	CHECK(editor.isVisualMode(), "a task with set_subdirectory() is shown with the steps");
+	CHECK(editor.taskText() == with_subdirectory, "and written back unchanged:\n%s", u(editor.taskText()).constData());
+}
+
 static void testFallback() {
 	const char *with_code =
 		"// @task A\n\n"
@@ -530,6 +549,7 @@ int main(int argc, char *argv[]) {
 	testLabels();
 	testForm();
 	testGuideTasks();
+	testSubdirectory();
 	testFallback();
 	testBuild();
 	testTargetGoto();

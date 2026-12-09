@@ -1170,11 +1170,15 @@ QWidget *SchedulerWidget::buildSettingsPage() {
 	}
 	m_data[AGENT_SCHEDULER_DATA_OBJECT_ITEM_NAME]->setText("Task name as object name");
 	m_data[AGENT_SCHEDULER_DATA_FITS_ITEM_NAME]->setText("Task FITS keywords (SCHTASK, SCHRUN, SCHNIGHT...)");
-	m_data[AGENT_SCHEDULER_DATA_FOLDER_ITEM_NAME]->setText("Folder per task");
+	m_data[AGENT_SCHEDULER_DATA_FOLDER_ITEM_NAME]->setText("Folder per task (in the base subfolder)");
 	m_data_dir = new QLineEdit();
 	m_data_dir->setObjectName("SchedulerDataDir");
-	m_data_dir->setPlaceholderText("folder of the Imager Agent");
-	m_data_dir->setToolTip("Parent folder of the task folders on the server; empty for the folder the Imager Agent had when the scheduler was started");
+	m_data_dir->setPlaceholderText("scheduler/%-N");
+	m_data_dir->setToolTip(
+		"Subfolder of the task folders, relative to the folder of the Imager Agent (CCD_LOCAL_MODE.DIR),\n"
+		"with the placeholders of the subfolder template, like %-N for the night;\n"
+		"empty puts the task folders in the folder of the Imager Agent.\n"
+		"Older schedulers take an absolute folder.");
 	connect(m_data_dir, &QLineEdit::editingFinished, this, [this]() {
 		QString base = m_data_dir->text().trimmed();
 		if (base != m_properties.value(P_DATA_DIR).text(AGENT_SCHEDULER_DATA_DIR_BASE_ITEM_NAME)) {
@@ -1183,7 +1187,10 @@ QWidget *SchedulerWidget::buildSettingsPage() {
 	});
 	// a path, it takes the width of the page after its label
 	QHBoxLayout *data_dir_layout = new QHBoxLayout();
-	data_dir_layout->addWidget(new QLabel("Base folder:"));
+	QLabel *data_dir_label = new QLabel("Base subfolder:");
+	data_dir_label->setObjectName("SchedulerDataDirLabel");
+	data_dir_label->setToolTip(m_data_dir->toolTip());
+	data_dir_layout->addWidget(data_dir_label);
 	data_dir_layout->addWidget(m_data_dir, 1);
 	layout->addLayout(data_dir_layout, row++, 0, 1, 4);
 

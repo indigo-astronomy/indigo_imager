@@ -293,6 +293,8 @@ void IndigoSequenceItem::addInputWidget(const QString &paramName, const ParamWid
 		QLineEdit* line = qobject_cast<QLineEdit*>(input);
 		if (line) {
 			line->setMinimumWidth(50);
+			const QString& tooltip = model.getWidgetTypes()[type].parameters[key].tooltip;
+			if (!tooltip.isEmpty()) line->setToolTip(tooltip);
 		}
 	}
 

@@ -29,6 +29,7 @@
 #include "propertycache.h"
 #include "qindigoservers.h"
 #include "blobpreview.h"
+#include "downloadname.h"
 #include "logger.h"
 #include "conf.h"
 #include "version.h"
@@ -1207,26 +1208,37 @@ void ImagerWindow::on_create_preview(indigo_property *property, indigo_item *ite
 			set_widget_state(m_sync_files_button, INDIGO_OK_STATE);
 		} else {
 			char file_name[PATH_LEN] = {0};
-			static char file_name_static[PATH_LEN];
 			char message[PATH_LEN+100];
 			char location[PATH_LEN];
+			QString remote_name;
 			indigo_property *p = properties.get(selected_agent, AGENT_IMAGER_DOWNLOAD_FILE_PROPERTY_NAME);
-			if (p) {
-				for (int i = 0; i < p->count; i++) {
-					strcpy(file_name, p->items[i].text.value);
-					strcpy(file_name_static, p->items[i].text.value);
-					break;
-				}
+			if (p && p->count > 0) {
+				remote_name = QString(p->items[0].text.value);
 			}
 
-			if (m_files_to_download.contains(file_name)) {
-				m_files_to_download.removeAll(file_name);
+			if (m_files_to_download.contains(remote_name)) {
+				m_files_to_download.removeAll(remote_name);
+				// the name is relative to the folder of the Imager Agent and may have subfolders,
+				// they are kept under the local folder and a name pointing out of it is refused
+				QString subdir, base;
 				get_current_output_dir(location, conf.data_dir_prefix);
-				char *c = strrchr(file_name, '.');
+				QString local_dir = QDir::cleanPath(QDir::fromNativeSeparators(QString(location)));
+				QString dir;
+				bool safe = split_download_name(remote_name, subdir, base);
+				if (safe) {
+					dir = QDir::cleanPath(local_dir + "/" + subdir);
+					safe = (dir == local_dir || dir.startsWith(local_dir + "/"));
+				}
+				if (!safe) {
+					snprintf(message, sizeof(message), "Not downloaded: unsafe file name '%s'", remote_name.toUtf8().constData());
+					window_log(message, INDIGO_BUSY_STATE);
+				}
+				strncpy(file_name, base.toUtf8().constData(), sizeof(file_name) - 1);
+				char *c = safe ? strrchr(file_name, '.') : nullptr;
 				if (c) {
 					*c = '\0';
 				}
-				c = strrchr(file_name, '_');
+				c = safe ? strrchr(file_name, '_') : nullptr;
 				if (c && strlen(c+1) == 32) {
 					*c = '\0';
 
@@ -1256,22 +1268,28 @@ void ImagerWindow::on_create_preview(indigo_property *property, indigo_item *ite
 						*idx_pos = '\0';
 					}
 
-					strcat(location, file_name);
-					if (save_blob_item_with_prefix(item, location, file_name, false)) {
+					// the format is appended to the local name too
+					strncpy(item->blob.format, download_format(QString(item->blob.format)).toUtf8().constData(), sizeof(item->blob.format) - 1);
+					QDir().mkpath(dir);
+					QString prefix = QDir::toNativeSeparators(dir + "/" + QString(file_name));
+					bool saved = false;
+					if (snprintf(location, sizeof(location), "%s", prefix.toUtf8().constData()) < (int)sizeof(location) - 32) {
+						saved = save_blob_item_with_prefix(item, location, file_name, false);
+					}
+					if (saved) {
 						if (!conf.keep_images_on_server) {
 							snprintf(message, sizeof(message), "%s Image saved as '%s' and removed remotely", DOWNLOAD_REMOVE_INDICATOR, file_name);
 							QtConcurrent::run([=]() {
-								QString next_file = file_name_static;
 								char agent[INDIGO_VALUE_SIZE];
 								get_selected_imager_agent(agent);
-								request_file_remove(agent, next_file.toUtf8().constData());
+								request_file_remove(agent, remote_name.toUtf8().constData());
 							});
 						} else {
 							snprintf(message, sizeof(message), "%s Image saved as '%s' and kept remotely", DOWNLOAD_INDICATOR, file_name);
 						}
 						window_log(message);
 					} else {
-						snprintf(message, sizeof(message), "Error: can not save '%s'", file_name);
+						snprintf(message, sizeof(message), "Error: can not save '%s'", remote_name.toUtf8().constData());
 						window_log(message, INDIGO_ALERT_STATE);
 					}
 				}

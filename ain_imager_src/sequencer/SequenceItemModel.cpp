@@ -69,7 +69,8 @@ void SequenceItemModel::initializeModel() {
 		{SC_DISABLE_DITHERING, {"Disable Dithering", {}}},
 		{SC_ENABLE_MERIDIAN_FLIP, {"Enable Meridian Flip", {{0, {"Use Solver", CheckBox}}, {1, {"Time (h)", DoubleSpinBox}}}}},
 		{SC_DISABLE_MERIDIAN_FLIP, {"Disable Meridian Flip", {}}},
-		{SC_SET_DIRECTORY, {"Set Directory (on server)", {{0, {"Directory", LineEdit}}}}},
+		{SC_SET_DIRECTORY, {"Set Storage Root (on server)", {{0, {"Directory", LineEdit}}}}},
+		{SC_SET_SUBDIRECTORY, {"Set Subdirectory (on server)", {{0, {"Subfolder", LineEdit}}}}},
 		{SC_SET_OBJECT_NAME, {"Set Object Name", {{0, {"Name", LineEdit}}}}},
 		{SC_CAPTURE_BATCH, {"Capture Batch", {{0, {"Count", SpinBox}}, {1, {"Exposure (s)", DoubleSpinBox}}}}},
 		{SC_FOCUS, {"Focus", {{0, {"Exposure (s)", DoubleSpinBox}}}}},
@@ -143,7 +144,8 @@ void SequenceItemModel::initializeModel() {
 			SC_SET_GAIN,
 			SC_SET_OFFSET,
 			__SEPARATOR__,
-			SC_SET_DIRECTORY
+			SC_SET_DIRECTORY,
+			SC_SET_SUBDIRECTORY
 		}},
 		{CC_FILTER_WHEEL, {
 			SC_SELECT_FILTER,
@@ -333,6 +335,10 @@ void SequenceItemModel::initializeModel() {
 	// start_guiding() without an exposure keeps the exposure set in the Guider Agent
 	setOptional(SC_START_GUIDING, 0, "agent");
 
+	// the images are saved in the subfolder of the storage root
+	setTooltip(SC_SET_DIRECTORY, 0, "CCD_LOCAL_MODE.DIR on the server, the storage root of the images;\nimages saved under an earlier storage root are no longer listed for download");
+	setTooltip(SC_SET_SUBDIRECTORY, 0, "Folder relative to the storage root, separated by '/', may use the placeholders\nof the file name, like targets/%o; empty saves into the storage root");
+
 	// Altitude limits
 	for (const char *type : { SC_BREAK_IF_TARGET_BELOW, SC_BREAK_IF_SUN_ABOVE, SC_WAIT_UNTIL_TARGET_ABOVE, SC_WAIT_UNTIL_SUN_BELOW }) {
 		setNumericRange(type, 0, -90.0, 90.0);
@@ -481,6 +487,14 @@ void SequenceItemModel::setOptional(const QString& type, int paramId, const QStr
 		if (widgetTypeMap[type].parameters.contains(paramId)) {
 			widgetTypeMap[type].parameters[paramId].optional = true;
 			widgetTypeMap[type].parameters[paramId].optionalText = text;
+		}
+	}
+}
+
+void SequenceItemModel::setTooltip(const QString& type, int paramId, const QString& text) {
+	if (widgetTypeMap.contains(type)) {
+		if (widgetTypeMap[type].parameters.contains(paramId)) {
+			widgetTypeMap[type].parameters[paramId].tooltip = text;
 		}
 	}
 }

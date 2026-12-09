@@ -32,14 +32,15 @@ run, which also happens if a real session solves at the same time.
 | `10_startup_load` | the saved agent is loaded when a server connects | |
 | `20_menu_switch` | the menu switches, saves and restores the agent | |
 | `30_switch_failures` | refused unload, failed load, lost connection, two servers (fake server) | |
-| `40_sequencer_script` | Sequencer.js picks the loaded agent, `select_solver_agent()` overrides it | |
+| `40_sequencer_script` | Sequencer.js picks the loaded agent, `select_solver_agent()` overrides it, `set_subdirectory()` is a step | |
+| `45_image_save` | the dots of where a captured image is kept; downloads kept on or removed from the server, also from the subfolders of the Imager Agent into the same subfolders of the date folder | |
 | `50_solve_platesolver` | a real solve matches the WCS in the image header | image, solver indexes |
 | `60_solver_busy` | no switch during a real solve, it works after aborting | image, 421x indexes |
 | `70_sequence_solver` | Run button: solver steps reach the loaded agent, Solver tab refills | indexes |
 | `75_switch_relations` | a loaded agent is related to the mount and the source again, also during a sequence | indexes |
 | `80_meridian_flip` | flip with Use Solver during a batch on both agents | indexes |
 | `90_flip_failure` | a failed flip sets the sequence state to Alert only during a sequence | 421x indexes |
-| `85_scheduler` | Scheduler tab: tasks added from the editor, rejected uploads, text mode, a run, task commands, edits (Scheduler Agent) | |
+| `85_scheduler` | Scheduler tab: tasks added from the editor, rejected uploads, text mode, a run, task commands, edits, the base subfolder and the folder of a task on the server (Scheduler Agent) | |
 | `95_platesolver_save_wcs` | Save WCS of `ain_platesolver` writes a .wcs file matching the WCS in the image header, also for a mirrored copy; replacing the file and a failed save | image, solver indexes |
 
 A case without what it needs is skipped, not failed. `95_platesolver_save_wcs` needs `AIN_TEST_IMAGE` with
@@ -53,7 +54,10 @@ that solve-field keeps working on it.
   file. Only `QFileDialog::getOpenFileName` is replaced, as file dialogs can not be answered headless.
 - `harness/conf_offset.cpp` reports where the saved choice is in the config file.
 - `unit/scheduler_task/` checks the scheduler task editor: the header form and the visual editor keep every
-  example task of `INDIGO_SCHEDULER_GUIDE.md` unchanged, and a task they can not show is kept as text.
+  example task of `INDIGO_SCHEDULER_GUIDE.md` unchanged, a task with `set_subdirectory()` too, a task they can not
+  show is kept as text.
+- `unit/download_name_test.cpp` checks the names of downloaded images: a subfolder of the server is kept, a name
+  that could point outside the local folder is refused, and the hash is found in the base name alone.
 - `unit/wcs_file_test.cpp` checks the .wcs header of `ain_platesolver`: its FITS format and its
   orientation against the coordinates the application shows under the mouse, for every rotation and
   both parities.

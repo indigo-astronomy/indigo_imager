@@ -143,6 +143,51 @@ check "the new frame is downloaded with the ring of one place" dots_are ◉ "Ima
 check "the server removes every downloaded frame" wait_for 15 server_files_are "" 1
 check "and keeps the file without the hash" equals "$(server_files Plain)" 1
 
+section "downloads into subfolders"
+# the Imager Agent saves into a subfolder of its folder and lists the file with it, AIN keeps the subfolder
+server_tree_is() {	# path pattern, count: the images of the server in its subfolders
+	equals "$(find "$SERVER_DIR" -mindepth 2 -type f -path "$1" 2>/dev/null | wc -l)" "$2"
+}
+local_tree() {	# path pattern: the images AIN saved in subfolders of its date folder
+	find "$LOCAL_DIR" -mindepth 3 -type f -path "$1" 2>/dev/null | wc -l
+}
+# '_' and '.' in the folders, so only the base name may tell the hash
+SUB="M_31/v1.2"
+subdir_is() {	# value as indigo_prop_tool prints it
+	equals "$(item 'Imager Agent.CCD_LOCAL_MODE' SUBDIR)" "$1"
+}
+prop_set "Imager Agent.CCD_LOCAL_MODE.SUBDIR=$SUB"
+check "the Imager Agent has the subfolder" wait_for 10 subdir_is "\"$SUB\""
+check "the batch ends" expose ""
+check "the server saves the frame in the subfolder" wait_for 10 server_tree_is "$SERVER_DIR/$SUB/*" 1
+prop_set "Imager Agent.AGENT_IMAGER_DOWNLOAD_FILES.REFRESH=ON"
+sleep 2
+ain_do checkbox on "Keep downloaded images on server"
+mark
+ain_do button "Download images"
+check "the download ends" wait_for 30 lines_are "Download complete" 1
+check "the frame is saved in the same subfolder of the date folder, with the dot of both places" dots_are ● "Image saved as '[^']*/M_31/v1\.2/[^/']*' and kept remotely" 1
+check "AIN has it there" equals "$(local_tree "$LOCAL_DIR/*/$SUB/*")" 1
+check "the server keeps it" server_tree_is "$SERVER_DIR/$SUB/*" 1
+mark
+ain_do button "Download images"
+check "a frame downloaded into a subfolder is known by its hash" wait_for 10 lines_are "No images to download" 1
+check "and is not downloaded again" lines_are "Image saved as" 0
+check "the batch ends" expose ""
+prop_set "Imager Agent.AGENT_IMAGER_DOWNLOAD_FILES.REFRESH=ON"
+sleep 2
+ain_do checkbox off "Keep downloaded images on server"
+mark
+ain_do button "Download images"
+check "the download ends" wait_for 30 lines_are "Download complete" 1
+check "the frame downloaded before is removed by its name with the subfolder" lines_are "Removing 1 downloaded images from server" 1
+check "the new frame is saved in the subfolder with the ring of one place" dots_are ◉ "Image saved as '[^']*/M_31/v1\.2/[^/']*' and removed remotely" 1
+check "AIN has both there" equals "$(local_tree "$LOCAL_DIR/*/$SUB/*")" 2
+check "the server removes both from the subfolder" wait_for 15 server_tree_is "$SERVER_DIR/$SUB/*" 0
+check "and keeps the file without the hash" equals "$(server_files Plain)" 1
+prop_set "Imager Agent.CCD_LOCAL_MODE.SUBDIR="
+check "the subfolder is cleared" wait_for 10 subdir_is '""'
+
 ain_do shot "$CASE_DIR/capture.png"
 stop_ain
 stop_server

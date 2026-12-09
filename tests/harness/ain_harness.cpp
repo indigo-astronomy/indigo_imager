@@ -239,6 +239,10 @@ static void sched_dump() {
 		QComboBox *combo = qobject_cast<QComboBox *>(named(name));
 		if (combo && !combo->isHidden()) out(QString("SCHED %1 %2 %3").arg(name, combo->currentData().toString(), combo->isEnabled() ? "on" : "off"));
 	}
+	// the base subfolder of the task folders: its label, its text and its placeholder
+	QLabel *data_dir_label = qobject_cast<QLabel *>(named("SchedulerDataDirLabel"));
+	QLineEdit *data_dir = qobject_cast<QLineEdit *>(named("SchedulerDataDir"));
+	if (data_dir_label && data_dir) out(QString("SCHED SchedulerDataDir %1 %2 | %3").arg(data_dir_label->text(), data_dir->text(), data_dir->placeholderText()));
 	// the hooks of the Hooks page as they show them
 	for (const char *hook : { "STARTUP", "SHUTDOWN", "NIGHT_START", "NIGHT_END", "IDLE", "RESUME", "UNSAFE", "SAFE" }) {
 		QComboBox *combo = qobject_cast<QComboBox *>(named(QString("SchedulerHook_") + hook));

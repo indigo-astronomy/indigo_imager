@@ -116,6 +116,7 @@ HEADERS += \
 	$$PWD/widget_state.h \
 	$$PWD/blobpreview.h \
 	$$PWD/syncutils.h \
+	$$PWD/downloadname.h \
 	$$PWD/qconfigdialog.h \
 	$$PWD/sequencer/SelectObject.h \
 	$$PWD/sequencer/IndigoSequence.h \

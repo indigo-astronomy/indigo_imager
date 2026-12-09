@@ -63,6 +63,7 @@
 #define SC_ENABLE_MERIDIAN_FLIP     cs("enable_meridian_flip")
 #define SC_DISABLE_MERIDIAN_FLIP    cs("disable_meridian_flip")
 #define SC_SET_DIRECTORY            cs("set_directory")
+#define SC_SET_SUBDIRECTORY         cs("set_subdirectory")
 #define SC_SET_OBJECT_NAME          cs("set_object_name")
 #define SC_CAPTURE_BATCH            cs("capture_batch")
 #define SC_FOCUS                    cs("focus")
@@ -157,6 +158,7 @@ public:
 		   widget is at the minimum, which the widget shows as optionalText. */
 		bool optional = false;
 		QString optionalText;
+		QString tooltip;
 
 		ParameterInfo(const QString& l = "", ParamWidget w = LineEdit) : label(l), paramWidget(w), numericRange(0.0, 100.0), numericIncrement(1.0) {}
 	};
@@ -186,6 +188,7 @@ public:
 	void setNumericDefaultValue(const QString& type, int paramId, double value);
 	double getNumericDefultValue(const QString& type, int paramId) const;
 	void setOptional(const QString& type, int paramId, const QString& text);
+	void setTooltip(const QString& type, int paramId, const QString& text);
 	int requiredParameterCount(const QString& type) const;
 
 signals:

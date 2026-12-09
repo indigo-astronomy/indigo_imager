@@ -102,6 +102,7 @@ EOF
 
 cat > "$CASE_DIR/capture.task" <<EOF
 // @task Capture
+// @folder M31
 
 var sequence = new Sequence(scheduler_task.name);
 sequence.select_imager_camera("$SIM_CAMERA");
@@ -369,6 +370,21 @@ check "only the toolbar" bash -c "! grep -q 'SchedulerEditorTitle New task (' '$
 ain_do tab Tasks
 
 section "a task with exposures"
+# the scheduler sets the folder of the task on the camera of the Imager Agent, which the run selects again
+prop_set "Imager Agent.FILTER_CCD_LIST.$SIM_CAMERA=ON"
+camera_has_subdir() {
+	prop list 'Imager Agent.CCD_LOCAL_MODE' -t 1 | grep -q '\.SUBDIR = '
+}
+check "the Imager Agent has the subfolder of the camera" wait_for 10 camera_has_subdir
+ain_do tab Settings
+check "the base of the task folders is a subfolder of the folder of the Imager Agent" sched_has "SCHED SchedulerDataDir Base subfolder:  | scheduler/%-N"
+base_is() {	# value as indigo_prop_tool prints it
+	equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_DATA_DIR' BASE)" "$1"
+}
+ain_do set SchedulerDataDir scheduler/%-N
+check "the base subfolder is sent" wait_for 10 base_is '"scheduler/%-N"'
+check "and shown" wait_for 10 sched_has "SCHED SchedulerDataDir Base subfolder: scheduler/%-N | scheduler/%-N"
+ain_do tab Tasks
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/capture.task"
 ain_do sched_click Submit
@@ -386,6 +402,17 @@ dots_are() {	# dot, text, count: the lines of the log of Ain with the dot of whe
 check "each frame saved on the server and by Ain has the dot of both places for the server" wait_for 10 dots_are ● 'Image saved remotely' 2
 check "and for Ain" wait_for 10 dots_are ● 'Image saved locally' 2
 check "none has a dot of one place alone" bash -c "! grep -q '<b>◉</b></font> Image saved' '$CASE_DIR/ain.log'"
+task_frames_are() {	# count: the frames of the server in the folder of the task
+	equals "$(find "$HOME/indigo_image_cache/scheduler" -path '*/M31/*' -type f 2>/dev/null | wc -l)" "$1"
+}
+check "the server saves the frames in the folder of the task under the base subfolder" wait_for 10 task_frames_are 2
+camera_subdir_is() {	# value as indigo_prop_tool prints it
+	equals "$(item 'Imager Agent.CCD_LOCAL_MODE' SUBDIR)" "$1"
+}
+check "the scheduler puts the subfolder of the camera back after the run" wait_for 10 camera_subdir_is '""'
+ain_do tab Tasks
+ain_do set SchedulerDataDir ""
+check "the base subfolder is cleared" wait_for 10 base_is '""'
 ain_do answer Yes
 ain_do sched_select Capture
 ain_do sched_click "Delete the task; a running task is aborted first"

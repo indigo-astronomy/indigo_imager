@@ -19,6 +19,7 @@
 #include <indigo/indigo_bus.h>
 #include <indigo/indigo_md5.h>
 #include <syncutils.h>
+#include <downloadname.h>
 #include <QDir>
 #include <QDebug>
 #include <QDirIterator>
@@ -33,19 +34,14 @@ void SyncUtils::rebuild() {
 	}
 }
 
+// the folders of a name do not count, an '_' or a '.' in them does not change the hash
 bool SyncUtils::needs_sync(QString file) {
-	QStringList pieces = file.split( "_" );
-	QString last = pieces.value(pieces.length() - 1);
-	pieces = last.split( "." );
-	QString hash = pieces.value(0);
+	QString hash = download_name_hash(file);
 	return !m_digests.contains(hash) && (hash.length() == 32);
 }
 
 bool SyncUtils::syncable(QString file) {
-	QStringList pieces = file.split( "_" );
-	QString last = pieces.value(pieces.length() - 1);
-	pieces = last.split( "." );
-	QString hash = pieces.value(0);
+	QString hash = download_name_hash(file);
 	return (hash.length() == 32);
 }
 

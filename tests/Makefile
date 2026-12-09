@@ -19,7 +19,7 @@ QT_LIBS := $(shell pkg-config --libs Qt5Widgets)
 AIN_INCLUDES := -I$(ROOT_DIR)/ain_imager_src -I$(ROOT_DIR)/common_src -I$(INDIGO_ROOT)/indigo_libs -I$(ROOT_DIR)/external -I$(ROOT_DIR)/external/libraw -I$(ROOT_DIR)/external/lz4 -I$(ROOT_DIR)/external/libjpeg -I$(ROOT_DIR)/object_data
 
 HELPERS := $(BUILD_DIR)/ain_harness.so $(BUILD_DIR)/conf_offset
-UNIT_TESTS := $(BUILD_DIR)/wcs_file_test $(BUILD_DIR)/scheduler_task_test
+UNIT_TESTS := $(BUILD_DIR)/wcs_file_test $(BUILD_DIR)/download_name_test $(BUILD_DIR)/scheduler_task_test
 
 QTCORE_FLAGS := $(shell pkg-config --cflags Qt5Core)
 QTCORE_LIBS := $(shell pkg-config --libs Qt5Core)
@@ -39,6 +39,10 @@ $(BUILD_DIR)/wcs_file_test: unit/wcs_file_test.cpp $(ROOT_DIR)/ain_platesolver_s
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -c -fPIC -O1 $(ROOT_DIR)/common_src/coordconv.c -o $(BUILD_DIR)/coordconv.o -I$(ROOT_DIR)/common_src
 	$(CXX) -fPIC -O1 -std=gnu++11 -Wall unit/wcs_file_test.cpp $(ROOT_DIR)/ain_platesolver_src/wcsfile.cpp $(BUILD_DIR)/coordconv.o -o $@ $(PLATESOLVER_INCLUDES) $(QTCORE_FLAGS) $(QTCORE_LIBS)
+
+$(BUILD_DIR)/download_name_test: unit/download_name_test.cpp $(ROOT_DIR)/ain_imager_src/downloadname.h
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) -fPIC -O1 -std=gnu++11 -Wall unit/download_name_test.cpp -o $@ -I$(ROOT_DIR)/ain_imager_src $(QTCORE_FLAGS) $(QTCORE_LIBS)
 
 # the scheduler task editor test links widgets of ain_imager and is built with qmake
 SCHEDULER_TASK_SOURCES := $(wildcard unit/scheduler_task/*.cpp unit/scheduler_task/*.pro $(ROOT_DIR)/ain_imager_src/scheduler/* $(ROOT_DIR)/ain_imager_src/sequencer/*)
