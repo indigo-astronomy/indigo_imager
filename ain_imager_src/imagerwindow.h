@@ -37,6 +37,7 @@
 #include <PolarAlignmentWidget/PolarAlignmentWidget.h>
 #include <DomeView/DomeView.h>
 #include <RotatorView/RotatorView.h>
+#include <SkyMapView/SkyMapView.h>
 
 class QServiceModel;
 class QIndigoServers;
@@ -266,6 +267,13 @@ signals:
 	void set_dome_side_of_pier(int side);
 	void set_dome_latitude(double latitude);
 	void set_dome_optics(double aperture, double tube_length);
+
+	/* SkyMapView updates - emitted by the property handlers, applied in the
+	   GUI thread by the matching slots below. */
+	void set_sky_map_telescope(double ra, double dec, double target_ra, double target_dec, bool slewing);
+	void clear_sky_map_telescope();
+	void set_sky_map_location(double latitude, double longitude);
+	void clear_sky_map_location();
 
 	void set_combobox_current_text(QComboBox *combobox, const QString &item);
 	void set_combobox_current_index(QComboBox *combobox, int index);
@@ -536,6 +544,11 @@ public slots:
 
 	void onTelescopeSubTabChanged(int subTabIndex);
 
+	void on_sky_map_object_selected(const QString &name, double ra, double dec);
+	void on_sky_map_goto(const QString &name, double ra, double dec);
+	void on_sky_map_layers_changed();
+	void on_sky_map_status_changed(const QString &status);
+
 	void on_custom_object_populate() {
 		QString ra_str(indigo_dtos(m_mount_ra, "%d:%02d:%04.1f"));
 		QString dec_str(indigo_dtos(m_mount_dec, "%d:%02d:%04.1f"));
@@ -678,6 +691,22 @@ public slots:
 	void on_set_dome_optics(double aperture, double tube_length) {
 		m_dome_view->setApertureDiameter(aperture);
 		m_dome_view->setTubeLength(tube_length);
+	}
+
+	void on_set_sky_map_telescope(double ra, double dec, double target_ra, double target_dec, bool slewing) {
+		m_sky_map_view->setTelescopeCoordinates(ra, dec, target_ra, target_dec, slewing);
+	}
+
+	void on_clear_sky_map_telescope() {
+		m_sky_map_view->clearTelescope();
+	}
+
+	void on_set_sky_map_location(double latitude, double longitude) {
+		m_sky_map_view->setLocation(latitude, longitude);
+	}
+
+	void on_clear_sky_map_location() {
+		m_sky_map_view->clearLocation();
 	}
 
 	void on_set_checkbox_checked(QCheckBox *widget, bool checked) {
@@ -1147,6 +1176,19 @@ private:
 	QCheckBox *m_dome_slaving_cbox;
 	QLabel *m_dome_slaving_status_label;
 
+	/* The sky map is an overlay of the image viewer, shown while the "Sky map"
+	   tab of the telescope tab is selected - the tab has its options. */
+	QTabWidget *m_telescope_tabbar = nullptr;
+	SkyMapView *m_sky_map_view = nullptr;
+	QWidget *m_sky_map_tab = nullptr;
+	QLabel *m_sky_map_status_label = nullptr;
+	QCheckBox *m_sky_map_constellation_lines_cbox;
+	QCheckBox *m_sky_map_constellation_names_cbox;
+	QCheckBox *m_sky_map_grid_cbox;
+	QCheckBox *m_sky_map_deep_sky_cbox;
+	QCheckBox *m_sky_map_labels_cbox;
+	QCheckBox *m_sky_map_ground_cbox;
+
 	//QCheckBox *m_mount_use_solver_cbox;
 	QComboBox *m_solver_source_select2;
 	QDoubleSpinBox *m_solver_exposure2;
@@ -1366,6 +1408,10 @@ private:
 	void change_mount_agent_location(const char *agent, QString property_prefix) const;
 
 	void togglePolarAlignmentOverlay(bool show);
+	void toggleSkyMapOverlay(bool show);
+	bool isTelescopeSubTabActive(QWidget *tab) const;
+	QString sky_map_server_url() const;
+	void update_sky_map_server();
 
 	void change_rotator_position_property(const char *agent) const;
 	void change_rotator_sync_property(const char *agent) const;

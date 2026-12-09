@@ -257,6 +257,7 @@ void update_mount_ra_dec(ImagerWindow *w, indigo_property *property, bool update
 
 	w->m_mount_ra = ra;
 	w->m_mount_dec = dec;
+	w->set_sky_map_telescope(ra, dec, ra_tgt, dec_tgt, property->state == INDIGO_BUSY_STATE);
 
 	QString ra_str(indigo_dtos(ra, "%d: %02d:%04.1f"));
 	QString dec_str(indigo_dtos(dec, "%d' %02d %04.1f"));
@@ -585,6 +586,8 @@ void update_mount_lon_lat(ImagerWindow *w, indigo_property *property) {
 	w->set_text(w->m_mount_latitude, lat_str);
 	w->set_widget_state(w->m_mount_latitude, property->state);
 	w->set_lineedit_text(w->m_mount_lat_input, indigo_dtos(target_lat, "%d:%02d:%04.1f"));
+
+	w->set_sky_map_location(lat, lon);
 }
 
 void update_mount_gps_utc(ImagerWindow *w, indigo_property *property) {
@@ -5230,6 +5233,7 @@ void ImagerWindow::property_delete(indigo_property* property, char *message) {
 		m_mount_dec = 0;
 		set_text(m_mount_ra_input, "");
 		set_text(m_mount_dec_input, "");
+		clear_sky_map_telescope();
 	}
 	if (client_match_device_property(property, selected_mount_agent, MOUNT_HORIZONTAL_COORDINATES_PROPERTY_NAME) ||
 	    client_match_device_no_property(property, selected_mount_agent)) {
@@ -5339,6 +5343,7 @@ void ImagerWindow::property_delete(indigo_property* property, char *message) {
 		set_enabled(m_mount_lon_input, false);
 		set_lineedit_text(m_mount_lat_input, "");
 		set_enabled(m_mount_lat_input, false);
+		clear_sky_map_location();
 	}
 	utc_time_property = QString("MOUNT_") + QString(UTC_TIME_PROPERTY_NAME);
 	if (client_match_device_property(property, selected_mount_agent, utc_time_property.toUtf8().constData()) ||
