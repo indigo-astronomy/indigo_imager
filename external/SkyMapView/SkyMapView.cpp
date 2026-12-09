@@ -53,12 +53,15 @@ constexpr double DEG = PI / 180.0;
 constexpr double CLIP_COS = -0.85;
 
 constexpr double MIN_ZOOM = 0.5;
-constexpr double MAX_ZOOM = 64;
+/* deep enough for the frame of a long focal length to fill the view */
+constexpr double MAX_ZOOM = 512;
 constexpr double ZOOM_STEP = 1.5;
 constexpr double PICK_RADIUS = 12;      /* pixels */
 constexpr int GROUND_STEP = 4;          /* pixels per sample of the ground */
 constexpr int REFRESH_INTERVAL = 5000;  /* ms - the sky turns 1.25' meanwhile */
 constexpr double SEGMENT_STEP = 2;      /* degrees, great circles are drawn in steps of it */
+constexpr double FRAME_FILL = 0.55;     /* part of the view the frame takes after zoomToFrame() */
+constexpr double INSIDE_OUTLINE = 4;    /* pixels - the distance of a click inside an outline */
 
 const QColor BACKGROUND_COLOR(8, 12, 24);
 const QColor GRID_COLOR(45, 65, 105, 130);
@@ -137,6 +140,29 @@ QString simplify_names(const QString &names) {
 		}
 	}
 	return parts.join(", ");
+}
+
+/* Label and name the way the server's catalog does: the label is the first
+   of the names, the name all of them and the designation. */
+void name_deep_sky_object(const QString &id, const QString &names, QString &label, QString &name) {
+	label = names.section(',', 0, 0).trimmed();
+	if (label.isEmpty()) {
+		label = id;
+	}
+	if (names.isEmpty()) {
+		name = id;
+	} else if (id.isEmpty() || names.split(", ").contains(id)) {
+		name = names;
+	} else {
+		name = QString("%1 (%2)").arg(names, id);
+	}
+}
+
+void sort_deep_sky_objects(QVector<SkyMapView::SkyObject> &objects) {
+	/* bright first - the labels are drawn in this order */
+	std::stable_sort(objects.begin(), objects.end(), [](const SkyMapView::SkyObject &a, const SkyMapView::SkyObject &b) {
+		return deep_sky_magnitude(a.mag) < deep_sky_magnitude(b.mag);
+	});
 }
 
 void to_vector(double ra, double dec, double vector[3]) {
@@ -322,7 +348,9 @@ void SkyMapView::setServerUrl(const QString &url) {
 	}
 	m_server_url = url;
 	m_stars.clear();
-	m_deep_sky.clear();
+	if (!m_deep_sky_catalog) {
+		m_deep_sky.clear();
+	}
 	m_solar_system.clear();
 	m_constellation_lines.clear();
 	m_constellation_names.clear();
@@ -342,7 +370,9 @@ void SkyMapView::reload() {
 	}
 	setStatus(QString("Loading the sky map from %1").arg(QUrl(m_server_url).authority()) + ELLIPSIS_SIGN);
 	for (int file = 0; file < FileCount; file++) {
-		requestFile((DataFile)file);
+		if (file != FileDeepSky || !m_deep_sky_catalog) {
+			requestFile((DataFile)file);
+		}
 	}
 	update();
 }
@@ -438,6 +468,9 @@ void SkyMapView::parseFile(DataFile file, const QJsonObject &root) {
 			break;
 		}
 		case FileDeepSky: {
+			if (m_deep_sky_catalog) {
+				break;  /* the catalog set by the application has the sizes */
+			}
 			m_deep_sky.clear();
 			m_deep_sky.reserve(features.size());
 			for (const QJsonValue &value : features) {
@@ -454,23 +487,10 @@ void SkyMapView::parseFile(DataFile file, const QJsonObject &root) {
 				if (object.mag == 0) {
 					object.mag = 99;  /* the catalog has 0 for an unknown magnitude */
 				}
-				object.label = names.section(',', 0, 0).trimmed();
-				if (object.label.isEmpty()) {
-					object.label = id;
-				}
-				if (names.isEmpty()) {
-					object.name = id;
-				} else if (id.isEmpty() || names.split(", ").contains(id)) {
-					object.name = names;
-				} else {
-					object.name = QString("%1 (%2)").arg(names, id);
-				}
+				name_deep_sky_object(id, names, object.label, object.name);
 				m_deep_sky.append(object);
 			}
-			/* bright first - the labels are drawn in this order */
-			std::sort(m_deep_sky.begin(), m_deep_sky.end(), [](const SkyObject &a, const SkyObject &b) {
-				return a.mag < b.mag;
-			});
+			sort_deep_sky_objects(m_deep_sky);
 			break;
 		}
 		case FileConstellationLines: {
@@ -530,6 +550,31 @@ void SkyMapView::parseFile(DataFile file, const QJsonObject &root) {
 		default:
 			break;
 	}
+}
+
+SkyMapView::SkyObject SkyMapView::deepSkyObject(const QString &id, const QString &names, const QString &kind, double ra, double dec, double mag, double major, double minor, double angle) {
+	SkyObject object;
+	object.type = ObjectDeepSky;
+	object.ra = normalize_ra(ra);
+	object.dec = dec;
+	object.mag = (mag == 0 || mag > 90) ? 99 : mag;
+	object.kind = kind;
+	object.major = std::max(0.0, major);
+	object.minor = std::max(0.0, minor);
+	object.angle = angle;
+	name_deep_sky_object(id.simplified(), simplify_names(names), object.label, object.name);
+	return object;
+}
+
+void SkyMapView::setDeepSkyCatalog(const QVector<SkyObject> &objects) {
+	m_deep_sky = objects;
+	sort_deep_sky_objects(m_deep_sky);
+	const bool had_catalog = m_deep_sky_catalog;
+	m_deep_sky_catalog = !m_deep_sky.isEmpty();
+	if (had_catalog && !m_deep_sky_catalog && !m_server_url.isEmpty()) {
+		reload();  /* back to the server's catalog */
+	}
+	update();
 }
 
 void SkyMapView::setStatus(const QString &status) {
@@ -594,6 +639,57 @@ void SkyMapView::clearLocation() {
 	m_has_location = false;
 	updateToolbar();
 	update();
+}
+
+// ----------------------------------------------------------------------
+// Camera frame
+// ----------------------------------------------------------------------
+
+void SkyMapView::setCameraFrame(double width, double height) {
+	if (width <= 0 || height <= 0) {
+		clearCameraFrame();
+		return;
+	}
+	if (m_has_frame && width == m_frame_width && height == m_frame_height) {
+		return;
+	}
+	m_has_frame = true;
+	m_frame_width = width;
+	m_frame_height = height;
+	update();
+}
+
+void SkyMapView::clearCameraFrame() {
+	if (!m_has_frame) {
+		return;
+	}
+	m_has_frame = false;
+	update();
+}
+
+void SkyMapView::setCameraFrameAngle(double angle) {
+	angle = std::fmod(angle, 360.0);
+	if (angle < 0) {
+		angle += 360;
+	}
+	if (angle == m_frame_angle) {
+		return;
+	}
+	m_frame_angle = angle;
+	update();
+}
+
+void SkyMapView::zoomToFrame(double ra, double dec) {
+	if (!m_has_frame) {
+		centerOn(ra, dec);
+		return;
+	}
+	/* near the center the projection takes m_scale pixels for a radian */
+	const double size = std::max(m_frame_width, m_frame_height) * DEG;
+	const double view = std::min(width(), height()) * FRAME_FILL;
+	setFollow(FollowNone);
+	setCenter(ra, dec);
+	setZoom(view / size / fitScale());
 }
 
 // ----------------------------------------------------------------------
@@ -830,6 +926,15 @@ void SkyMapView::paintEvent(QPaintEvent *event) {
 		}
 		paintHorizon(painter, lst, horizon_labels);
 	}
+	if (m_has_frame && !(m_hidden_layers & LayerCameraFrame)) {
+		/* where the telescope points, and where it would for the selection */
+		if (m_has_selection) {
+			paintFrame(painter, m_selection.ra, m_selection.dec, SELECTION_COLOR, Qt::DashLine);
+		}
+		if (m_has_telescope) {
+			paintFrame(painter, m_telescope_ra, m_telescope_dec, m_slewing ? SLEWING_COLOR : TELESCOPE_COLOR, Qt::SolidLine);
+		}
+	}
 	paintTelescope(painter);
 	paintSelection(painter);
 	paintInfo(painter, lst);
@@ -838,7 +943,9 @@ void SkyMapView::paintEvent(QPaintEvent *event) {
 /* A line through points of the sky - broken where it leaves the drawable
    part of the projection. */
 void SkyMapView::paintPolyline(QPainter &painter, const QVector<QPointF> &sky_points) {
-	const double max_segment = 2.0 * std::max(width(), height());
+	/* a jump this long is the projection running away near its limit - it
+	   grows with the zoom like everything else */
+	const double max_segment = 2.0 * std::max(width(), height()) * std::max(1.0, m_zoom / 8);
 	QPolygonF polyline;
 	QPointF previous;
 	for (const QPointF &sky_point : sky_points) {
@@ -974,6 +1081,134 @@ double SkyMapView::objectRadius(const SkyObject &object) const {
 	}
 }
 
+/* The screen vectors of a degree to the north and to the east at a point of
+   the sky (point is where it projects). The projection is conformal, so
+   around a point it is a rotation and a scale - an outline is drawn with
+   these two vectors. */
+bool SkyMapView::localAxes(double ra, double dec, const QPointF &point, QPointF &north, QPointF &east) const {
+	const double step = 0.01;  /* degrees */
+	const double sign = dec + step > 90 ? -1 : 1;
+	QPointF moved;
+	if (!project(ra, dec + sign * step, moved)) {
+		return false;
+	}
+	north = (moved - point) * (sign / step);
+	const double cos_dec = std::max(1e-6, std::cos(dec * DEG));
+	if (!project(ra + step / cos_dec / 15, dec, moved)) {
+		return false;
+	}
+	east = (moved - point) / step;
+	return true;
+}
+
+/* The semi-axes on the screen of the outline of a deep sky object, true if
+   the outline is bigger than its marker and so is drawn. */
+bool SkyMapView::deepSkyOutline(const SkyObject &object, const QPointF &point, QPointF &major, QPointF &minor) const {
+	if (object.type != ObjectDeepSky || object.major <= 0) {
+		return false;
+	}
+	QPointF north, east;
+	if (!localAxes(object.ra, object.dec, point, north, east)) {
+		return false;
+	}
+	const double a = object.major / 120.0;  /* arcminutes across to degrees from the center */
+	const double b = (object.minor > 0 ? object.minor : object.major) / 120.0;
+	const double angle = object.angle * DEG;
+	major = (north * std::cos(angle) + east * std::sin(angle)) * a;
+	minor = (east * std::cos(angle) - north * std::sin(angle)) * b;
+	return std::hypot(major.x(), major.y()) > objectRadius(object) + 1;
+}
+
+/* The camera frame centered at a point of the sky, as points of the sky
+   along its edges. The image is the gnomonic projection of the sky - its
+   rectangle is laid on the plane touching the sky at the center, turned by
+   the frame angle, and taken back to the sky. */
+QVector<QPointF> SkyMapView::frameOutline(double ra, double dec) const {
+	QVector<QPointF> points;
+	const double half_width = std::tan(m_frame_width / 2 * DEG), half_height = std::tan(m_frame_height / 2 * DEG);
+	const double angle = m_frame_angle * DEG;
+	/* the top of the image (up) and its right side in the plane, x to the
+	   east and y to the north */
+	const double up_x = std::sin(angle), up_y = std::cos(angle);
+	const double right_x = std::cos(angle), right_y = -std::sin(angle);
+	const double sin_dec0 = std::sin(dec * DEG), cos_dec0 = std::cos(dec * DEG);
+	auto add = [&](double s, double t) {
+		const double x = s * right_x + t * up_x;
+		const double y = s * right_y + t * up_y;
+		const double rho = std::hypot(x, y);
+		if (rho < 1e-12) {
+			points.append(QPointF(ra, dec));
+			return;
+		}
+		const double c = std::atan(rho);
+		const double sin_c = std::sin(c), cos_c = std::cos(c);
+		const double sin_dec = cos_c * sin_dec0 + y * sin_c * cos_dec0 / rho;
+		const double point_dec = std::asin(std::max(-1.0, std::min(1.0, sin_dec))) / DEG;
+		const double d_ra = std::atan2(x * sin_c, rho * cos_dec0 * cos_c - y * sin_dec0 * sin_c);
+		points.append(QPointF(normalize_ra(ra + d_ra / DEG / 15), point_dec));
+	};
+	const int steps = 16;
+	const double corners[5][2] = {
+		{ -half_width, half_height }, { half_width, half_height }, { half_width, -half_height }, { -half_width, -half_height }, { -half_width, half_height }
+	};
+	for (int edge = 0; edge < 4; edge++) {
+		for (int i = 0; i < steps; i++) {
+			const double t = (double)i / steps;
+			add(corners[edge][0] + (corners[edge + 1][0] - corners[edge][0]) * t, corners[edge][1] + (corners[edge + 1][1] - corners[edge][1]) * t);
+		}
+	}
+	add(corners[4][0], corners[4][1]);
+	/* and the middle of the top edge, then a little above it - the mark of
+	   the top of the image */
+	add(0, half_height);
+	add(0, half_height * 1.05 + 1e-6);
+	return points;
+}
+
+void SkyMapView::paintFrame(QPainter &painter, double ra, double dec, const QColor &color, Qt::PenStyle style) {
+	const QVector<QPointF> outline = frameOutline(ra, dec);
+	if (outline.size() < 3) {
+		return;
+	}
+	painter.setBrush(Qt::NoBrush);
+	painter.setPen(QPen(color, 1.5, style));
+	paintPolyline(painter, outline.mid(0, outline.size() - 2));
+	/* a short tick out of the top edge */
+	QPointF top, above;
+	if (project(outline.at(outline.size() - 2).x(), outline.at(outline.size() - 2).y(), top) &&
+	    project(outline.last().x(), outline.last().y(), above)) {
+		QPointF direction = above - top;
+		const double length = std::hypot(direction.x(), direction.y());
+		if (length > 1e-12) {
+			direction /= length;
+			painter.setPen(QPen(color, 1.5));
+			painter.drawLine(top, top + direction * 8);
+		}
+	}
+}
+
+/* How a deep sky object fits the camera frame, for the info box. */
+QString SkyMapView::frameFit(const SkyObject &object, bool &fits) const {
+	fits = true;
+	if (!m_has_frame || object.type != ObjectDeepSky || object.major <= 0) {
+		return QString();
+	}
+	const double a = object.major / 60.0, b = (object.minor > 0 ? object.minor : object.major) / 60.0;  /* degrees */
+	const double delta = (object.angle - m_frame_angle) * DEG;
+	/* the extent of the ellipse along the height and the width of the frame */
+	const double along_height = std::hypot(a * std::cos(delta), b * std::sin(delta));
+	const double along_width = std::hypot(a * std::sin(delta), b * std::cos(delta));
+	const double height_part = along_height / m_frame_height, width_part = along_width / m_frame_width;
+	const bool height_limits = height_part >= width_part;
+	const double part = height_limits ? height_part : width_part;
+	fits = part <= 1;
+	const QString dimension = height_limits ? "height" : "width";
+	if (fits) {
+		return QString("Fits the camera frame, %1% of its %2").arg(std::max(1, (int)std::lround(part * 100))).arg(dimension);
+	}
+	return QString("Larger than the camera frame, %1% of its %2").arg((int)std::lround(part * 100)).arg(dimension);
+}
+
 void SkyMapView::paintObjects(QPainter &painter) {
 	const QRectF bounds = QRectF(rect()).adjusted(-10, -10, 10, 10);
 	const double zoom_log = std::log2(std::max(m_zoom, 1.0));
@@ -989,12 +1224,31 @@ void SkyMapView::paintObjects(QPainter &painter) {
 		return PLANET_COLOR;
 	};
 
+	/* the deep sky objects - outlined at their size once that is bigger
+	   than the marker, whatever their magnitude */
 	if (deep_sky) {
 		painter.setBrush(Qt::NoBrush);
 		painter.setPen(QPen(DEEP_SKY_COLOR, 1.2));
+		const QRectF view = rect();
 		for (const SkyObject &object : m_deep_sky) {
 			QPointF point;
-			if (deep_sky_magnitude(object.mag) <= deep_sky_limit && project(object.ra, object.dec, point) && bounds.contains(point)) {
+			if (!project(object.ra, object.dec, point)) {
+				continue;
+			}
+			QPointF major, minor;
+			if (deepSkyOutline(object, point, major, minor)) {
+				const double extent = std::hypot(major.x(), major.y());
+				if (!view.adjusted(-extent, -extent, extent, extent).contains(point)) {
+					continue;
+				}
+				const int steps = std::max(32, std::min(240, (int)(extent / 2)));
+				QPolygonF outline;
+				for (int i = 0; i < steps; i++) {
+					const double t = 2 * PI * i / steps;
+					outline.append(point + major * std::cos(t) + minor * std::sin(t));
+				}
+				painter.drawPolygon(outline);
+			} else if (deep_sky_magnitude(object.mag) <= deep_sky_limit && bounds.contains(point)) {
 				const double radius = objectRadius(object);
 				painter.drawEllipse(point, radius, radius);
 			}
@@ -1055,15 +1309,19 @@ void SkyMapView::paintObjects(QPainter &painter) {
 		}
 	}
 	if (deep_sky) {
+		/* the bright ones, and those outlined big enough to be worth a name */
 		const double label_limit = 4.5 + 1.5 * zoom_log;
 		for (const SkyObject &object : m_deep_sky) {
 			QPointF point;
-			if (deep_sky_magnitude(object.mag) > label_limit) {
-				break;
+			if (!project(object.ra, object.dec, point) || !bounds.contains(point)) {
+				continue;
 			}
-			if (project(object.ra, object.dec, point) && bounds.contains(point)) {
-				paintLabel(painter, point, objectRadius(object) + 1, object.label, DEEP_SKY_COLOR);
+			QPointF major, minor;
+			const bool outlined = deepSkyOutline(object, point, major, minor);
+			if (deep_sky_magnitude(object.mag) > label_limit && (!outlined || std::hypot(major.x(), major.y()) < 20)) {
+				continue;
 			}
+			paintLabel(painter, point, objectRadius(object) + 1, object.label, DEEP_SKY_COLOR);
 		}
 	}
 	painter.setFont(this->font());
@@ -1265,9 +1523,13 @@ void SkyMapView::paintInfo(QPainter &painter, double lst) {
 		QVector<InfoLine> lines;
 		static const char *type_names[] = { "Star", "Deep sky object", "Solar system", "Point of the sky" };
 		lines.append(InfoLine{ m_selection.type == ObjectPosition ? QString(type_names[ObjectPosition]) : m_selection.name, INFO_TEXT_COLOR, true });
-		QString type = m_selection.type == ObjectPosition ? QString() : QString(type_names[m_selection.type]);
+		QString type = m_selection.type == ObjectPosition ? QString() : (m_selection.kind.isEmpty() ? QString(type_names[m_selection.type]) : m_selection.kind);
 		if (m_selection.mag < 90) {
 			type += QString(", mag %1").arg(m_selection.mag, 0, 'f', 1);
+		}
+		if (m_selection.major > 0) {
+			const double minor = m_selection.minor > 0 ? m_selection.minor : m_selection.major;
+			type += QString(", %1%2 %3 %4%5").arg(m_selection.major, 0, 'f', 1).arg(MINUTE_SIGN).arg(QChar(0x00D7)).arg(minor, 0, 'f', 1).arg(MINUTE_SIGN);
 		}
 		if (!type.isEmpty()) {
 			lines.append(InfoLine{ type, INFO_DIM_COLOR, false });
@@ -1280,6 +1542,11 @@ void SkyMapView::paintInfo(QPainter &painter, double lst) {
 			if (alt < 0) {
 				lines.append(InfoLine{ "Below the horizon", WARNING_COLOR, false });
 			}
+		}
+		bool fits;
+		const QString fit = frameFit(m_selection, fits);
+		if (!fit.isEmpty()) {
+			lines.append(InfoLine{ fit, fits ? INFO_TEXT_COLOR : WARNING_COLOR, false });
 		}
 		lines.append(InfoLine{ "Right click for Goto", INFO_DIM_COLOR, false });
 		paint_info_box(painter, QRectF(rect()), lines, Qt::AlignTop | Qt::AlignRight, font());
@@ -1318,21 +1585,41 @@ void SkyMapView::paintInfo(QPainter &painter, double lst) {
 
 /* The object drawn nearest to position, within PICK_RADIUS of the edge
    of its disk - so a bright star next to a faint one is easy to hit - and
-   the brighter one when the position is on both. */
+   the brighter one when the position is on both. A position inside the
+   outline of a deep sky object is near it, but a marker closer still wins -
+   a star or a small galaxy within a big one. */
 bool SkyMapView::findObject(const QPointF &position, SkyObject &object) const {
 	double best = PICK_RADIUS;
 	double best_mag = 0;
 	bool found = false;
+	const double deep_sky_limit = deepSkyLimit();
 	auto test = [&](const SkyObject &candidate) {
 		QPointF point;
 		if (!project(candidate.ra, candidate.dec, point)) {
 			return;
 		}
+		double distance = 1e9;
+		if (candidate.type == ObjectDeepSky) {
+			QPointF major, minor;
+			const bool outlined = deepSkyOutline(candidate, point, major, minor);
+			if (!outlined && deep_sky_magnitude(candidate.mag) > deep_sky_limit) {
+				return;  /* not drawn */
+			}
+			const double det = major.x() * minor.y() - major.y() * minor.x();
+			if (outlined && std::abs(det) > 1e-9) {
+				const double px = position.x() - point.x(), py = position.y() - point.y();
+				const double u = (px * minor.y() - py * minor.x()) / det;
+				const double v = (major.x() * py - major.y() * px) / det;
+				if (u * u + v * v <= 1) {
+					distance = INSIDE_OUTLINE;
+				}
+			}
+		}
 		const double dx = point.x() - position.x(), dy = point.y() - position.y();
-		if (std::abs(dx) > PICK_RADIUS + 20 || std::abs(dy) > PICK_RADIUS + 20) {
+		if (distance > PICK_RADIUS && (std::abs(dx) > PICK_RADIUS + 20 || std::abs(dy) > PICK_RADIUS + 20)) {
 			return;
 		}
-		const double distance = std::max(0.0, std::sqrt(dx * dx + dy * dy) - objectRadius(candidate));
+		distance = std::min(distance, std::max(0.0, std::sqrt(dx * dx + dy * dy) - objectRadius(candidate)));
 		const double mag = candidate.type == ObjectSolarSystem ? -100 : candidate.mag;
 		if (distance < best - 0.5 || (distance < best + 0.5 && found && mag < best_mag)) {
 			best = distance;
@@ -1345,11 +1632,8 @@ bool SkyMapView::findObject(const QPointF &position, SkyObject &object) const {
 		test(candidate);
 	}
 	if (!(m_hidden_layers & LayerDeepSky)) {
-		const double limit = deepSkyLimit();
 		for (const SkyObject &candidate : m_deep_sky) {
-			if (deep_sky_magnitude(candidate.mag) <= limit) {
-				test(candidate);
-			}
+			test(candidate);
 		}
 	}
 	for (const SkyObject &candidate : m_stars) {
@@ -1505,6 +1789,11 @@ void SkyMapView::contextMenuEvent(QContextMenuEvent *event) {
 	goto_action->setIcon(QIcon(":resource/play.png"));
 	goto_action->setEnabled(!below_horizon);
 	menu.addSeparator();
+	QAction *frame_action = menu.addAction(object.type == ObjectPosition ? QString("Frame this point") : QString("Frame %1").arg(short_name));
+	frame_action->setEnabled(m_has_frame);
+	if (!m_has_frame) {
+		frame_action->setText(frame_action->text() + " (camera frame unknown)");
+	}
 	QAction *center_action = menu.addAction("Center here");
 	QAction *telescope_action = menu.addAction("Center on telescope");
 	telescope_action->setEnabled(m_has_telescope);
@@ -1514,6 +1803,8 @@ void SkyMapView::contextMenuEvent(QContextMenuEvent *event) {
 	QAction *chosen = menu.exec(event->globalPos());
 	if (chosen == goto_action) {
 		emit gotoRequested(object.name, object.ra, object.dec);
+	} else if (chosen == frame_action) {
+		zoomToFrame(object.ra, object.dec);
 	} else if (chosen == center_action) {
 		centerOn(object.ra, object.dec);
 	} else if (chosen == telescope_action) {

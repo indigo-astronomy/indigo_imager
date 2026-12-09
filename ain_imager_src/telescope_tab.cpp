@@ -371,7 +371,7 @@ void ImagerWindow::create_telescope_tab(QFrame *telescope_frame) {
 
 	sky_map_row++;
 	label = new QLabel(
-		"Click a star or an object to set it as the target, right-click it to go to it. "
+		"Click a star or an object to set it as the target, right-click it to go to it or to frame it. "
 		"Drag to pan, scroll to zoom, double-click to center."
 	);
 	label->setWordWrap(true);
@@ -402,6 +402,37 @@ void ImagerWindow::create_telescope_tab(QFrame *telescope_frame) {
 	sky_map_row++;
 	m_sky_map_grid_cbox = add_sky_map_layer("Coordinate grid", SkyMapView::LayerGrid, sky_map_row, 0);
 	m_sky_map_ground_cbox = add_sky_map_layer("Ground", SkyMapView::LayerGround, sky_map_row, 1);
+	sky_map_row++;
+	m_sky_map_frame_cbox = add_sky_map_layer("Camera frame", SkyMapView::LayerCameraFrame, sky_map_row, 0);
+
+	// Framing - the camera frame at the telescope and at the selected object
+	sky_map_row++;
+	spacer = new QSpacerItem(1, 10, QSizePolicy::Expanding, QSizePolicy::Maximum);
+	sky_map_frame_layout->addItem(spacer, sky_map_row, 0, 1, 2);
+
+	sky_map_row++;
+	label = new QLabel("Framing:");
+	label->setStyleSheet(QString("QLabel { font-weight: bold; }"));
+	sky_map_frame_layout->addWidget(label, sky_map_row, 0, 1, 2);
+
+	sky_map_row++;
+	m_sky_map_frame_label = new QLabel("");
+	m_sky_map_frame_label->setWordWrap(true);
+	sky_map_frame_layout->addWidget(m_sky_map_frame_label, sky_map_row, 0, 1, 2);
+
+	sky_map_row++;
+	label = new QLabel("Frame angle (° E of N):");
+	label->setToolTip("The rotation of the camera - the position angle of the top of the image. Each plate solve sets it.");
+	sky_map_frame_layout->addWidget(label, sky_map_row, 0);
+	m_sky_map_frame_angle = new QDoubleSpinBox();
+	m_sky_map_frame_angle->setRange(0, 360);
+	m_sky_map_frame_angle->setWrapping(true);
+	m_sky_map_frame_angle->setDecimals(1);
+	m_sky_map_frame_angle->setSingleStep(1);
+	m_sky_map_frame_angle->setKeyboardTracking(false);
+	m_sky_map_frame_angle->setToolTip(label->toolTip());
+	sky_map_frame_layout->addWidget(m_sky_map_frame_angle, sky_map_row, 1);
+	connect(m_sky_map_frame_angle, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &ImagerWindow::on_sky_map_frame_angle_changed);
 
 	QFrame *solve_frame = new QFrame();
 	telescope_tabbar->addTab(solve_frame, "Solver");
@@ -1989,6 +2020,9 @@ void ImagerWindow::on_sky_map_layers_changed() {
 	if (!m_sky_map_ground_cbox->isChecked()) {
 		hidden |= SkyMapView::LayerGround;
 	}
+	if (!m_sky_map_frame_cbox->isChecked()) {
+		hidden |= SkyMapView::LayerCameraFrame;
+	}
 	conf.sky_map_hidden_layers = (unsigned char)hidden;
 	m_sky_map_view->setHiddenLayers(hidden);
 	write_conf();
@@ -1996,4 +2030,65 @@ void ImagerWindow::on_sky_map_layers_changed() {
 
 void ImagerWindow::on_sky_map_status_changed(const QString &status) {
 	m_sky_map_status_label->setText(status);
+}
+
+/* The deep sky objects of the catalog built into the application - the one
+   of the object tab - have their sizes, the map outlines them. */
+void ImagerWindow::load_sky_map_catalog() {
+	QVector<SkyMapView::SkyObject> objects;
+	for (indigo_dso_entry *dso = &indigo_dso_data[0]; dso->id; dso++) {
+		objects.append(SkyMapView::deepSkyObject(
+			QString(dso->id),
+			dso->name ? QString(dso->name) : QString(),
+			QString(indigo_dso_type_description[(int)dso->type]),
+			dso->ra, dso->dec, dso->mag, dso->r1, dso->r2, dso->angle
+		));
+	}
+	m_sky_map_view->setDeepSkyCatalog(objects);
+}
+
+/* The frame size the imager agent works out from the camera and the focal
+   length is that of the frames to come, a plate solve tells the size of a
+   frame taken before - it is used only if the agent does not know. */
+void ImagerWindow::update_sky_map_frame() {
+	if (!m_sky_map_view || !m_sky_map_frame_label) {
+		return;
+	}
+	double width = 0, height = 0;
+	QString source;
+	if (m_sky_map_lens_frame_width > 0 && m_sky_map_lens_frame_height > 0) {
+		width = m_sky_map_lens_frame_width;
+		height = m_sky_map_lens_frame_height;
+		source = "the camera and the focal length of the imager agent";
+	} else if (m_sky_map_solved_frame_width > 0 && m_sky_map_solved_frame_height > 0) {
+		width = m_sky_map_solved_frame_width;
+		height = m_sky_map_solved_frame_height;
+		source = "the last plate solve";
+	}
+	if (width > 0) {
+		m_sky_map_view->setCameraFrame(width, height);
+		auto format = [](double degrees) {
+			return degrees >= 2 ? QString("%1°").arg(degrees, 0, 'f', 1) : QString("%1′").arg(degrees * 60, 0, 'f', 1);
+		};
+		m_sky_map_frame_label->setText(QString("Camera frame %1 × %2, from %3.").arg(format(width), format(height), source));
+	} else {
+		m_sky_map_view->clearCameraFrame();
+		m_sky_map_frame_label->setText("The camera frame is unknown - select a camera and set the focal length of the imager agent, or plate solve an image.");
+	}
+}
+
+void ImagerWindow::on_set_sky_map_solved_frame(double width, double height, double angle) {
+	m_sky_map_solved_frame_width = width;
+	m_sky_map_solved_frame_height = height;
+	if (width > 0 && height > 0 && m_sky_map_frame_angle) {
+		/* the rotation of the camera as solved, the user can change it */
+		m_sky_map_frame_angle->setValue(angle);
+	}
+	update_sky_map_frame();
+}
+
+void ImagerWindow::on_sky_map_frame_angle_changed(double angle) {
+	if (m_sky_map_view) {
+		m_sky_map_view->setCameraFrameAngle(angle);
+	}
 }

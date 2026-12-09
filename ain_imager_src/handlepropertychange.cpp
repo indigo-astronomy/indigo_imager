@@ -663,6 +663,8 @@ void update_solver_agent_wcs(ImagerWindow *w, indigo_property *property) {
 			wcs_state = (int)property->items[i].number.value;
 		}
 	}
+	/* a guider image tells nothing of the imager camera frame */
+	const bool solved_guider_image = w->m_last_solver_source.startsWith("Guider Agent");
 	bool update_pa_buttons = true;
 	indigo_property *sp = properties.get(property->device, AGENT_START_PROCESS_PROPERTY_NAME);
 	if (sp) {
@@ -727,6 +729,9 @@ void update_solver_agent_wcs(ImagerWindow *w, indigo_property *property) {
 				w->set_text(w->m_solver_status_label1, "<img src=\":resource/led-green.png\"> Solved");
 				w->set_text(w->m_solver_status_label2, "<img src=\":resource/led-green.png\"> Solved");
 				w->set_enabled(w->m_load_coords_button, true);
+				if (!solved_guider_image) {
+					w->set_sky_map_solved_frame(width, height, angle);
+				}
 			} else {
 				w->set_text(w->m_solver_status_label1, "<img src=\":resource/led-grey.png\"> Idle");
 				w->set_text(w->m_solver_status_label2, "<img src=\":resource/led-grey.png\"> Idle");
@@ -1482,6 +1487,24 @@ void update_dome_view_optics(ImagerWindow *w, indigo_property *property) {
 		}
 	}
 	w->set_dome_optics(aperture, (physical_length > 0) ? physical_length : focal_length);
+}
+
+/* CCD_LENS_FOV - the imager agent works the field of view out from the
+   camera, the frame, the binning and the focal length; the sky map draws it
+   for framing. The state is OK only when the focal length is known. */
+void update_sky_map_lens_frame(ImagerWindow *w, indigo_property *property) {
+	double width = 0, height = 0;
+	for (int i = 0; i < property->count; i++) {
+		if (client_match_item(&property->items[i], CCD_LENS_FOV_FOV_WIDTH_ITEM_NAME)) {
+			width = property->items[i].number.value;
+		} else if (client_match_item(&property->items[i], CCD_LENS_FOV_FOV_HEIGHT_ITEM_NAME)) {
+			height = property->items[i].number.value;
+		}
+	}
+	if (property->state != INDIGO_OK_STATE) {
+		width = height = 0;
+	}
+	w->set_sky_map_lens_frame(width, height);
 }
 
 /*
@@ -3914,6 +3937,9 @@ void ImagerWindow::property_define(indigo_property* property, char *message) {
 	if (client_match_device_property(property, selected_agent, CCD_LENS_PROPERTY_NAME)) {
 		update_dome_view_optics(this, property);
 	}
+	if (client_match_device_property(property, selected_agent, CCD_LENS_FOV_PROPERTY_NAME)) {
+		update_sky_map_lens_frame(this, property);
+	}
 	if (client_match_device_property(property, selected_guider_agent, CCD_JPEG_SETTINGS_PROPERTY_NAME)) {
 		// Nothing to do here for now
 	}
@@ -4430,6 +4456,9 @@ void ImagerWindow::on_property_change(indigo_property* property, char *message) 
 	if (client_match_device_property(property, selected_agent, CCD_LENS_PROPERTY_NAME)) {
 		update_dome_view_optics(this, property);
 	}
+	if (client_match_device_property(property, selected_agent, CCD_LENS_FOV_PROPERTY_NAME)) {
+		update_sky_map_lens_frame(this, property);
+	}
 	if (client_match_device_property(property, selected_guider_agent, FILTER_CCD_LIST_PROPERTY_NAME)) {
 		change_combobox_selection(this, property, m_guider_camera_select);
 	}
@@ -4688,6 +4717,10 @@ void ImagerWindow::property_delete(indigo_property* property, char *message) {
 	}
 
 	// Imager Agent
+	if (client_match_device_property(property, selected_agent, CCD_LENS_FOV_PROPERTY_NAME) ||
+	    client_match_device_no_property(property, selected_agent)) {
+		set_sky_map_lens_frame(0, 0);
+	}
 	if (client_match_device_property(property, selected_agent, AGENT_IMAGER_DISK_USAGE_PROPERTY_NAME) ||
 	    client_match_device_no_property(property, selected_agent)) {
 		update_server_disk_usage(-1, -1, INDIGO_IDLE_STATE);
@@ -5491,6 +5524,7 @@ void ImagerWindow::property_delete(indigo_property* property, char *message) {
 	}
 	if (client_match_device_property(property, selected_solver_agent, AGENT_PLATESOLVER_WCS_PROPERTY_NAME) ||
 	    client_match_device_no_property(property, selected_solver_agent)) {
+		set_sky_map_solved_frame(0, 0, 0);
 		set_text(m_solver_ra_solution, "");
 		set_widget_state(m_solver_ra_solution, INDIGO_IDLE_STATE);
 		set_text(m_solver_dec_solution, "");

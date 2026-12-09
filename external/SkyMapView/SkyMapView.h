@@ -50,6 +50,11 @@ class QPainter;
  * the chart and the wheel zooms it. Right click opens a context menu with a
  * goto to the object clicked, or to the point of the sky if there is none.
  *
+ * For framing, deep sky objects of known size are outlined at their size and
+ * orientation once the zoom makes them bigger than their marker, and the
+ * camera frame - the field of view of the camera, see setCameraFrame() - is
+ * drawn at the telescope and at the selected object.
+ *
  * Right ascension is in hours, declination, latitude and longitude are in
  * degrees. Like DomeView the widget is plain Qt - it does not depend on the
  * INDIGO headers, the caller feeds it the property values.
@@ -73,7 +78,8 @@ public:
 		LayerGrid = 0x04,
 		LayerDeepSky = 0x08,
 		LayerLabels = 0x10,
-		LayerGround = 0x20
+		LayerGround = 0x20,
+		LayerCameraFrame = 0x40
 	};
 
 	struct SkyObject {
@@ -83,7 +89,16 @@ public:
 		double ra = 0;     /**< hours */
 		double dec = 0;    /**< degrees */
 		double mag = 99;
+		QString kind;      /**< the kind of a deep sky object, e.g. "Galaxy" */
+		double major = 0;  /**< size of a deep sky object, arcminutes, 0 if unknown */
+		double minor = 0;  /**< arcminutes */
+		double angle = 0;  /**< position angle of the major axis, degrees east of north */
 	};
+
+	/** A deep sky object of a catalog, named like those of the server: id is
+	 *  the catalog designation ("NGC224"), names the other names separated by
+	 *  commas ("M31, Andromeda Galaxy"). mag is 0 or more than 90 if unknown. */
+	static SkyObject deepSkyObject(const QString &id, const QString &names, const QString &kind, double ra, double dec, double mag, double major, double minor, double angle);
 
 	explicit SkyMapView(QWidget *parent = nullptr);
 
@@ -102,6 +117,11 @@ public:
 	bool isLoaded() const { return !m_stars.isEmpty(); }
 	QString status() const { return m_status; }
 
+	/** Deep sky objects with their sizes - e.g. the catalog built into the
+	 *  application - to draw instead of the server's /data/dsos.json, which
+	 *  has no sizes. An empty catalog goes back to the server's. */
+	void setDeepSkyCatalog(const QVector<SkyObject> &objects);
+
 	// ------------------------------------------------------------------
 	// Telescope and site - the values of the INDIGO properties
 	// ------------------------------------------------------------------
@@ -116,6 +136,27 @@ public:
 	void setLocation(double latitude, double longitude);
 	void clearLocation();
 	bool hasLocation() const { return m_has_location; }
+
+	// ------------------------------------------------------------------
+	// Camera frame
+	// ------------------------------------------------------------------
+
+	/** The field of view of the camera in degrees - CCD_LENS_FOV of the
+	 *  imager agent or the frame size of a plate solve. */
+	void setCameraFrame(double width, double height);
+	void clearCameraFrame();
+	bool hasCameraFrame() const { return m_has_frame; }
+	double cameraFrameWidth() const { return m_frame_width; }
+	double cameraFrameHeight() const { return m_frame_height; }
+
+	/** The rotation of the camera frame - the position angle of the top of
+	 *  the image, degrees east of north, as a plate solve reports it. */
+	void setCameraFrameAngle(double angle);
+	double cameraFrameAngle() const { return m_frame_angle; }
+
+	/** Center on a point of the sky and zoom in so the camera frame fills
+	 *  the view. */
+	void zoomToFrame(double ra, double dec);
 
 	// ------------------------------------------------------------------
 	// View
@@ -234,6 +275,11 @@ private:
 	bool paintText(QPainter &painter, const QPointF &origin, const QString &text, const QColor &color);
 	double deepSkyLimit() const;
 	double objectRadius(const SkyObject &object) const;
+	bool localAxes(double ra, double dec, const QPointF &point, QPointF &north, QPointF &east) const;
+	bool deepSkyOutline(const SkyObject &object, const QPointF &point, QPointF &major, QPointF &minor) const;
+	QVector<QPointF> frameOutline(double ra, double dec) const;
+	void paintFrame(QPainter &painter, double ra, double dec, const QColor &color, Qt::PenStyle style);
+	QString frameFit(const SkyObject &object, bool &fits) const;
 
 	// Selection
 	bool findObject(const QPointF &position, SkyObject &object) const;
@@ -253,6 +299,7 @@ private:
 
 	QVector<SkyObject> m_stars;
 	QVector<SkyObject> m_deep_sky;
+	bool m_deep_sky_catalog = false;  /**< m_deep_sky came from setDeepSkyCatalog() */
 	QVector<SkyObject> m_solar_system;
 	QVector<QVector<QPointF>> m_constellation_lines;  /**< points are (ra, dec) */
 	QVector<ConstellationName> m_constellation_names;
@@ -271,6 +318,11 @@ private:
 
 	bool m_has_selection = false;
 	SkyObject m_selection;
+
+	bool m_has_frame = false;
+	double m_frame_width = 0;   /**< degrees */
+	double m_frame_height = 0;  /**< degrees */
+	double m_frame_angle = 0;   /**< degrees east of north */
 
 	int m_hidden_layers = 0;
 
