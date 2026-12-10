@@ -40,7 +40,7 @@ run, which also happens if a real session solves at the same time.
 | `75_switch_relations` | a loaded agent is related to the mount and the source again, also during a sequence | indexes |
 | `80_meridian_flip` | flip with Use Solver during a batch on both agents | indexes |
 | `90_flip_failure` | a failed flip sets the sequence state to Alert only during a sequence | 421x indexes |
-| `85_scheduler` | Scheduler tab: tasks added from the editor, rejected uploads, text mode, a run, task commands, edits, the base subfolder and the folder of a task on the server (Scheduler Agent) | |
+| `85_scheduler` | Scheduler tab: tasks added from the editor, rejected uploads, text mode, a run, Reset of one task from the button and the context menu, Reset all next to a running task, Delete all keeping the hook tasks and refused while the scheduler runs, edits, the base subfolder and the folder of a task on the server (Scheduler Agent) | |
 | `95_platesolver_save_wcs` | Save WCS of `ain_platesolver` writes a .wcs file matching the WCS in the image header, also for a mirrored copy; replacing the file and a failed save | image, solver indexes |
 
 A case without what it needs is skipped, not failed. `95_platesolver_save_wcs` needs `AIN_TEST_IMAGE` with

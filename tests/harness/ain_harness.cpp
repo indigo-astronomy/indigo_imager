@@ -476,6 +476,38 @@ static void run(const QString &line) {
 			}
 		}
 		out("ERROR no scheduler task " + arg);
+	} else if (cmd == "sched_menu") {
+		// the context menu of a row of the task list by its NAME column, as the user right clicks it;
+		// it opens from the event loop, its loop runs the poll timer, popup_pick picks from it
+		QTreeWidget *tree = qobject_cast<QTreeWidget *>(named("SchedulerTasks"));
+		for (int i = 0; tree && i < tree->topLevelItemCount(); i++) {
+			QTreeWidgetItem *item = tree->topLevelItem(i);
+			if (item->text(1) == arg) {
+				QPoint pos = tree->visualItemRect(item).center();
+				QTimer::singleShot(0, tree, [tree, pos]() { emit tree->customContextMenuRequested(pos); });
+				return;
+			}
+		}
+		out("ERROR no scheduler task " + arg);
+	} else if (cmd == "popup_pick") {
+		// an item of the open menu by its text, as the user clicks it
+		QMenu *menu = qobject_cast<QMenu *>(open_popup());
+		if (!menu) {
+			out("ERROR no popup");
+			return;
+		}
+		for (QAction *action : menu->actions()) {
+			if (bare(action->text()) == arg) {
+				if (!action->isEnabled()) {
+					out("DISABLED " + arg);
+					return;
+				}
+				menu->close();
+				action->trigger();
+				return;
+			}
+		}
+		out("ERROR no menu item " + arg);
 	} else if (cmd == "sched_history_edit") {
 		// double clicks the newest run of a task in the history
 		QTreeWidget *tree = qobject_cast<QTreeWidget *>(named("SchedulerHistory"));

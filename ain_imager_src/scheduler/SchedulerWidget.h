@@ -143,7 +143,7 @@ private:
 	void showEditor();
 	void showTaskList();
 	void updateUnsavedBar();
-	void taskCommand(const QString& id, const QString& command);
+	void resetTask(const QString& id);
 	void deleteTask(const QString& id);
 	void saveTaskToFile(const QString& name);
 	void send(const QList<SchedulerRequest>& requests);

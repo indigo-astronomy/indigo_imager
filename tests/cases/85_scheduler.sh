@@ -895,6 +895,88 @@ check "the urgent task is accepted, a submit clears the answer of the last one" 
 check "it is not taken for a stored task" sched_has_all "SCHED EditorState Not in the scheduler" "SCHED SchedulerEditorTitle Urgent"
 check "it is queued as a one-off urgent run" task_row Urgent "QUEUED \\|  \\| urgent \\|"
 
+section "commands for one task and for all tasks"
+for task in One Two; do
+	cat > "$CASE_DIR/$task.task" <<EOF
+// @task     $task
+// @duration 1
+
+var sequence = new Sequence(scheduler_task.name);
+sequence.wait(1);
+sequence.start();
+EOF
+done
+DELETE_ALL="Delete every task except the hook tasks; only while the scheduler is stopped"
+RESET_ALL="Reset every task; the running task is left alone"
+last_question_is() {	# text, the last question asked has it
+	grep '^QUESTION' "$CASE_DIR/ain.out" | tail -1 | grep -qF "$1"
+}
+task_count() {	# the rows of the task list
+	sched | grep -cE '^SCHED SchedulerTasks #[0-9]+ \|'
+}
+both_done() {
+	task_row One "DONE \\|" && task_row Two "DONE \\|"
+}
+only_hook_left() {
+	[ "$(task_count)" = 1 ] && task_row Park "QUEUED \\| hook"
+}
+ain_do sched_click New
+ain_do sched_open "$CASE_DIR/hook.task"
+ain_do sched_click Submit
+check "a hook task is stored" wait_for 10 task_row Park "QUEUED \\| hook"
+ain_do tab Tasks
+tasks_before=$(task_count)
+ain_do answer No
+ain_do sched_click "$DELETE_ALL"
+check "Delete all asks first" last_question_is "Delete all tasks except the tasks used as hooks?"
+sleep 2
+check "No deletes nothing" equals "$(task_count)" "$tasks_before"
+check "not the urgent task either" task_row Urgent "QUEUED \\|"
+ain_do answer Yes
+ain_do sched_click "$DELETE_ALL"
+check "Yes deletes every task, the urgent one too" wait_for 10 task_lacks Urgent
+check "but the hook task" task_row Park "QUEUED \\| hook"
+check "which is the only one left" equals "$(task_count)" 1
+check "the agent says how many were deleted and kept" wait_for 10 log_has "hook tasks kept: 1"
+for task in One Two; do
+	ain_do sched_click New
+	ain_do sched_open "$CASE_DIR/$task.task"
+	ain_do sched_click Submit
+	check "$task is stored" wait_for 10 task_row $task "QUEUED \\|"
+	ain_do tab Tasks
+done
+ain_do sched_click Start
+check "both run and are done" wait_for 30 both_done
+check "the scheduler stops by itself" wait_for 15 sched_has "SCHED SchedulerState Stopped"
+ain_do sched_click New
+ain_do sched_open "$CASE_DIR/long.task"
+ain_do sched_click Submit
+check "Long is stored" wait_for 10 task_row Long "QUEUED \\|"
+ain_do tab Tasks
+ain_do sched_click Start
+check "Long runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
+ain_do sched_menu One
+ain_do popup_pick Reset
+check "Reset of the context menu queues the task again" wait_for 10 task_row One "QUEUED \\|"
+check "and only that task" task_row Two "DONE \\|"
+ain_do answer No
+ain_do sched_click "$RESET_ALL"
+check "Reset all asks first" last_question_is "Reset the run and retry counters of all tasks?"
+sleep 2
+check "No resets nothing" task_row Two "DONE \\|"
+ain_do answer Yes
+ain_do sched_click "$RESET_ALL"
+check "Yes resets the done tasks" wait_for 10 task_row Two "QUEUED \\|"
+check "the running task is left alone" sched_has "SCHED SchedulerCurrent Running: Long"
+check "the agent says so" wait_for 10 log_has "'Long' is running and was not reset"
+ain_do sched_click "$DELETE_ALL"
+check "Delete all is refused while the scheduler runs" wait_for 10 log_has "Tasks can be deleted all at once only while the scheduler is stopped"
+check "the tasks are kept" sched_has_all "| One |" "| Two |" "| Long |" "| Park |"
+ain_do sched_click "Abort the running task at once, run the shutdown hook and stop"
+check "the scheduler is aborted" wait_for 30 sched_has "SCHED SchedulerState Stopped"
+ain_do sched_click "$DELETE_ALL"
+check "once stopped, Delete all deletes the tasks but the hook task" wait_for 10 only_hook_left
+
 check "every task file was opened in the editor the user sees" bash -c "! grep -qE '^(HIDDEN open|ERROR no scheduler)' '$CASE_DIR/ain.out'"
 
 stop_ain

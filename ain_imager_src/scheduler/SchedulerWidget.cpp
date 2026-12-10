@@ -74,7 +74,7 @@
 #define P_DELETE_TASK      AGENT_SCHEDULER_DELETE_TASK_PROPERTY_NAME
 #define P_URGENT_TASK      AGENT_SCHEDULER_URGENT_TASK_PROPERTY_NAME
 #define P_TASKS            AGENT_SCHEDULER_TASKS_PROPERTY_NAME
-#define P_TASK_NAME        AGENT_SCHEDULER_TASK_NAME_PROPERTY_NAME
+#define P_RESET_TASK       AGENT_SCHEDULER_RESET_TASK_PROPERTY_NAME
 #define P_TASK_COMMAND     AGENT_SCHEDULER_TASK_COMMAND_PROPERTY_NAME
 #define P_START_PROCESS    AGENT_START_PROCESS_PROPERTY_NAME
 #define P_ABORT_PROCESS    AGENT_ABORT_PROCESS_PROPERTY_NAME
@@ -110,7 +110,7 @@ static bool hasHook(const SchedulerProperty& hooks, const char *name) {
 	return hooks.items.isEmpty() || hooks.item(name) != nullptr;
 }
 
-/* AGENT_SCHEDULER_TASK_<id>, a stored task, not AGENT_SCHEDULER_TASK_NAME and the like */
+/* AGENT_SCHEDULER_TASK_<id>, a stored task, not AGENT_SCHEDULER_TASK_COMMAND and the like */
 static const QString& taskPrefix() {
 	// "AGENT_SCHEDULER_TASK_" of "AGENT_SCHEDULER_TASK_%d"
 	static const QString prefix = QString(AGENT_SCHEDULER_TASK_PROPERTY_NAME).section('%', 0, 0);
@@ -948,7 +948,7 @@ QWidget *SchedulerWidget::buildTasksPage() {
 		QTreeWidgetItem *item = m_tasks->currentItem();
 		editTask(selectedTask(), item ? item->data(0, ROLE_NAME).toString() : QString());
 	});
-	button("Reset", "Queue the task again with its run and retry counters cleared", [this]() { taskCommand(selectedTask(), AGENT_SCHEDULER_TASK_COMMAND_RESET_ITEM_NAME); });
+	button("Reset", "Queue the task again with its run and retry counters cleared", [this]() { resetTask(selectedTask()); });
 	QToolButton *remove = button("", "Delete the task; a running task is aborted first", [this]() { deleteTask(selectedTask()); });
 	remove->setIcon(QIcon(":resource/delete.png"));
 	buttons->addSpacing(12);
@@ -2191,16 +2191,12 @@ void SchedulerWidget::discardEditorChanges() {
 	updateUnsavedBar();
 }
 
-void SchedulerWidget::taskCommand(const QString& id, const QString& command) {
+void SchedulerWidget::resetTask(const QString& id) {
 	if (id.isEmpty()) {
 		return;
 	}
-	QString agent = selectedAgent();
-	// the task and the command are sent in this order, see SCHEDULER.md
-	send({
-		SchedulerRequest::text(agent, P_TASK_NAME, AGENT_SCHEDULER_TASK_NAME_NAME_ITEM_NAME, id),
-		SchedulerRequest::switches1(agent, P_TASK_COMMAND, command)
-	});
+	// the command and the task in one request, see SCHEDULER.md
+	send({ SchedulerRequest::text(selectedAgent(), P_RESET_TASK, AGENT_SCHEDULER_RESET_TASK_NAME_ITEM_NAME, id) });
 }
 
 void SchedulerWidget::deleteTask(const QString& id) {
@@ -2234,7 +2230,7 @@ void SchedulerWidget::onTasksContextMenu(const QPoint& pos) {
 	menu.addAction("Edit", this, [this, id, name]() { editTask(id, name); })->setEnabled(stored);
 	menu.addAction("Save to file...", this, [this, name]() { saveTaskToFile(name); })->setEnabled(stored);
 	menu.addSeparator();
-	menu.addAction("Reset", this, [this, id]() { taskCommand(id, AGENT_SCHEDULER_TASK_COMMAND_RESET_ITEM_NAME); });
+	menu.addAction("Reset", this, [this, id]() { resetTask(id); });
 	menu.addSeparator();
 	QMenu *hooks = menu.addMenu("Use as hook");
 	hooks->setEnabled(stored);
