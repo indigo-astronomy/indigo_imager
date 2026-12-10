@@ -49,7 +49,7 @@ Not covered in these areas:
 |---|---|---|---|
 | Telescope tab | 56% | 3/95 | Every user action, see below |
 | Polar alignment | 10% | 7/30 | The widget, start and stop, recalculating the error, the settings |
-| Guider tab | 62% | 5/80 | Every user action, see below |
+| Guider tab | 62% | 5/80 | Every user action, see below; `65_guider` was added after this measurement and covers them |
 | Focuser tab | 68% | 4/40 | Focus in and out, autofocus, estimators, backlash, temperature compensation |
 | Capture tab settings | – | – | See below |
 | Property writes (`changeproperty`) | 28% | 22/108 | Mostly the writes behind the tabs above |
@@ -68,7 +68,7 @@ The user actions that are not exercised:
   - Solve & Sync, Solve & Center, precise goto
   - object search and custom objects
   - dome, rotator, GPS and joystick
-- **Guider tab:**
+- **Guider tab**, covered since by `65_guider`, except dithering and the guide log:
   - calibrate, guide, preview and the star selection
   - every guiding setting: PI, hysteresis, PPEC, MKGP and dithering
   - the guide graphs
@@ -86,8 +86,7 @@ The user actions that are not exercised:
 
 ## Where tests would pay off most
 
-1. **Guider tab.** Calibrate and guide with the guider simulator, then change the settings and check that the
-   agent gets them. It is the largest part with no tests, and it is used every night.
+1. ~~**Guider tab.**~~ Done in `65_guider`.
 2. **Telescope tab.** Goto, sync, park and abort with the mount simulator, and the object search. Solve & Center
    needs the solver indexes.
 3. **Image pipeline.** These need no server and fit as unit tests, like `download_name_test`:

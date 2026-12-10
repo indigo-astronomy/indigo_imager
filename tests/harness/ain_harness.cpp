@@ -617,6 +617,64 @@ static void run(const QString &line) {
 		} else {
 			out("ERROR no value " + arg);
 		}
+	} else if (cmd == "widget") {
+		// widget NAME: WIDGET NAME enabled=0|1 visible=0|1 then what the user sees in it: the text of a spin box,
+		// a label or a button, a button checked or not, the choice and the items of a combo box, the size of
+		// the image of a view
+		QWidget *widget = named(arg);
+		if (!widget) {
+			out("ERROR no widget " + arg);
+			return;
+		}
+		QString shown;
+		if (QAbstractSpinBox *spin = qobject_cast<QAbstractSpinBox *>(widget)) {
+			shown = "value=" + spin->text().trimmed();
+		} else if (QComboBox *combo = qobject_cast<QComboBox *>(widget)) {
+			QStringList items;
+			for (int i = 0; i < combo->count(); i++) items << combo->itemText(i);
+			shown = QString("current='%1' items=[%2]").arg(combo->currentText(), items.join(" | "));
+		} else if (QLabel *label = qobject_cast<QLabel *>(widget)) {
+			shown = "text=" + plain(label->text());
+		} else if (QAbstractButton *button = qobject_cast<QAbstractButton *>(widget)) {
+			shown = QString("text=%1 checked=%2").arg(bare(button->text())).arg(button->isChecked() ? 1 : 0);
+		} else {
+			// a view of an image: the size of the largest picture in its scene, 0x0 with none
+			QSize size(0, 0);
+			for (QGraphicsView *view : widget->findChildren<QGraphicsView *>()) {
+				for (QGraphicsItem *item : view->scene() ? view->scene()->items() : QList<QGraphicsItem *>()) {
+					QGraphicsPixmapItem *picture = dynamic_cast<QGraphicsPixmapItem *>(item);
+					if (picture && picture->pixmap().width() * picture->pixmap().height() > size.width() * size.height()) size = picture->pixmap().size();
+				}
+			}
+			shown = QString("image=%1x%2").arg(size.width()).arg(size.height());
+		}
+		out(QString("WIDGET %1 enabled=%2 visible=%3 %4").arg(arg).arg(widget->isEnabled() ? 1 : 0).arg(widget->isVisible() ? 1 : 0).arg(shown));
+	} else if (cmd == "pick") {
+		// pick NAME TEXT: the choice of a named combo box, as the user picks it
+		QComboBox *combo = qobject_cast<QComboBox *>(named(arg.section(' ', 0, 0)));
+		QString text = arg.section(' ', 1);
+		int index = combo ? combo->findText(text) : -1;
+		if (index < 0) {
+			out("ERROR no choice " + arg);
+		} else if (!combo->isEnabled()) {
+			out("DISABLED " + arg);
+		} else {
+			combo->setCurrentIndex(index);
+			emit combo->activated(index);
+		}
+	} else if (cmd == "press") {
+		// press NAME: a named button, as the user clicks it
+		QAbstractButton *button = qobject_cast<QAbstractButton *>(named(arg));
+		if (!button) out("ERROR no button " + arg);
+		else if (!button->isEnabled()) out("DISABLED " + arg);
+		else button->click();
+	} else if (cmd == "toggle") {
+		// toggle NAME on|off: a named check box, clicked by the user when it is not in that state yet
+		QAbstractButton *box = qobject_cast<QAbstractButton *>(named(arg.section(' ', 0, 0)));
+		bool on = arg.section(' ', 1) == "on";
+		if (!box) out("ERROR no check box " + arg);
+		else if (!box->isEnabled()) out("DISABLED " + arg);
+		else if (box->isChecked() != on) box->click();
 	} else if (cmd == "sched_combo") {
 		// sched_combo FROM TO: the choice of a combo box of the scheduler showing FROM, as the user picks it
 		QString from = arg.section(' ', 0, 0), to = arg.section(' ', 1);

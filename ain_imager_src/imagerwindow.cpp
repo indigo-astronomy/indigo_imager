@@ -558,6 +558,7 @@ ImagerWindow::ImagerWindow(QWidget *parent) : QMainWindow(parent) {
 
 	// Image guide viewer
 	m_guider_viewer = new ImageViewer(this, false, false);
+	m_guider_viewer->setObjectName("GuiderViewer");
 	m_guider_viewer->setText("Guider Image");
 	m_guider_viewer->setToolBarMode(ImageViewer::ToolBarMode::Visible);
 	m_guider_viewer->setStretch(conf.guider_stretch_level);

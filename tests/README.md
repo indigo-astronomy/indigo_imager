@@ -37,6 +37,7 @@ run, which also happens if a real session solves at the same time.
 | `45_image_save` | the dots of where a captured image is kept; downloads kept on or removed from the server, also from the subfolders of the Imager Agent into the same subfolders of the date folder | |
 | `50_solve_platesolver` | a real solve matches the WCS in the image header | image, solver indexes |
 | `60_solver_busy` | no switch during a real solve, it works after aborting | image, 421x indexes |
+| `65_guider` | Guide tab: the camera, the guider and every setting of the tab reach the Guider Agent, the changes of the agent reach the tab, the settings of each correction mode, preview, calibration and guiding with the buttons and the plots | |
 | `70_sequence_solver` | Run button: solver steps reach the loaded agent, Solver tab refills | indexes |
 | `75_switch_relations` | a loaded agent is related to the mount and the source again, also during a sequence | indexes |
 | `80_meridian_flip` | flip with Use Solver during a batch on both agents | indexes |
