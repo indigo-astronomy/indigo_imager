@@ -213,12 +213,14 @@ void ImagerWindow::create_telescope_tab(QFrame *telescope_frame) {
 	QPushButton *move_button = new QPushButton("N");
 	move_button->setStyleSheet("min-width: 20px");
 	slew_frame_layout->addWidget(move_button, slew_row + 0, slew_col + 1);
+	move_button->setObjectName("TelescopeMoveNorth");
 	connect(move_button, &QPushButton::pressed, this, &ImagerWindow::on_mount_move_north);
 	connect(move_button, &QPushButton::released, this, &ImagerWindow::on_mount_stop_north);
 
 	move_button = new QPushButton("W");
 	move_button->setStyleSheet("min-width: 20px");
 	slew_frame_layout->addWidget(move_button, slew_row + 1, slew_col + 0);
+	move_button->setObjectName("TelescopeMoveWest");
 	connect(move_button, &QPushButton::pressed, this, &ImagerWindow::on_mount_move_west);
 	connect(move_button, &QPushButton::released, this, &ImagerWindow::on_mount_stop_west);
 
@@ -226,17 +228,20 @@ void ImagerWindow::create_telescope_tab(QFrame *telescope_frame) {
 	move_button->setStyleSheet("min-width: 20px");
 	move_button->setIcon(QIcon(":resource/stop.png"));
 	slew_frame_layout->addWidget(move_button, slew_row + 1, slew_col + 1);
+	move_button->setObjectName("TelescopeMoveStop");
 	connect(move_button, &QPushButton::clicked, this, &ImagerWindow::on_mount_abort);
 
 	move_button = new QPushButton("E");
 	move_button->setStyleSheet("min-width: 20px");
 	slew_frame_layout->addWidget(move_button, slew_row + 1, slew_col + 2);
+	move_button->setObjectName("TelescopeMoveEast");
 	connect(move_button, &QPushButton::pressed, this, &ImagerWindow::on_mount_move_east);
 	connect(move_button, &QPushButton::released, this, &ImagerWindow::on_mount_stop_east);
 
 	move_button = new QPushButton("S");
 	move_button->setStyleSheet("min-width: 20px");
 	slew_frame_layout->addWidget(move_button, slew_row + 2, slew_col + 1);
+	move_button->setObjectName("TelescopeMoveSouth");
 	connect(move_button, &QPushButton::pressed, this, &ImagerWindow::on_mount_move_south);
 	connect(move_button, &QPushButton::released, this, &ImagerWindow::on_mount_stop_south);
 
@@ -793,6 +798,7 @@ void ImagerWindow::create_telescope_tab(QFrame *telescope_frame) {
 	button->setStyleSheet("min-width: 25px");
 	//button->setIcon(QIcon(":resource/calibrate.png"));
 	toolbox->addWidget(button);
+	button->setObjectName("TelescopeSetSite");
 	connect(button , &QPushButton::clicked, this, &ImagerWindow::on_mount_set_coordinates_to_agent);
 
 	site_row++;
@@ -975,6 +981,92 @@ void ImagerWindow::create_telescope_tab(QFrame *telescope_frame) {
 	m_pa_error_alt_label = new QLabel();
 	m_pa_error_alt_label->setStyleSheet(QString("QLabel { font-weight: bold; }"));
 	palign_frame_layout->addWidget(m_pa_error_alt_label, palign_row, 1, 1, 3);
+
+	// object names, the tests find the widgets by them
+	m_agent_mount_select->setObjectName("TelescopeAgentSelect");
+	m_mount_select->setObjectName("TelescopeMountSelect");
+	m_mount_ra_label->setObjectName("TelescopeRaLabel");
+	m_mount_dec_label->setObjectName("TelescopeDecLabel");
+	m_mount_az_label->setObjectName("TelescopeAzLabel");
+	m_mount_alt_label->setObjectName("TelescopeAltLabel");
+	m_mount_lst_label->setObjectName("TelescopeLstLabel");
+	m_mount_ttr_label->setObjectName("TelescopeTtrLabel");
+	m_mount_ra_input->setObjectName("TelescopeRaInput");
+	m_mount_dec_input->setObjectName("TelescopeDecInput");
+	m_mount_goto_button->setObjectName("TelescopeGoto");
+	m_mount_sync_button->setObjectName("TelescopeSync");
+	m_mount_abort_button->setObjectName("TelescopeAbort");
+	m_mount_guide_rate_cbox->setObjectName("TelescopeGuideRate");
+	m_mount_center_rate_cbox->setObjectName("TelescopeCenterRate");
+	m_mount_find_rate_cbox->setObjectName("TelescopeFindRate");
+	m_mount_max_rate_cbox->setObjectName("TelescopeMaxRate");
+	m_mount_side_of_pier_label->setObjectName("TelescopeSideOfPierLabel");
+	m_mount_track_cbox->setObjectName("TelescopeTrack");
+	m_mount_home_cbox->setObjectName("TelescopeHome");
+	m_mount_park_cbox->setObjectName("TelescopePark");
+	m_mount_joystick_select->setObjectName("TelescopeJoystickSelect");
+	m_object_search_line->setObjectName("TelescopeObjectSearchLine");
+	m_add_object_button->setObjectName("TelescopeAddObject");
+	m_remove_object_button->setObjectName("TelescopeRemoveObject");
+	m_custom_objects_only_cbox->setObjectName("TelescopeCustomObjectsOnly");
+	m_object_list->setObjectName("TelescopeObjectList");
+	m_solver_status_label2->setObjectName("TelescopeSolverStatusLabel2");
+	m_solver_source_select2->setObjectName("TelescopeSolverSourceSelect2");
+	m_solver_exposure2->setObjectName("TelescopeSolverExposure2");
+	m_mount_precise_goto_button->setObjectName("TelescopePreciseGoto");
+	m_mount_solve_and_center_button->setObjectName("TelescopeSolveAndCenter");
+	m_mount_solve_and_sync_button->setObjectName("TelescopeSolveAndSync");
+	m_rotator_select->setObjectName("TelescopeRotatorSelect");
+	m_rotator_view->setObjectName("TelescopeRotatorView");
+	m_rotator_reverse_cbox->setObjectName("TelescopeRotatorReverse");
+	m_rotator_position_label->setObjectName("TelescopeRotatorPositionLabel");
+	m_rotator_position->setObjectName("TelescopeRotatorPosition");
+	m_rotator_position_button->setObjectName("TelescopeRotatorGoto");
+	m_rotator_sync_button->setObjectName("TelescopeRotatorSync");
+	m_rotator_relative->setObjectName("TelescopeRotatorRelative");
+	m_rotator_minus_button->setObjectName("TelescopeRotatorMinus");
+	m_rotator_plus_button->setObjectName("TelescopeRotatorPlus");
+	m_rotator_pa_label->setObjectName("TelescopeRotatorPaLabel");
+	m_rotator_ror_label->setObjectName("TelescopeRotatorRorLabel");
+	m_derotation_status_label->setObjectName("TelescopeDerotationStatusLabel");
+	m_rotator_derotate_cbox->setObjectName("TelescopeRotatorDerotate");
+	m_dome_select->setObjectName("TelescopeDomeSelect");
+	m_dome_view->setObjectName("TelescopeDomeView");
+	m_dome_park_cbox->setObjectName("TelescopeDomePark");
+	m_dome_shutter_cbox->setObjectName("TelescopeDomeShutter");
+	m_dome_az_label->setObjectName("TelescopeDomeAzLabel");
+	m_dome_az->setObjectName("TelescopeDomeAz");
+	m_dome_az_goto_button->setObjectName("TelescopeDomeAzGoto");
+	m_dome_az_sync_button->setObjectName("TelescopeDomeAzSync");
+	m_dome_relative->setObjectName("TelescopeDomeRelative");
+	m_dome_ccw_button->setObjectName("TelescopeDomeCcw");
+	m_dome_cw_button->setObjectName("TelescopeDomeCw");
+	m_dome_slaving_status_label->setObjectName("TelescopeDomeSlavingStatusLabel");
+	m_dome_slaving_cbox->setObjectName("TelescopeDomeSlaving");
+	m_mount_coord_source_select->setObjectName("TelescopeCoordSourceSelect");
+	m_mount_latitude->setObjectName("TelescopeLatitude");
+	m_mount_longitude->setObjectName("TelescopeLongitude");
+	m_mount_utc->setObjectName("TelescopeUtc");
+	m_mount_lat_input->setObjectName("TelescopeLatInput");
+	m_mount_lon_input->setObjectName("TelescopeLonInput");
+	m_mount_sync_time_cbox->setObjectName("TelescopeSyncTime");
+	m_mount_gps_select->setObjectName("TelescopeGpsSelect");
+	m_gps_status->setObjectName("TelescopeGpsStatus");
+	m_gps_latitude->setObjectName("TelescopeGpsLatitude");
+	m_gps_longitude->setObjectName("TelescopeGpsLongitude");
+	m_gps_elevation->setObjectName("TelescopeGpsElevation");
+	m_gps_utc->setObjectName("TelescopeGpsUtc");
+	m_pa_status_label->setObjectName("TelescopePaStatusLabel");
+	m_solver_source_select3->setObjectName("TelescopeSolverSourceSelect3");
+	m_solver_exposure3->setObjectName("TelescopeSolverExposure3");
+	m_pa_refraction_cbox->setObjectName("TelescopePaRefraction");
+	m_pa_move_ha->setObjectName("TelescopePaMoveHa");
+	m_mount_start_pa_button->setObjectName("TelescopeStartPa");
+	m_mount_recalculate_pe_button->setObjectName("TelescopeRecalculatePe");
+	m_mount_pa_stop_button->setObjectName("TelescopePaStop");
+	m_pa_error_label->setObjectName("TelescopePaErrorLabel");
+	m_pa_error_az_label->setObjectName("TelescopePaErrorAzLabel");
+	m_pa_error_alt_label->setObjectName("TelescopePaErrorAltLabel");
 }
 
 void ImagerWindow::on_mount_polar_align_stop() {

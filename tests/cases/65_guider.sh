@@ -5,39 +5,8 @@
 GUIDER="Guider Agent"
 CAMERA="CCD Guider Simulator"
 
-shown() {	# name: the WIDGET line of a new dump of a named widget
-	ain_do widget "$1"
-	grep "^WIDGET $1 " "$CASE_DIR/ain.out" | tail -1
-}
-
-shows() {	# name, text: the widget shows the text
-	shown "$1" | grep -qF -- "$2"
-}
-
-hidden() {	# name: the widget is not shown
-	shows "$1" "visible=0"
-}
-
-spin_value() {	# name: the number a spin box shows, 0 for its text of 0 like Auto
-	shown "$1" | sed -n 's/.* value=\(.*\)/\1/p' | sed 's/^[^-0-9].*/0/'
-}
-
-value_is() {	# name, number: a spin box shows the number
-	local value
-	value=$(shown "$1" | sed -n 's/.* value=\(.*\)/\1/p')
-	[ -n "$value" ] && awk -v a="$value" -v b="$2" 'BEGIN { exit !(a + 0 == b + 0) }'
-}
-
-agent_is() {	# property, item, value: as indigo_prop_tool prints it, a number compared as a number
-	local value
-	# the item by its whole name, a name like "CCD Guider Simulator (guider)" is no pattern
-	value=$(prop list "$GUIDER.$1" -t 1 | grep -F ".$2 = " | head -1 | sed 's/.* = //')
-	[ -n "$value" ] || return 1
-	if [[ $3 =~ ^-?[0-9.]+$ ]]; then
-		awk -v a="$value" -v b="$3" 'BEGIN { exit !(a + 0 == b + 0) }'
-	else
-		equals "$value" "$3"
-	fi
+agent_is() {	# property, item, value: of the Guider Agent
+	prop_is "$GUIDER.$1" "$2" "$3"
 }
 
 process_is() {	# state of AGENT_START_PROCESS

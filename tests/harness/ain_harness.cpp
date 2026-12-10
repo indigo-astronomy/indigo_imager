@@ -73,12 +73,16 @@ static QComboBox *find_combo(const QString &tag) {
 	return nullptr;
 }
 
+// a shown button first: the Capture and the Guide tabs both have a Preview button
 static QPushButton *find_button(const QString &text) {
+	QPushButton *hidden = nullptr;
 	for (QWidget *widget : QApplication::allWidgets()) {
 		QPushButton *button = qobject_cast<QPushButton *>(widget);
-		if (button && bare(button->text()) == text) return button;
+		if (!button || bare(button->text()) != text) continue;
+		if (button->isVisible()) return button;
+		if (!hidden) hidden = button;
 	}
-	return nullptr;
+	return hidden;
 }
 
 // the log of ain_imager is a QTextEdit, the one of ain_platesolver a QPlainTextEdit; read-only text in a dialog,
@@ -373,9 +377,13 @@ static void run(const QString &line) {
 				return;
 			}
 		}
+		// a shown tab widget first: the Focus and the Guide tabs both have a Statistics and a Settings tab
+		QList<QTabWidget *> tab_widgets;
 		for (QWidget *widget : QApplication::allWidgets()) {
-			QTabWidget *tabs = qobject_cast<QTabWidget *>(widget);
-			if (!tabs) continue;
+			if (QTabWidget *tabs = qobject_cast<QTabWidget *>(widget)) tab_widgets.append(tabs);
+		}
+		std::stable_sort(tab_widgets.begin(), tab_widgets.end(), [](QTabWidget *a, QTabWidget *b) { return a->isVisible() > b->isVisible(); });
+		for (QTabWidget *tabs : tab_widgets) {
 			for (int i = 0; i < tabs->count(); i++) {
 				if (bare(tabs->tabText(i)) == arg) {
 					// a user can not select a hidden tab
@@ -635,6 +643,12 @@ static void run(const QString &line) {
 			shown = QString("current='%1' items=[%2]").arg(combo->currentText(), items.join(" | "));
 		} else if (QLabel *label = qobject_cast<QLabel *>(widget)) {
 			shown = "text=" + plain(label->text());
+		} else if (QLineEdit *edit = qobject_cast<QLineEdit *>(widget)) {
+			shown = "text=" + edit->text();
+		} else if (QListWidget *list = qobject_cast<QListWidget *>(widget)) {
+			QStringList items;
+			for (int i = 0; i < list->count(); i++) items << list->item(i)->text();
+			shown = QString("count=%1 current='%2' items=[%3]").arg(list->count()).arg(list->currentItem() ? list->currentItem()->text() : QString(), items.join(" | "));
 		} else if (QAbstractButton *button = qobject_cast<QAbstractButton *>(widget)) {
 			shown = QString("text=%1 checked=%2").arg(bare(button->text())).arg(button->isChecked() ? 1 : 0);
 		} else {
@@ -668,6 +682,45 @@ static void run(const QString &line) {
 		if (!button) out("ERROR no button " + arg);
 		else if (!button->isEnabled()) out("DISABLED " + arg);
 		else button->click();
+	} else if (cmd == "type") {
+		// type NAME TEXT: a named text field, as the user types the text in it
+		QLineEdit *edit = qobject_cast<QLineEdit *>(named(arg.section(' ', 0, 0)));
+		QString text = arg.section(' ', 1);
+		if (!edit) out("ERROR no field " + arg);
+		else if (!edit->isEnabled()) out("DISABLED " + arg);
+		else {
+			edit->setText(text);
+			emit edit->textEdited(text);
+		}
+	} else if (cmd == "enter") {
+		// enter NAME: Enter in a named text field
+		QLineEdit *edit = qobject_cast<QLineEdit *>(named(arg));
+		if (edit) emit edit->returnPressed();
+		else out("ERROR no field " + arg);
+	} else if (cmd == "select") {
+		// select NAME TEXT: the first item of a named list that has the text, as the user clicks it
+		QListWidget *list = qobject_cast<QListWidget *>(named(arg.section(' ', 0, 0)));
+		QString text = arg.section(' ', 1);
+		for (int i = 0; list && i < list->count(); i++) {
+			if (list->item(i)->text().contains(text)) {
+				list->setCurrentItem(list->item(i));
+				emit list->itemClicked(list->item(i));
+				return;
+			}
+		}
+		out("ERROR no list item " + arg);
+	} else if (cmd == "hold" || cmd == "release") {
+		// hold NAME, release NAME: a named button pressed and kept down, and let go
+		QAbstractButton *button = qobject_cast<QAbstractButton *>(named(arg));
+		if (!button) out("ERROR no button " + arg);
+		else if (!button->isEnabled()) out("DISABLED " + arg);
+		else if (cmd == "hold") {
+			button->setDown(true);
+			emit button->pressed();
+		} else {
+			button->setDown(false);
+			emit button->released();
+		}
 	} else if (cmd == "toggle") {
 		// toggle NAME on|off: a named check box, clicked by the user when it is not in that state yet
 		QAbstractButton *box = qobject_cast<QAbstractButton *>(named(arg.section(' ', 0, 0)));

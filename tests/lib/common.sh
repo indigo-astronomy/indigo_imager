@@ -228,6 +228,46 @@ log_order() {	# texts expected to appear in this order
 	done
 }
 
+# ---- named widgets, see the widget, pick, press, toggle, type, select, hold and release commands of the harness
+
+shown() {	# name: the WIDGET line of a new dump of a named widget
+	ain_do widget "$1"
+	grep "^WIDGET $1 " "$CASE_DIR/ain.out" | tail -1
+}
+
+shows() {	# name, text: the widget shows the text
+	shown "$1" | grep -qF -- "$2"
+}
+
+hidden() {	# name: the widget is not shown
+	shows "$1" "visible=0"
+}
+
+spin_value() {	# name: the number a spin box shows, 0 for its text of 0 like Auto
+	shown "$1" | sed -n 's/.* value=\(.*\)/\1/p' | sed 's/^[^-0-9].*/0/'
+}
+
+value_is() {	# name, number: a spin box shows the number
+	local value
+	value=$(shown "$1" | sed -n 's/.* value=\(.*\)/\1/p')
+	[ -n "$value" ] && awk -v a="$value" -v b="$2" 'BEGIN { exit !(a + 0 == b + 0) }'
+}
+
+prop_value() {	# Device.PROPERTY ITEM: the value, the item by its whole name, a name like "CCD Guider Simulator (guider)" is no pattern
+	prop list "$1" -t 1 | grep -F ".$2 = " | head -1 | sed 's/.* = //'
+}
+
+prop_is() {	# Device.PROPERTY ITEM value [tolerance]: as indigo_prop_tool prints it, a number compared as a number
+	local value
+	value=$(prop_value "$1" "$2")
+	[ -n "$value" ] || return 1
+	if [[ $3 =~ ^-?[0-9.]+$ ]]; then
+		awk -v a="$value" -v b="$3" -v t="${4:-0}" 'BEGIN { d = a - b; if (d < 0) d = -d; exit !(d <= t) }'
+	else
+		equals "$value" "$3"
+	fi
+}
+
 # ---- solving: real indexes as links, so that the originals can not be changed
 
 ASTROMETRY_INDEXES="4210=ON;4211=ON;4212=ON;4213=ON"

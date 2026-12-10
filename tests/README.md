@@ -38,6 +38,7 @@ run, which also happens if a real session solves at the same time.
 | `50_solve_platesolver` | a real solve matches the WCS in the image header | image, solver indexes |
 | `60_solver_busy` | no switch during a real solve, it works after aborting | image, 421x indexes |
 | `65_guider` | Guide tab: the camera, the guider and every setting of the tab reach the Guider Agent, the changes of the agent reach the tab, the settings of each correction mode, preview, calibration and guiding with the buttons and the plots | |
+| `67_telescope` | Telescope tab: the mount, rotator, dome and GPS simulators selected in the Mount Agent, the site, goto, sync, abort, the moves, rates, tracking, home and park, the object search and custom objects, the rotator and the dome, the polar alignment settings in the solver agent | |
 | `70_sequence_solver` | Run button: solver steps reach the loaded agent, Solver tab refills | indexes |
 | `75_switch_relations` | a loaded agent is related to the mount and the source again, also during a sequence | indexes |
 | `80_meridian_flip` | flip with Use Solver during a batch on both agents | indexes |
@@ -56,6 +57,9 @@ See `COVERAGE.md` for which parts of AIN the tests cover, and `make coverage` to
 
 - `harness/ain_harness.cpp` is preloaded into `ain_imager` and drives the real widgets from a command
   file. Only `QFileDialog::getOpenFileName` is replaced, as file dialogs can not be answered headless.
+  The Guide and Telescope tabs are driven by the object names of their widgets: `widget` reports what a widget
+  shows, `pick`, `press`, `toggle`, `type`, `enter`, `select`, `hold` and `release` act on it as the user does.
+  The helpers for them are in `lib/common.sh`.
 - `harness/conf_offset.cpp` reports where the saved choice is in the config file.
 - `unit/scheduler_task/` checks the scheduler task editor: the header form and the visual editor keep every
   example task of `INDIGO_SCHEDULER_GUIDE.md` unchanged, a task with `set_subdirectory()` too, a task they can not

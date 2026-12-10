@@ -47,7 +47,7 @@ Not covered in these areas:
 
 | Area | Lines | Functions | Not exercised |
 |---|---|---|---|
-| Telescope tab | 56% | 3/95 | Every user action, see below |
+| Telescope tab | 56% | 3/95 | Every user action, see below; `67_telescope` was added after this measurement and covers most of them |
 | Polar alignment | 10% | 7/30 | The widget, start and stop, recalculating the error, the settings |
 | Guider tab | 62% | 5/80 | Every user action, see below; `65_guider` was added after this measurement and covers them |
 | Focuser tab | 68% | 4/40 | Focus in and out, autofocus, estimators, backlash, temperature compensation |
@@ -63,7 +63,8 @@ Not covered in these areas:
 
 The user actions that are not exercised:
 
-- **Telescope tab:**
+- **Telescope tab**, covered since by `67_telescope`, except solving (Solve & Sync, Solve & Center, precise goto,
+  polar alignment), the relative moves of a rotator, which the simulator does not have, and the joystick:
   - mount goto, sync, park, home, the moves of the arrows, the rates, tracking
   - Solve & Sync, Solve & Center, precise goto
   - object search and custom objects
@@ -87,8 +88,7 @@ The user actions that are not exercised:
 ## Where tests would pay off most
 
 1. ~~**Guider tab.**~~ Done in `65_guider`.
-2. **Telescope tab.** Goto, sync, park and abort with the mount simulator, and the object search. Solve & Center
-   needs the solver indexes.
+2. ~~**Telescope tab.**~~ Done in `67_telescope`, except solving, which needs the solver indexes.
 3. **Image pipeline.** These need no server and fit as unit tests, like `download_name_test`:
    - loading XISF, TIFF, JPEG and DSLR RAW
    - the stretcher

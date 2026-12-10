@@ -95,6 +95,16 @@ QAddCustomObject::QAddCustomObject(QWidget *parent) : QDialog(parent) {
 	setLayout(mainLayout);
 	onClear();
 
+	// object names, the tests find the widgets by them
+	m_name_line->setObjectName("CustomObjectName");
+	m_ra_line->setObjectName("CustomObjectRa");
+	m_dec_line->setObjectName("CustomObjectDec");
+	m_load_ra_de_button->setObjectName("CustomObjectLoadRaDec");
+	m_mag_box->setObjectName("CustomObjectMag");
+	m_description_line->setObjectName("CustomObjectDescription");
+	m_add_button->setObjectName("CustomObjectAdd");
+	m_close_button->setObjectName("CustomObjectClose");
+
 	QObject::connect(m_add_button, SIGNAL(clicked()), this, SLOT(onAddCustomObject()));
 	QObject::connect(m_close_button, SIGNAL(clicked()), this, SLOT(onClose()));
 	connect(this, &QAddCustomObject::populate, this, &QAddCustomObject::onPopulate);
