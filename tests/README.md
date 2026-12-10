@@ -11,6 +11,7 @@ make test-quick         # no indexes needed, about 4 minutes
 make test               # everything, about 17 minutes
 make test CASES="menu_switch 80"
 make test-unit          # unit tests, no server and no display, a few seconds
+make coverage           # the cases and unit test with coverage builds, see COVERAGE.md
 ./run_tests.sh -l       # list the cases
 ```
 
@@ -47,6 +48,8 @@ A case without what it needs is skipped, not failed. `95_platesolver_save_wcs` n
 a CD matrix in its header and `ain_platesolver` built (`AIN_PLATESOLVER_BIN` to use another one). `AIN_TEST_IMAGE` must be a FITS image with
 `CRVAL1`/`CRVAL2` near its centre, and for `60_solver_busy` narrower than the 421x indexes cover, so
 that solve-field keeps working on it.
+
+See `COVERAGE.md` for which parts of AIN the tests cover, and `make coverage` to measure it again.
 
 ## How it works
 

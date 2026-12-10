@@ -4,10 +4,11 @@
 #   make test         run all cases
 #   make test-quick   run the cases that need neither indexes nor long sequences
 #   make test-unit    run the unit tests, they need no server and no display
+#   make coverage     run the cases and the scheduler task unit test with coverage builds, see COVERAGE.md
 #   make list         list the cases
 #   make clean        remove the helpers
 #
-# make test CASES="menu_switch 80" runs selected cases.
+# make test CASES="menu_switch 80" runs selected cases, make coverage CASES=... too.
 
 ROOT_DIR := $(abspath ..)
 INDIGO_ROOT ?= $(ROOT_DIR)/indigo
@@ -61,10 +62,27 @@ test: all
 test-quick: all
 	INDIGO_ROOT="$(INDIGO_ROOT)" ./run_tests.sh $(QUICK_CASES)
 
+# ain_imager and the scheduler task unit test built out of the tree with --coverage, the report in build/coverage;
+# the report is written also when a case fails, make fails then
+COVERAGE_DIR := $(BUILD_DIR)/coverage
+COVERAGE_FLAGS := "QMAKE_CXXFLAGS+=--coverage -O0" "QMAKE_CFLAGS+=--coverage -O0" "QMAKE_LFLAGS+=--coverage"
+
+coverage: all
+	@mkdir -p $(COVERAGE_DIR)/ain $(COVERAGE_DIR)/scheduler_task
+	cd $(COVERAGE_DIR)/ain && qmake $(ROOT_DIR)/ain_imager_src/ain_imager.pro $(COVERAGE_FLAGS) "SOURCES+=$(abspath coverage/gcov_sigterm.c)" && $(MAKE)
+	cd $(COVERAGE_DIR)/scheduler_task && qmake $(abspath unit/scheduler_task/scheduler_task_test.pro) $(COVERAGE_FLAGS) && $(MAKE)
+	find $(COVERAGE_DIR) -name '*.gcda' -delete
+	status=0; \
+	QT_QPA_PLATFORM=offscreen $(COVERAGE_DIR)/scheduler_task/scheduler_task_test || status=1; \
+	INDIGO_ROOT="$(INDIGO_ROOT)" AIN_BIN=$(abspath $(COVERAGE_DIR)/ain/ain_imager) ./run_tests.sh $(CASES) || status=1; \
+	python3 coverage/coverage_report.py $(COVERAGE_DIR) $(COVERAGE_DIR)/ain/object $(COVERAGE_DIR)/scheduler_task || status=1; \
+	echo "report: $(COVERAGE_DIR)/coverage.txt, the functions and lines not run: $(COVERAGE_DIR)/coverage.json"; \
+	exit $$status
+
 list:
 	@./run_tests.sh -l
 
 clean:
 	rm -rf $(BUILD_DIR)
 
-.PHONY: all test test-quick test-unit list clean
+.PHONY: all test test-quick test-unit coverage list clean
