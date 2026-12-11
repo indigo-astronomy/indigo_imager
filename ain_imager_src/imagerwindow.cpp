@@ -544,6 +544,17 @@ ImagerWindow::ImagerWindow(QWidget *parent) : QMainWindow(parent) {
 	m_imager_viewer->showStackButton(conf.live_stacking_enabled);
 	m_visible_viewer = m_imager_viewer;
 
+	// Sky map - an overlay of the image viewer, shown on the "Sky map" tab of the telescope tab
+	m_sky_map_view = new SkyMapView(m_imager_viewer);
+	m_sky_map_view->setHiddenLayers(conf.sky_map_hidden_layers);
+	m_sky_map_view->setVisible(false);
+	m_sky_map_status_label->setText(m_sky_map_view->status());
+	load_sky_map_catalog();
+	update_sky_map_frame();
+	connect(m_sky_map_view, &SkyMapView::objectSelected, this, &ImagerWindow::on_sky_map_object_selected);
+	connect(m_sky_map_view, &SkyMapView::gotoRequested, this, &ImagerWindow::on_sky_map_goto);
+	connect(m_sky_map_view, &SkyMapView::statusChanged, this, &ImagerWindow::on_sky_map_status_changed);
+
 	// Image guide viewer
 	m_guider_viewer = new ImageViewer(this, false, false);
 	m_guider_viewer->setText("Guider Image");
@@ -652,6 +663,13 @@ ImagerWindow::ImagerWindow(QWidget *parent) : QMainWindow(parent) {
 	connect(this, &ImagerWindow::set_dome_latitude, this, &ImagerWindow::on_set_dome_latitude);
 	connect(this, &ImagerWindow::set_dome_optics, this, &ImagerWindow::on_set_dome_optics);
 
+	connect(this, &ImagerWindow::set_sky_map_telescope, this, &ImagerWindow::on_set_sky_map_telescope);
+	connect(this, &ImagerWindow::clear_sky_map_telescope, this, &ImagerWindow::on_clear_sky_map_telescope);
+	connect(this, &ImagerWindow::set_sky_map_location, this, &ImagerWindow::on_set_sky_map_location);
+	connect(this, &ImagerWindow::clear_sky_map_location, this, &ImagerWindow::on_clear_sky_map_location);
+	connect(this, &ImagerWindow::set_sky_map_lens_frame, this, &ImagerWindow::on_set_sky_map_lens_frame);
+	connect(this, &ImagerWindow::set_sky_map_solved_frame, this, &ImagerWindow::on_set_sky_map_solved_frame);
+
 	connect(this, &ImagerWindow::show_widget, this, &ImagerWindow::on_show);
 	connect(this, &ImagerWindow::set_tooltip, this, &ImagerWindow::on_set_tooltip);
 	connect(this, &ImagerWindow::set_special_value_text, this, &ImagerWindow::on_set_special_value_text);
@@ -744,6 +762,8 @@ ImagerWindow::ImagerWindow(QWidget *parent) : QMainWindow(parent) {
 	connect(m_imager_viewer, &ImageViewer::viewerResized, this, [this]() {
 		if (m_polarAlignWidget && m_polarAlignWidget->isVisible())
 			togglePolarAlignmentOverlay(true);
+		if (m_sky_map_view && m_sky_map_view->isVisible())
+			m_sky_map_view->setGeometry(m_imager_viewer->rect());
 	});
 	connect(m_imager_viewer, &ImageViewer::viewerShown, this, [this]() {
 		if (m_polarAlignWidget && m_polarAlignWidget->isVisible())
@@ -1035,6 +1055,7 @@ void ImagerWindow::show_selected_preview_in_solver_tab(QString &solver_source) {
 
 void ImagerWindow::on_tab_changed(int index) {
 	bool showPolarOverlay = false;
+	bool showSkyMap = false;
 
 	if (index == CAPTURE_TAB || index == FOCUSER_TAB || index == TELESCOPE_TAB) {
 		if (m_visible_viewer != m_imager_viewer) {
@@ -1065,6 +1086,8 @@ void ImagerWindow::on_tab_changed(int index) {
 					telescopeTabbar->tabText(telescopeTabbar->currentIndex()) == "Polar align"
 				);
 			}
+			// and the sky map on the sky map sub-tab
+			showSkyMap = isTelescopeSubTabActive(m_sky_map_tab);
 		} else {
 			m_imager_viewer->showWCS(false);
 		}
@@ -1106,6 +1129,7 @@ void ImagerWindow::on_tab_changed(int index) {
 		m_imager_viewer->showReference(conf.imager_show_reference);
 	}
 	togglePolarAlignmentOverlay(showPolarOverlay);
+	toggleSkyMapOverlay(showSkyMap);
 }
 
 void ImagerWindow::on_create_preview(indigo_property *property, indigo_item *item, bool save_blob) {
@@ -2437,6 +2461,7 @@ void ImagerWindow::onTelescopeSubTabChanged(int subTabIndex) {
 		if (telescopeTabbar) {
 			bool showPolarOverlay = (telescopeTabbar->tabText(subTabIndex) == "Polar align");
 			togglePolarAlignmentOverlay(showPolarOverlay);
+			toggleSkyMapOverlay(telescopeTabbar->widget(subTabIndex) == m_sky_map_tab);
 		}
 	}
 }
