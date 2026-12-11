@@ -34,7 +34,7 @@ run, which also happens if a real session solves at the same time.
 | `20_menu_switch` | the menu switches, saves and restores the agent | |
 | `30_switch_failures` | refused unload, failed load, lost connection, two servers (fake server) | |
 | `40_sequencer_script` | Sequencer.js picks the loaded agent, `select_solver_agent()` overrides it, `set_subdirectory()` is a step | |
-| `45_image_save` | the dots of where a captured image is kept; downloads kept on or removed from the server, also from the subfolders of the Imager Agent into the same subfolders of the date folder | |
+| `45_image_save` | the dots of where a captured image is kept; downloads kept on or removed from the server, also from the subfolders of the Imager Agent into the same subfolders of the date folder; a paused batch keeps its buttons and ends with all its frames after Resume | |
 | `50_solve_platesolver` | a real solve matches the WCS in the image header | image, solver indexes |
 | `60_solver_busy` | no switch during a real solve, it works after aborting | image, 421x indexes |
 | `65_guider` | Guide tab: the camera, the guider and every setting of the tab reach the Guider Agent, the changes of the agent reach the tab, the settings of each correction mode, preview, calibration and guiding with the buttons and the plots | |

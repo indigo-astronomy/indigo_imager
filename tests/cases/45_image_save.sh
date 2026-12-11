@@ -188,6 +188,41 @@ check "and keeps the file without the hash" equals "$(server_files Plain)" 1
 prop_set "Imager Agent.CCD_LOCAL_MODE.SUBDIR="
 check "the subfolder is cleared" wait_for 10 subdir_is '""'
 
+section "a paused batch"
+# the batch still runs while it is paused: Expose stops it, Preview and Focus would abort it and stay disabled
+batch_is() {	# state of AGENT_START_PROCESS
+	equals "$(state_of "Imager Agent.AGENT_START_PROCESS")" "$1"
+}
+frame_is() {	# the frame the agent counted
+	local frame
+	frame=$(item "Imager Agent.AGENT_IMAGER_STATS" FRAME)
+	[ "${frame%.*}" = "$1" ]
+}
+paused() {
+	prop_is "Imager Agent.AGENT_PAUSE_PROCESS" PAUSE_WAIT ON || prop_is "Imager Agent.AGENT_PAUSE_PROCESS" PAUSE ON
+}
+not_paused() {
+	! paused
+}
+ain_do set CaptureExposure 2
+ain_do set CaptureCount 3
+ain_do press CaptureExpose
+check "the batch starts" wait_for 10 batch_is BUSY
+check "its first frame is taken" wait_for 15 frame_is 1
+ain_do press CapturePause
+check "Pause pauses it" wait_for 10 paused
+check "the button offers to resume" wait_for 15 shows CapturePause "text=Resume"
+check "the batch still runs" batch_is BUSY
+check "Expose can stop it" shows CaptureExpose "enabled=1"
+check "Preview can not be clicked" shows CapturePreview "enabled=0"
+check "Focus neither" shows FocuserFocus "enabled=0"
+ain_do press CapturePause
+check "Resume resumes it" wait_for 10 not_paused
+check "the button offers to pause" wait_for 10 shows CapturePause "text=Pause"
+check "the batch ends with all its frames" wait_for 30 batch_is OK
+check "all three" frame_is 3
+check "Preview can be clicked again" wait_for 10 shows CapturePreview "enabled=1"
+
 ain_do shot "$CASE_DIR/capture.png"
 stop_ain
 stop_server

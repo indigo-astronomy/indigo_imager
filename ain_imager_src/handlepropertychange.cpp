@@ -2189,6 +2189,17 @@ void update_ccd_frame_property(ImagerWindow *w, indigo_property *property, bool 
 }
 
 
+/* the process of the agent is paused, or pauses when its exposure ends */
+static bool agent_paused(indigo_property *pause_p) {
+	for (int i = 0; pause_p && i < pause_p->count; i++) {
+		if (client_match_item(&pause_p->items[i], AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME) ||
+		    client_match_item(&pause_p->items[i], AGENT_PAUSE_PROCESS_ITEM_NAME)) {
+			if (pause_p->items[i].sw.value) return true;
+		}
+	}
+	return false;
+}
+
 static void update_agent_imager_pause_process_property(ImagerWindow *w, indigo_property *property, QPushButton* pause_button) {
 	indigo_debug("Set %s.%s -> state %d", property->device, property->name, property->state);
 	for (int i = 0; i < property->count; i++) {
@@ -2239,33 +2250,20 @@ void update_agent_imager_stats_property(ImagerWindow *w, indigo_property *proper
 	}
 
 	if (start_p && start_p->state == INDIGO_BUSY_STATE ) {
-		bool sequence_item = false;
+		bool paused = false;
 		for (int i = 0; i < start_p->count; i++) {
 			if (!strcmp(start_p->items[i].name, AGENT_IMAGER_START_EXPOSURE_ITEM_NAME)) {
-				bool pause_sw = false;
-				bool pause_wait_sw = false;
-				indigo_property *pause_p = properties.get(property->device, AGENT_PAUSE_PROCESS_PROPERTY_NAME);
-				if (pause_p) {
-					for (int i = 0; i < pause_p->count; i++) {
-						if (client_match_item(&stats_p->items[i], AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME)) {
-							pause_wait_sw = sequence_item || start_p->items[i].sw.value;
-						} else if (client_match_item(&stats_p->items[i], AGENT_PAUSE_PROCESS_ITEM_NAME)) {
-							pause_sw = sequence_item || start_p->items[i].sw.value;
-						}
-					}
-					bool paused = false;
-					if (pause_wait_sw || pause_sw) paused = true;
-					exposure_running = (sequence_item || start_p->items[i].sw.value) && !paused;
-				} else {
-					exposure_running = false;
-				}
+				/* a paused batch still runs for the buttons, its Stop button aborts it, but the frames taken
+				   during the pause, like those of a solver, are not frames of the batch */
+				paused = agent_paused(properties.get(property->device, AGENT_PAUSE_PROCESS_PROPERTY_NAME));
+				exposure_running = start_p->items[i].sw.value;
 			} else if (!strcmp(start_p->items[i].name, AGENT_IMAGER_START_FOCUSING_ITEM_NAME)) {
 				focusing_running = start_p->items[i].sw.value;
 			} else if (!strcmp(start_p->items[i].name, AGENT_IMAGER_START_PREVIEW_ITEM_NAME)) {
 				preview_running = start_p->items[i].sw.value;
 			}
 		}
-		w->m_batch_running = exposure_running;
+		w->m_batch_running = exposure_running && !paused;
 	} else {
 		w->m_batch_running = false;
 	}
@@ -3868,6 +3866,8 @@ void ImagerWindow::property_define(indigo_property* property, char *message) {
 	}
 	if (client_match_device_property(property, selected_agent, AGENT_PAUSE_PROCESS_PROPERTY_NAME)) {
 		update_agent_imager_pause_process_property(this, property, m_pause_button);
+		// a resumed batch runs again with its next exposure, the statistics tell it
+		if (agent_paused(property)) m_batch_running = false;
 	}
 	if (client_match_device_property(property, selected_agent, AGENT_ABORT_PROCESS_PROPERTY_NAME)) {
 		set_widget_state(m_abort_exposure_button, property->state);
@@ -4448,6 +4448,8 @@ void ImagerWindow::on_property_change(indigo_property* property, char *message) 
 	}
 	if (client_match_device_property(property, selected_agent, AGENT_PAUSE_PROCESS_PROPERTY_NAME)) {
 		update_agent_imager_pause_process_property(this, property, m_pause_button);
+		// a resumed batch runs again with its next exposure, the statistics tell it
+		if (agent_paused(property)) m_batch_running = false;
 	}
 	if (client_match_device_property(property, selected_agent, CCD_COOLER_PROPERTY_NAME)) {
 		update_cooler_onoff(this, property);

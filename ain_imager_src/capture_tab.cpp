@@ -145,16 +145,19 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	m_preview_button->setStyleSheet("min-width: 30px");
 	m_preview_button->setIcon(QIcon(":resource/play.png"));
 	toolbox->addWidget(m_preview_button);
+	m_preview_button->setObjectName("CapturePreview");
 	connect(m_preview_button, &QPushButton::clicked, this, &ImagerWindow::on_preview_start_stop);
 
 	m_exposure_button = new QPushButton("Expose");
 	m_exposure_button->setStyleSheet("min-width: 30px");
 	m_exposure_button->setIcon(QIcon(":resource/record.png"));
 	toolbox->addWidget(m_exposure_button);
+	m_exposure_button->setObjectName("CaptureExpose");
 	connect(m_exposure_button, &QPushButton::clicked, this, &ImagerWindow::on_exposure_start_stop);
 
 	m_pause_button = new QPushButton("Pause");
 	toolbox->addWidget(m_pause_button);
+	m_pause_button->setObjectName("CapturePause");
 	m_pause_button->setStyleSheet("min-width: 30px");
 	m_pause_button->setIcon(QIcon(":resource/pause.png"));
 	connect(m_pause_button, &QPushButton::clicked, this, &ImagerWindow::on_pause);
@@ -163,6 +166,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	m_abort_exposure_button->setStyleSheet("min-width: 30px");
 	m_abort_exposure_button->setIcon(QIcon(":resource/stop.png"));
 	toolbox->addWidget(m_abort_exposure_button);
+	m_abort_exposure_button->setObjectName("CaptureAbort");
 	connect(m_abort_exposure_button, &QPushButton::clicked, this, &ImagerWindow::on_abort);
 
 	row++;
