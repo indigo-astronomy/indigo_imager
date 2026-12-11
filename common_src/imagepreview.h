@@ -245,7 +245,7 @@ public:
 			*dec = m_center_dec;
 			if (telescope_ra && telescope_dec) {
 				*telescope_ra = m_telescope_ra;
-				*telescope_ra = m_telescope_dec;
+				*telescope_dec = m_telescope_dec;
 			}
 		}
 

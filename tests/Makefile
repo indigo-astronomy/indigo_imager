@@ -4,7 +4,7 @@
 #   make test         run all cases
 #   make test-quick   run the cases that need neither indexes nor long sequences
 #   make test-unit    run the unit tests, they need no server and no display
-#   make coverage     run the cases and the scheduler task unit test with coverage builds, see COVERAGE.md
+#   make coverage     run the cases and the scheduler task and image pipeline unit tests with coverage builds, see COVERAGE.md
 #   make list         list the cases
 #   make clean        remove the helpers
 #
@@ -20,7 +20,7 @@ QT_LIBS := $(shell pkg-config --libs Qt5Widgets)
 AIN_INCLUDES := -I$(ROOT_DIR)/ain_imager_src -I$(ROOT_DIR)/common_src -I$(INDIGO_ROOT)/indigo_libs -I$(ROOT_DIR)/external -I$(ROOT_DIR)/external/libraw -I$(ROOT_DIR)/external/lz4 -I$(ROOT_DIR)/external/libjpeg -I$(ROOT_DIR)/object_data
 
 HELPERS := $(BUILD_DIR)/ain_harness.so $(BUILD_DIR)/conf_offset
-UNIT_TESTS := $(BUILD_DIR)/wcs_file_test $(BUILD_DIR)/download_name_test $(BUILD_DIR)/scheduler_task_test
+UNIT_TESTS := $(BUILD_DIR)/wcs_file_test $(BUILD_DIR)/download_name_test $(BUILD_DIR)/scheduler_task_test $(BUILD_DIR)/image_pipeline_test
 
 QTCORE_FLAGS := $(shell pkg-config --cflags Qt5Core)
 QTCORE_LIBS := $(shell pkg-config --libs Qt5Core)
@@ -53,6 +53,14 @@ $(BUILD_DIR)/scheduler_task_test: $(SCHEDULER_TASK_SOURCES)
 	cd $(BUILD_DIR)/scheduler_task && qmake $(abspath unit/scheduler_task/scheduler_task_test.pro) && $(MAKE)
 	cp $(BUILD_DIR)/scheduler_task/scheduler_task_test $@
 
+# the image pipeline test links the image code of common_src and is built with qmake
+IMAGE_PIPELINE_SOURCES := $(wildcard unit/image_pipeline/*.cpp unit/image_pipeline/*.pro $(ROOT_DIR)/common_src/*)
+
+$(BUILD_DIR)/image_pipeline_test: $(IMAGE_PIPELINE_SOURCES)
+	@mkdir -p $(BUILD_DIR)/image_pipeline
+	cd $(BUILD_DIR)/image_pipeline && qmake $(abspath unit/image_pipeline/image_pipeline_test.pro) && $(MAKE)
+	cp $(BUILD_DIR)/image_pipeline/image_pipeline_test $@
+
 test-unit: $(UNIT_TESTS)
 	@for test in $(UNIT_TESTS); do echo "=== $$(basename $$test)"; $$test || exit 1; done
 
@@ -62,20 +70,23 @@ test: all
 test-quick: all
 	INDIGO_ROOT="$(INDIGO_ROOT)" ./run_tests.sh $(QUICK_CASES)
 
-# ain_imager and the scheduler task unit test built out of the tree with --coverage, the report in build/coverage;
+# ain_imager, the scheduler task and the image pipeline unit tests built out of the tree with --coverage, the report
+# in build/coverage;
 # the report is written also when a case fails, make fails then
 COVERAGE_DIR := $(BUILD_DIR)/coverage
 COVERAGE_FLAGS := "QMAKE_CXXFLAGS+=--coverage -O0" "QMAKE_CFLAGS+=--coverage -O0" "QMAKE_LFLAGS+=--coverage"
 
 coverage: all
-	@mkdir -p $(COVERAGE_DIR)/ain $(COVERAGE_DIR)/scheduler_task
+	@mkdir -p $(COVERAGE_DIR)/ain $(COVERAGE_DIR)/scheduler_task $(COVERAGE_DIR)/image_pipeline
 	cd $(COVERAGE_DIR)/ain && qmake $(ROOT_DIR)/ain_imager_src/ain_imager.pro $(COVERAGE_FLAGS) "SOURCES+=$(abspath coverage/gcov_sigterm.c)" && $(MAKE)
 	cd $(COVERAGE_DIR)/scheduler_task && qmake $(abspath unit/scheduler_task/scheduler_task_test.pro) $(COVERAGE_FLAGS) && $(MAKE)
+	cd $(COVERAGE_DIR)/image_pipeline && qmake $(abspath unit/image_pipeline/image_pipeline_test.pro) $(COVERAGE_FLAGS) && $(MAKE)
 	find $(COVERAGE_DIR) -name '*.gcda' -delete
 	status=0; \
 	QT_QPA_PLATFORM=offscreen $(COVERAGE_DIR)/scheduler_task/scheduler_task_test || status=1; \
+	$(COVERAGE_DIR)/image_pipeline/image_pipeline_test || status=1; \
 	INDIGO_ROOT="$(INDIGO_ROOT)" AIN_BIN=$(abspath $(COVERAGE_DIR)/ain/ain_imager) ./run_tests.sh $(CASES) || status=1; \
-	python3 coverage/coverage_report.py $(COVERAGE_DIR) $(COVERAGE_DIR)/ain/object $(COVERAGE_DIR)/scheduler_task || status=1; \
+	python3 coverage/coverage_report.py $(COVERAGE_DIR) $(COVERAGE_DIR)/ain/object $(COVERAGE_DIR)/scheduler_task $(COVERAGE_DIR)/image_pipeline || status=1; \
 	echo "report: $(COVERAGE_DIR)/coverage.txt, the functions and lines not run: $(COVERAGE_DIR)/coverage.json"; \
 	exit $$status
 

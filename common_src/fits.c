@@ -19,6 +19,7 @@
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "fits.h"
+#include <stdint.h>
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
@@ -85,6 +86,13 @@ static int read_keyword_value(const uint8_t *ptr8, char *keyword, char *value) {
 	return 0;
 }
 
+
+// a value of the file to an unsigned sample, the values out of the range are clipped
+static uint32_t clamp_to(double value, uint32_t max) {
+	if (!(value > 0)) return 0;
+	if (value >= max) return max;
+	return (uint32_t)(value + 0.5);
+}
 
 #define CHECK_KEYWORD(key) \
 	if (strcmp(keyword, key)) { \
@@ -292,41 +300,34 @@ int fits_process_data(const uint8_t *fits_data, int fits_size, fits_header *head
 		}
 		return FITS_OK;
 	} else if (header->bitpix == 32 && header->naxis > 0) {
+		// the preview takes the values as unsigned, BZERO 2147483648 makes them so
 		int32_t *raw = (int32_t *)(fits_data + header->data_offset);
-		int32_t *native = (int32_t *)native_data;
-		if (little_endian) {
-			for (int i = 0; i < size; i++) {
+		uint32_t *native = (uint32_t *)native_data;
+		for (int i = 0; i < size; i++) {
+			int32_t value;
+			if (little_endian) {
 				char *rawc = ( char* ) raw;
-				char *nativec = ( char* ) native;
+				char *valuec = ( char* ) &value;
 				// swap bytes
-				nativec[0] = rawc[3];
-				nativec[1] = rawc[2];
-				nativec[2] = rawc[1];
-				nativec[3] = rawc[0];
-				*native = (uint32_t)(*native + header->bzero) * header->bscale;
-				native++;
-				raw++;
+				valuec[0] = rawc[3];
+				valuec[1] = rawc[2];
+				valuec[2] = rawc[1];
+				valuec[3] = rawc[0];
+			} else {
+				value = *raw;
 			}
-		} else {
-			for (int i = 0; i < size; i++) {
-				*native++ = (*raw++ + header->bzero) * header->bscale;
-			}
+			*native++ = clamp_to(((double)value + header->bzero) * header->bscale, UINT32_MAX);
+			raw++;
 		}
 		return FITS_OK;
 	} else if (header->bitpix == 16 && header->naxis > 0) {
+		// the preview takes the values as unsigned, BZERO 32768 makes them so
 		short *raw = (short *)(fits_data + header->data_offset);
-		short *native = (short *)native_data;
-		if (little_endian) {
-			for (int i = 0; i < size; i++) {
-				*native = (*raw & 0xff) << 8 | (*raw & 0xff00) >> 8;
-				*native = (*native + header->bzero) * header->bscale;
-				native++;
-				raw++;
-			}
-		} else {
-			for (int i = 0; i < size; i++) {
-				*native++ = (*raw++ + header->bzero) * header->bscale;
-			}
+		uint16_t *native = (uint16_t *)native_data;
+		for (int i = 0; i < size; i++) {
+			short value = little_endian ? (short)((*raw & 0xff) << 8 | (*raw & 0xff00) >> 8) : *raw;
+			*native++ = clamp_to((value + header->bzero) * header->bscale, UINT16_MAX);
+			raw++;
 		}
 		return FITS_OK;
 	} else if (header->bitpix == 8 && header->naxis > 0) {

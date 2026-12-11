@@ -1,16 +1,16 @@
 # Test coverage of AIN
 
-This is the line coverage of `ain_imager` from these tests. It was measured on 2026-12-11, at commit `59439d3`
-of the `scheduler` branch.
+This is the line coverage of `ain_imager` from these tests. It was measured on 2026-12-11, on the `scheduler`
+branch after commit `5733ed0`, with the image pipeline unit test.
 
 ## Summary
 
-The tests run **63%** of the lines of AIN: 16019 of 25347. On 2026-12-10, before `65_guider` and
-`67_telescope`, it was 56%: 14069 of 25167.
+The tests run **74%** of the lines of AIN: 18817 of 25374. Before the image pipeline unit test it was 63%:
+16019 of 25347. On 2026-12-10, before `65_guider` and `67_telescope`, it was 56%: 14069 of 25167.
 
-The suite passed: 13 cases passed and 3 were skipped. The skipped cases are `50_solve_platesolver`,
-`60_solver_busy` and `95_platesolver_save_wcs`, because there was no test image and no solver indexes. Their
-solver paths are counted as not covered.
+The suite passed: 13 cases and the 4 unit tests passed, and 3 cases were skipped. The skipped cases are
+`50_solve_platesolver`, `60_solver_busy` and `95_platesolver_save_wcs`, because there was no test image and no
+solver indexes. Their solver paths are counted as not covered.
 
 For the tabs, the share of functions run says more than the share of lines. Building a tab runs hundreds of
 lines once, but the handlers of what the user clicks may never run.
@@ -27,9 +27,15 @@ These cover:
 - almost all of the scheduler
 - the Guide tab: its settings, preview, calibration and guiding
 - the Telescope tab: the mount, objects, rotator, dome, site and GPS
+- the image pipeline: loading each image format, debayering, the stretch, the statistics, the SNR, the image
+  inspector and live stacking
 
 | Area | Lines | Functions | Was on 2026-12-10 |
 |---|---|---|---|
+| Stretch, image statistics, WCS of a preview (`coordconv`) | 90–95% | all | 0–74% |
+| Loading images (`imagepreview`, FITS, XISF) | 82–89% | 25/29, all | 51–74% |
+| Live stacking | 85% | 57/129 | 1%, 1/120 |
+| Image inspector, SNR | 82–84% | all | 0% |
 | Scheduler panel (`SchedulerWidget`, `scheduler_tab`) | 90–99% | 120/130 | the same |
 | Task form and task editor | 91–98% | 74/76, 33/35 | the same |
 | Guide tab | 90% | 68/80 | 62%, 5/80 |
@@ -69,12 +75,11 @@ Not covered in these areas:
 | Property writes (`changeproperty`) | 53% | 57/108 | The writes behind the focuser and the capture settings, solving, the config agent |
 | Polar alignment widget | 45% | 16/30 | The error it draws, as no alignment runs |
 | Main window menus (`imagerwindow`) | 58% | 37/107 | See below |
-| Live stacking | 1% | 1/120 | Not tested |
-| Image inspector, SNR, image statistics | 0% | 0/84 | Not tested |
 | Image viewer | 51% | 42/83 | Zoom, the mouse actions, debayer, stretch presets, the inspection and SNR overlays |
-| Image formats | – | – | XISF, TIFF, JPEG, DSLR RAW, debayering of the preview; only FITS is loaded |
+| Inspection and SNR overlays | 13% | 7/14, 1/4 | Drawing the results; the unit test checks the results only |
+| DSLR RAW | 62% | 3/4 | `dslr_raw_image_info` of a real camera file; the test has a DNG it makes |
 | Server list and the config dialog | 25–64% | 6/25, 8/16 | Adding, removing and connecting servers by hand, as the tests start fixed services; the config manager dialog |
-| File name template dialog, `coordconv.c` | 0% | 0/9, 0/5 | Not tested |
+| File name template dialog | 0% | 0/9 | Not tested |
 
 The menu actions of the main window that are not exercised:
 
@@ -89,15 +94,10 @@ The menu actions of the main window that are not exercised:
 
 ## Where tests would pay off most
 
-1. **Image pipeline.** These need no server and fit as unit tests, like `download_name_test`:
-   - loading XISF, TIFF, JPEG and DSLR RAW
-   - the stretcher
-   - image statistics
-   - SNR
-   - live stacking
-2. **Focuser tab.** Its settings and autofocus with the focuser simulator, in the way of `65_guider`.
-3. **Capture tab settings and main menu actions.** Cooler, filter, binning, abort, save image, loading and saving
+1. **Focuser tab.** Its settings and autofocus with the focuser simulator, in the way of `65_guider`.
+2. **Capture tab settings and main menu actions.** Cooler, filter, binning, abort, save image, loading and saving
    a config.
+3. **Image viewer.** Zoom, the mouse, the stretch and debayer menus and the overlays, with a preview from a file.
 4. **Solving from the Telescope tab.** Solve & Sync, Solve & Center and polar alignment, with the solver indexes.
 
 ## How to measure it again
@@ -109,9 +109,9 @@ make coverage CASES="85 87"      # selected cases
 
 `make coverage` does these steps:
 
-- It builds `ain_imager` and the scheduler task unit test with `--coverage` and no optimization, out of the
+- It builds `ain_imager` and the scheduler task and image pipeline unit tests with `--coverage` and no optimization, out of the
   tree in `build/coverage`.
-- It runs the unit test and the cases against those builds.
+- It runs the unit tests and the cases against those builds.
 - It writes the report:
   - `build/coverage/coverage.txt` gives every file of `ain_imager_src` and `common_src`, sorted by size, with
     the lines and functions that ran.

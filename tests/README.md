@@ -11,7 +11,7 @@ make test-quick         # no indexes needed, about 4 minutes
 make test               # everything, about 17 minutes
 make test CASES="menu_switch 80"
 make test-unit          # unit tests, no server and no display, a few seconds
-make coverage           # the cases and unit test with coverage builds, see COVERAGE.md
+make coverage           # the cases and the unit tests with coverage builds, see COVERAGE.md
 ./run_tests.sh -l       # list the cases
 ```
 
@@ -64,6 +64,11 @@ See `COVERAGE.md` for which parts of AIN the tests cover, and `make coverage` to
 - `unit/scheduler_task/` checks the scheduler task editor: the header form and the visual editor keep every
   example task of `INDIGO_SCHEDULER_GUIDE.md` unchanged, a task with `set_subdirectory()` too, a task they can not
   show is kept as text.
+- `unit/image_pipeline/` checks the image code of `common_src` on images it makes in memory: loading FITS, XISF
+  (plain and compressed with zlib and LZ4, with and without byte shuffling), INDIGO RAW, JPEG, PNG, TIFF and a DNG
+  through LibRaw, files that are refused, debayering of each pattern up to the corners, the stretch and its
+  parameters, the image statistics and the histogram, the SNR of a star, the image inspector, the live stacker
+  with each alignment method on shifted and rotated star fields, and the WCS of a preview.
 - `unit/download_name_test.cpp` checks the names of downloaded images: a subfolder of the server is kept, a name
   that could point outside the local folder is refused, and the hash is found in the base name alone.
 - `unit/wcs_file_test.cpp` checks the .wcs header of `ain_platesolver`: its FITS format and its
