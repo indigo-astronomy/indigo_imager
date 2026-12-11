@@ -1828,22 +1828,45 @@ void SchedulerWidget::updateState() {
 	bool aborting = m_properties.value(P_ABORT_PROCESS).state == SCHEDULER_BUSY;
 	bool paused = busy && isPaused();
 
+	// STATE of AGENT_SCHEDULER_CURRENT says what the scheduler does; an agent without it is read from its lights
+	QString scheduler_state = current.text(AGENT_SCHEDULER_CURRENT_STATE_ITEM_NAME);
+	if (scheduler_state.isEmpty() && connected) {
+		scheduler_state = !busy ? "IDLE" : stopping ? "STOPPING" : paused ? "PAUSED" : "RUNNING";
+	}
 	QString text;
+	int light = connected ? state.state : SCHEDULER_IDLE;
 	if (!connected) {
 		text = "No scheduler agent";
 	} else if (aborting) {
 		text = "Aborting";
-	} else if (stopping) {
-		text = paused ? "Paused, stopping after the running task" : "Stopping after the running task";
-	} else if (paused) {
+	} else if (scheduler_state == "IDLE") {
+		switch (state.state) {
+			case SCHEDULER_OK: text = "Stopped"; break;
+			case SCHEDULER_ALERT: text = "Stopped, see the log"; break;
+			default: text = "Not started"; light = SCHEDULER_IDLE; break;
+		}
+	} else if (scheduler_state == "STOPPING") {
+		// a graceful stop waits for the running task, other stops stop the running sequence
+		text = !stopping ? "Stopping" : paused ? "Paused, stopping after the running task" : "Stopping after the running task";
+	} else if (scheduler_state == "PAUSED") {
 		text = "Paused";
-	} else switch (state.state) {
-		case SCHEDULER_BUSY: text = "Running"; break;
-		case SCHEDULER_OK: text = "Stopped"; break;
-		case SCHEDULER_ALERT: text = "Stopped, see the log"; break;
-		default: text = "Not started"; break;
+	} else if (scheduler_state == "STARTING") {
+		text = "Starting a task";
+	} else if (scheduler_state == "RUNNING") {
+		text = "Running";
+	} else if (scheduler_state == "HOOK") {
+		text = "Running a hook";
+	} else if (scheduler_state == "UNSAFE_HOLD") {
+		text = "Holding, unsafe conditions";
+		light = SCHEDULER_ALERT;
+	} else if (scheduler_state == "STANDBY") {
+		text = "Standby, waiting for a task";
+	} else if (scheduler_state == "WAITING") {
+		text = "Waiting for a task";
+	} else {
+		text = scheduler_state.toHtmlEscaped();
 	}
-	m_state_label->setText(ledHtml(connected ? state.state : SCHEDULER_IDLE) + " " + text);
+	m_state_label->setText(ledHtml(light) + " " + text);
 
 	QString running = current.text(AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME);
 	QString reason = current.text(AGENT_SCHEDULER_CURRENT_REASON_ITEM_NAME);

@@ -35,6 +35,10 @@ sched_match() {	# extended regular expression, a SCHED line matches it
 	sched | grep -qE "$1"
 }
 
+state_is() {	# the whole text of the scheduler state, after its light
+	sched_match "^SCHED SchedulerState .*$1\$"
+}
+
 sched_lacks() {
 	! sched_has "$1"
 }
@@ -117,6 +121,16 @@ cat > "$CASE_DIR/long.task" <<'EOF'
 
 var sequence = new Sequence(scheduler_task.name);
 sequence.wait(120);
+sequence.start();
+EOF
+
+cat > "$CASE_DIR/later.task" <<'EOF'
+// @task     Later
+// @duration 1
+// @window   2036-01-01 20:00 .. 2036-01-02 04:00
+
+var sequence = new Sequence(scheduler_task.name);
+sequence.wait(1);
 sequence.start();
 EOF
 
@@ -293,6 +307,7 @@ ain_do sched_page Scheduling
 check "the editor shows the steps of the stored task" sched_has "SCHED EditorSteps idle idle"
 ain_do sched_click Start
 check "the task runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Test"
+check "the state of the agent says a task runs" wait_for 10 state_is "Running"
 check "the editor shows it running and read only, the title has only the name" wait_for 10 sched_has_all "SCHED EditorState Running, read only" "SCHED SchedulerEditorTitle Test"
 check "the editor switches to the steps" sched_has "SCHED EditorMode visual"
 check "the first step is busy, the panel shows it" wait_for 10 sched_has_all "SCHED EditorSteps busy idle" "SCHED SchedulerTaskStatus In progress"
@@ -463,7 +478,7 @@ check "the Task bar shows the progress of the paused task" wait_for 5 progress_i
 sleep 4
 check "which stands still during the pause, as the agent leaves the pause out" progress_is "$paused_percent"
 ain_do sched_click Resume
-check "Resume resumes it" wait_for 10 sched_has "SCHED SchedulerState Running"
+check "Resume resumes it" wait_for 10 state_is "Running"
 check "and the agent and the Scripting Agent" wait_for 10 scripting_paused OFF
 check "the Task bar moves again after the resume" wait_for 10 progress_above "$paused_percent"
 check "the scheduler is not paused" equals "$(item 'Scheduler Agent.AGENT_PAUSE_PROCESS' PAUSE_WAIT)" OFF
@@ -471,7 +486,7 @@ ain_do sched_click "Let the running task finish, then run the shutdown hook and 
 check "Stop waits for the running task" wait_for 10 sched_has "SCHED SchedulerState Stopping after the running task"
 check "which still runs" sched_has "SCHED SchedulerCurrent Running: Long"
 ain_do sched_click Start
-check "Start during the stop keeps the scheduler running" wait_for 10 sched_has "SCHED SchedulerState Running"
+check "Start during the stop keeps the scheduler running" wait_for 10 state_is "Running"
 ain_do answer Yes
 ain_do sched_click "Abort the running task at once, run the shutdown hook and stop"
 check "the scheduler is aborted" wait_for 30 sched_has "SCHED SchedulerState Stopped"
@@ -976,6 +991,19 @@ ain_do sched_click "Abort the running task at once, run the shutdown hook and st
 check "the scheduler is aborted" wait_for 30 sched_has "SCHED SchedulerState Stopped"
 ain_do sched_click "$DELETE_ALL"
 check "once stopped, Delete all deletes the tasks but the hook task" wait_for 10 only_hook_left
+
+section "the scheduler waits for a task"
+ain_do sched_click New
+ain_do sched_open "$CASE_DIR/later.task"
+ain_do sched_click Submit
+check "a task for a later night is stored" wait_for 10 task_row Later "QUEUED \\|"
+ain_do tab Tasks
+ain_do sched_click Start
+check "the state says the scheduler waits" wait_for 30 state_is "Waiting for a task"
+check "as the agent says" equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_CURRENT' STATE)" '"WAITING"'
+check "the reason is shown, nothing runs" sched_has_all "SCHED SchedulerReason Waiting: " "SCHED SchedulerCurrent Running: none"
+ain_do sched_click "Abort the running task at once, run the shutdown hook and stop"
+check "the scheduler is aborted" wait_for 30 sched_has "SCHED SchedulerState Stopped"
 
 check "every task file was opened in the editor the user sees" bash -c "! grep -qE '^(HIDDEN open|ERROR no scheduler)' '$CASE_DIR/ain.out'"
 
