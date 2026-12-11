@@ -1,13 +1,14 @@
 # Test coverage of AIN
 
-This is the line coverage of `ain_imager` from these tests. It was measured on 2026-12-10, at commit `cd3f074`
+This is the line coverage of `ain_imager` from these tests. It was measured on 2026-12-11, at commit `59439d3`
 of the `scheduler` branch.
 
 ## Summary
 
-The tests run **56%** of the lines of AIN: 14069 of 25167.
+The tests run **63%** of the lines of AIN: 16019 of 25347. On 2026-12-10, before `65_guider` and
+`67_telescope`, it was 56%: 14069 of 25167.
 
-The suite passed: 11 cases passed and 3 were skipped. The skipped cases are `50_solve_platesolver`,
+The suite passed: 13 cases passed and 3 were skipped. The skipped cases are `50_solve_platesolver`,
 `60_solver_busy` and `95_platesolver_save_wcs`, because there was no test image and no solver indexes. Their
 solver paths are counted as not covered.
 
@@ -24,80 +25,80 @@ These cover:
 - the solver steps of a sequence
 - the meridian flip
 - almost all of the scheduler
+- the Guide tab: its settings, preview, calibration and guiding
+- the Telescope tab: the mount, objects, rotator, dome, site and GPS
 
-| Area | Lines | Functions |
-|---|---|---|
-| Scheduler panel (`SchedulerWidget`, `scheduler_tab`) | 90–99% | 120/130 |
-| Task form and task editor | 91–98% | 74/76, 33/35 |
-| Scheduler sky chart | 89% | 32/41 |
-| Sequence parser, item model, `syncutils` | 88–100% | all or nearly all |
-| Sequence tab | 84% | 8/10 |
-| INDIGO client, property cache | 78–83% | 20/24, 9/10 |
-| Property updates from the server (`handlepropertychange`) | 74% | 84/106 |
-| Solver tab | 73% | 16/27 |
-| Capture tab | 71% | 17/54 |
+| Area | Lines | Functions | Was on 2026-12-10 |
+|---|---|---|---|
+| Scheduler panel (`SchedulerWidget`, `scheduler_tab`) | 90–99% | 120/130 | the same |
+| Task form and task editor | 91–98% | 74/76, 33/35 | the same |
+| Guide tab | 90% | 68/80 | 62%, 5/80 |
+| Telescope tab | 90% | 77/95 | 56%, 3/95 |
+| Scheduler sky chart | 89% | 32/41 | the same |
+| Sequence parser, item model, `syncutils` | 88–100% | all or nearly all | the same |
+| Sequence tab | 84% | 8/10 | the same |
+| Property updates from the server (`handlepropertychange`) | 84% | 98/106 | 74%, 84/106 |
+| INDIGO client, property cache | 79–83% | 20/24, 9/10 | the same |
+| Custom objects (dialog, model) | 64–78% | 4/6, 7/7 | 25–54%, 2/6, 3/7 |
+| Solver tab | 74% | 16/27 | the same |
+| Capture tab | 73% | 19/54 | 71%, 17/54 |
 
 Not covered in these areas:
 
 - importing and exporting scheduler tasks
 - Save to file of the scheduler and of the task editor
 - Pause and Reset of the Sequence tab
+- **Guide tab:**
+  - the frame size, gain, offset and focal length of the guider camera
+  - selecting a star with a right click on the image
+  - resetting the PPEC or MKGP model
+  - the guide log
+- **Telescope tab:**
+  - solving: Solve & Sync, Solve & Center, precise goto, running polar alignment, which need the solver indexes
+  - the relative moves of the rotator, as the simulator has none
+  - picking the rotator position on its view, or with Enter in the field
+  - the joystick, as there is no simulator of one
+  - a right click on the image for its coordinates
 
 ## Not covered, or barely
 
 | Area | Lines | Functions | Not exercised |
 |---|---|---|---|
-| Telescope tab | 56% | 3/95 | Every user action, see below; `67_telescope` was added after this measurement and covers most of them |
-| Polar alignment | 10% | 7/30 | The widget, start and stop, recalculating the error, the settings |
-| Guider tab | 62% | 5/80 | Every user action, see below; `65_guider` was added after this measurement and covers them |
-| Focuser tab | 68% | 4/40 | Focus in and out, autofocus, estimators, backlash, temperature compensation |
-| Capture tab settings | – | – | See below |
-| Property writes (`changeproperty`) | 28% | 22/108 | Mostly the writes behind the tabs above |
-| Main window menus (`imagerwindow`) | 55% | 36/107 | See below |
+| Focuser tab | 65% | 2/40 | Every user action: focus in and out, autofocus, estimators, backlash, temperature compensation |
+| Capture tab settings | – | – | Cooler, filter wheel, frame type, binning, gain and offset, dithering, abort, pause |
+| Property writes (`changeproperty`) | 53% | 57/108 | The writes behind the focuser and the capture settings, solving, the config agent |
+| Polar alignment widget | 45% | 16/30 | The error it draws, as no alignment runs |
+| Main window menus (`imagerwindow`) | 58% | 37/107 | See below |
 | Live stacking | 1% | 1/120 | Not tested |
 | Image inspector, SNR, image statistics | 0% | 0/84 | Not tested |
-| Image viewer | 49% | 41/83 | Zoom, the mouse actions, debayer, stretch presets, the inspection and SNR overlays |
+| Image viewer | 51% | 42/83 | Zoom, the mouse actions, debayer, stretch presets, the inspection and SNR overlays |
 | Image formats | – | – | XISF, TIFF, JPEG, DSLR RAW, debayering of the preview; only FITS is loaded |
 | Server list and the config dialog | 25–64% | 6/25, 8/16 | Adding, removing and connecting servers by hand, as the tests start fixed services; the config manager dialog |
 | File name template dialog, `coordconv.c` | 0% | 0/9, 0/5 | Not tested |
 
-The user actions that are not exercised:
+The menu actions of the main window that are not exercised:
 
-- **Telescope tab**, covered since by `67_telescope`, except solving (Solve & Sync, Solve & Center, precise goto,
-  polar alignment), the relative moves of a rotator, which the simulator does not have, and the joystick:
-  - mount goto, sync, park, home, the moves of the arrows, the rates, tracking
-  - Solve & Sync, Solve & Center, precise goto
-  - object search and custom objects
-  - dome, rotator, GPS and joystick
-- **Guider tab**, covered since by `65_guider`, except dithering and the guide log:
-  - calibrate, guide, preview and the star selection
-  - every guiding setting: PI, hysteresis, PPEC, MKGP and dithering
-  - the guide graphs
-- **Capture tab settings:** cooler, filter wheel, frame type, binning, gain and offset, dithering, abort, pause,
-  preview.
-- **Main window menus:**
-  - save image
-  - load, save and delete config
-  - ACL and log levels
-  - sounds
-  - preview modes, stretch and debayer options
-  - guide graph options
-  - live stack
-  - About and the User Guide
+- save image
+- load, save and delete config
+- ACL and log levels
+- sounds
+- preview modes, stretch and debayer options
+- guide graph options
+- live stack
+- About and the User Guide
 
 ## Where tests would pay off most
 
-1. ~~**Guider tab.**~~ Done in `65_guider`.
-2. ~~**Telescope tab.**~~ Done in `67_telescope`, except solving, which needs the solver indexes.
-3. **Image pipeline.** These need no server and fit as unit tests, like `download_name_test`:
+1. **Image pipeline.** These need no server and fit as unit tests, like `download_name_test`:
    - loading XISF, TIFF, JPEG and DSLR RAW
    - the stretcher
    - image statistics
    - SNR
    - live stacking
-4. **Focuser tab.** Autofocus with the focuser simulator.
-5. **Capture tab settings and main menu actions.** Cooler, filter, binning, abort, save image, loading and saving
+2. **Focuser tab.** Its settings and autofocus with the focuser simulator, in the way of `65_guider`.
+3. **Capture tab settings and main menu actions.** Cooler, filter, binning, abort, save image, loading and saving
    a config.
+4. **Solving from the Telescope tab.** Solve & Sync, Solve & Center and polar alignment, with the solver indexes.
 
 ## How to measure it again
 
