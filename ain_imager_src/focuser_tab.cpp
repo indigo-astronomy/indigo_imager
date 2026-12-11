@@ -539,6 +539,54 @@ void ImagerWindow::create_focuser_tab(QFrame *focuser_frame) {
 	m_focuser_reverse_select = new QComboBox();
 	misc_frame_layout->addWidget(m_focuser_reverse_select, misc_row, 2, 1, 2);
 	connect(m_focuser_reverse_select, QOverload<int>::of(&QComboBox::activated), this, &ImagerWindow::on_focuser_reverse_changed);
+
+	// object names, the tests find the widgets by them
+	m_focuser_select->setObjectName("FocuserSelect");
+	m_focus_position_label->setObjectName("FocuserPositionLabel");
+	m_focus_position->setObjectName("FocuserPosition");
+	m_focus_position_button->setObjectName("FocuserGoto");
+	m_focus_steps->setObjectName("FocuserSteps");
+	m_focusing_out_button->setObjectName("FocuserOut");
+	m_focusing_in_button->setObjectName("FocuserIn");
+	m_focusing_preview_button->setObjectName("FocuserPreview");
+	m_focusing_button->setObjectName("FocuserFocus");
+	m_focusing_abort_button->setObjectName("FocuserAbort");
+	m_focusing_progress->setObjectName("FocuserProgress");
+	m_temperature_compensation_frame->setObjectName("FocuserCompensationFrame");
+	m_focuser_temperature->setObjectName("FocuserTemperature");
+	m_temperature_compensation_cbox->setObjectName("FocuserAutoCompensation");
+	m_focus_graph_label->setObjectName("FocuserGraphLabel");
+	m_focus_graph->setObjectName("FocuserGraph");
+	m_contrast_stats_frame->setObjectName("FocuserContrastFrame");
+	m_contrast_label->setObjectName("FocuserContrastLabel");
+	m_bahtinov_stats_frame->setObjectName("FocuserBahtinovFrame");
+	m_bahtinov_label->setObjectName("FocuserBahtinovLabel");
+	m_hfd_stats_frame->setObjectName("FocuserHfdFrame");
+	m_HFD_label->setObjectName("FocuserHfdLabel");
+	m_FWHM_label->setObjectName("FocuserFwhmLabel");
+	m_drift_label->setObjectName("FocuserDriftLabel");
+	m_peak_label->setObjectName("FocuserPeakLabel");
+	m_focuser_exposure_time->setObjectName("FocuserExposure");
+	m_focus_estimator_select->setObjectName("FocuserEstimatorSelect");
+	m_focus_mode_select->setObjectName("FocuserModeSelect");
+	m_star_x->setObjectName("FocuserStarX");
+	m_star_y->setObjectName("FocuserStarY");
+	m_focus_star_count->setObjectName("FocuserStarCount");
+	m_focus_star_radius->setObjectName("FocuserStarRadius");
+	button->setObjectName("FocuserClearSelection");
+	m_initial_step_label->setObjectName("FocuserInitialStepLabel");
+	m_initial_step->setObjectName("FocuserInitialStep");
+	m_ucurve_step->setObjectName("FocuserUcurveStep");
+	m_final_step_label->setObjectName("FocuserFinalStepLabel");
+	m_final_step->setObjectName("FocuserFinalStep");
+	m_ucurve_samples->setObjectName("FocuserUcurveSamples");
+	m_focus_backlash->setObjectName("FocuserBacklash");
+	m_focus_stack->setObjectName("FocuserStack");
+	m_focus_bl_overshoot->setObjectName("FocuserBacklashOvershoot");
+	m_focuser_subframe_select->setObjectName("FocuserSubframeSelect");
+	m_focuser_temperature_compensation_steps->setObjectName("FocuserCompensationSteps");
+	m_focuser_failreturn_cbox->setObjectName("FocuserFailReturn");
+	m_focuser_reverse_select->setObjectName("FocuserReverseSelect");
 }
 
 void ImagerWindow::on_focus_estimator_selected(int index) {
@@ -644,6 +692,13 @@ void ImagerWindow::on_selection_changed(double value) {
 	m_FWHM_label->setText("n/a");
 	m_peak_label->setText("n/a");
 	m_drift_label->setText("n/a");
+	// the agent measures the star typed in, as the Guide tab does; an update from the agent does not come here
+	QtConcurrent::run([=]() {
+		char selected_agent[INDIGO_NAME_SIZE];
+		get_selected_imager_agent(selected_agent);
+		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
+		change_agent_star_selection(selected_agent);
+	});
 }
 
 void ImagerWindow::on_focuser_selection_radius_changed(int value) {

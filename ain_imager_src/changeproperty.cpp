@@ -302,7 +302,7 @@ void ImagerWindow::change_agent_guider_dithering_property(const char *agent) con
 }
 
 void ImagerWindow::change_agent_imager_dithering_property(const char *agent) const {
-	static double value = (double)m_dither_skip->value();
+	double value = (double)m_dither_skip->value();
 	indigo_change_number_property_1(nullptr, agent, AGENT_IMAGER_BATCH_PROPERTY_NAME, AGENT_IMAGER_BATCH_FRAMES_TO_SKIP_BEFORE_DITHER_ITEM_NAME, value);
 }
 

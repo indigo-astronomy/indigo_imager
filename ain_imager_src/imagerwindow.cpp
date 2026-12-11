@@ -548,6 +548,7 @@ ImagerWindow::ImagerWindow(QWidget *parent) : QMainWindow(parent) {
 	m_imager_viewer->setToolTip("No Image");
 	m_imager_viewer->setToolBarMode(ImageViewer::ToolBarMode::Visible);
 	m_form_layout->addWidget((QWidget*)m_imager_viewer, 85);
+	m_imager_viewer->setObjectName("ImagerViewer");
 	m_imager_viewer->setMinimumWidth(IMAGE_AREA_MIN_WIDTH);
 	m_imager_viewer->setStretch(conf.preview_stretch_level);
 	m_imager_viewer->setDebayer(conf.preview_bayer_pattern);

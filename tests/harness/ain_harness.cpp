@@ -367,8 +367,9 @@ static void run(const QString &line) {
 		if (index >= 0) combo->setCurrentIndex(index);
 		else out("ERROR no source " + arg);
 	} else if (cmd == "tab") {
-		// the tabs of the scheduler first: "Settings" is also a tab of the guider
+		// the tabs of the scheduler first when it is shown: "Settings" is also a tab of the Focus tab
 		QTabWidget *scheduler_tabs = qobject_cast<QTabWidget *>(named("SchedulerTabs"));
+		if (scheduler_tabs && !scheduler_tabs->isVisible()) scheduler_tabs = nullptr;
 		for (int i = 0; scheduler_tabs && i < scheduler_tabs->count(); i++) {
 			if (scheduler_tabs->tabText(i) == arg) {
 				// as a click: a click on the shown Tasks tab returns from the editor to the list
@@ -649,8 +650,14 @@ static void run(const QString &line) {
 			QStringList items;
 			for (int i = 0; i < list->count(); i++) items << list->item(i)->text();
 			shown = QString("count=%1 current='%2' items=[%3]").arg(list->count()).arg(list->currentItem() ? list->currentItem()->text() : QString(), items.join(" | "));
+		} else if (QCheckBox *box = qobject_cast<QCheckBox *>(widget)) {
+			// a check box can also be partly checked, while a change is underway
+			int state = box->checkState() == Qt::Checked ? 1 : box->checkState() == Qt::PartiallyChecked ? 2 : 0;
+			shown = QString("text=%1 checked=%2").arg(bare(box->text())).arg(state);
 		} else if (QAbstractButton *button = qobject_cast<QAbstractButton *>(widget)) {
 			shown = QString("text=%1 checked=%2").arg(bare(button->text())).arg(button->isChecked() ? 1 : 0);
+		} else if (QProgressBar *progress = qobject_cast<QProgressBar *>(widget)) {
+			shown = "text=" + progress->text();
 		} else {
 			// a view of an image: the size of the largest picture in its scene, 0x0 with none
 			QSize size(0, 0);

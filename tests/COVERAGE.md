@@ -1,14 +1,15 @@
 # Test coverage of AIN
 
 This is the line coverage of `ain_imager` from these tests. It was measured on 2026-12-11, on the `scheduler`
-branch after commit `5733ed0`, with the image pipeline unit test.
+branch after commit `1a3dca4`, with `66_focuser`.
 
 ## Summary
 
-The tests run **74%** of the lines of AIN: 18817 of 25374. Before the image pipeline unit test it was 63%:
-16019 of 25347. On 2026-12-10, before `65_guider` and `67_telescope`, it was 56%: 14069 of 25167.
+The tests run **76%** of the lines of AIN: 19368 of 25427. Before `66_focuser` it was 74%: 18817 of 25374.
+Before the image pipeline unit test it was 63%: 16019 of 25347. On 2026-12-10, before `65_guider` and
+`67_telescope`, it was 56%: 14069 of 25167.
 
-The suite passed: 13 cases and the 4 unit tests passed, and 3 cases were skipped. The skipped cases are
+The suite passed: 14 cases and the 4 unit tests passed, and 3 cases were skipped. The skipped cases are
 `50_solve_platesolver`, `60_solver_busy` and `95_platesolver_save_wcs`, because there was no test image and no
 solver indexes. Their solver paths are counted as not covered.
 
@@ -26,6 +27,7 @@ These cover:
 - the meridian flip
 - almost all of the scheduler
 - the Guide tab: its settings, preview, calibration and guiding
+- the Focus tab: the moves, its settings, a star, preview, the focusing loop, autofocus and Abort
 - the Telescope tab: the mount, objects, rotator, dome, site and GPS
 - the image pipeline: loading each image format, debayering, the stretch, the statistics, the SNR, the image
   inspector and live stacking
@@ -38,16 +40,17 @@ These cover:
 | Image inspector, SNR | 82–84% | all | 0% |
 | Scheduler panel (`SchedulerWidget`, `scheduler_tab`) | 90–99% | 120/130 | the same |
 | Task form and task editor | 91–98% | 74/76, 33/35 | the same |
+| Focus tab, focus graph | 96–100% | 37/41, 4/4 | 65%, 2/40 |
 | Guide tab | 90% | 68/80 | 62%, 5/80 |
 | Telescope tab | 90% | 77/95 | 56%, 3/95 |
 | Scheduler sky chart | 89% | 32/41 | the same |
 | Sequence parser, item model, `syncutils` | 88–100% | all or nearly all | the same |
 | Sequence tab | 84% | 8/10 | the same |
-| Property updates from the server (`handlepropertychange`) | 84% | 98/106 | 74%, 84/106 |
+| Property updates from the server (`handlepropertychange`) | 88% | 102/106 | 74%, 84/106 |
 | INDIGO client, property cache | 79–83% | 20/24, 9/10 | the same |
 | Custom objects (dialog, model) | 64–78% | 4/6, 7/7 | 25–54%, 2/6, 3/7 |
 | Solver tab | 74% | 16/27 | the same |
-| Capture tab | 73% | 19/54 | 71%, 17/54 |
+| Capture tab | 75% | 21/54 | 71%, 17/54 |
 
 Not covered in these areas:
 
@@ -59,6 +62,9 @@ Not covered in these areas:
   - selecting a star with a right click on the image
   - resetting the PPEC or MKGP model
   - the guide log
+- **Focus tab:**
+  - selecting a star with a right click on the image
+  - inverting the motion, as the focuser simulator has no such setting
 - **Telescope tab:**
   - solving: Solve & Sync, Solve & Center, precise goto, running polar alignment, which need the solver indexes
   - the relative moves of the rotator, as the simulator has none
@@ -70,12 +76,11 @@ Not covered in these areas:
 
 | Area | Lines | Functions | Not exercised |
 |---|---|---|---|
-| Focuser tab | 65% | 2/40 | Every user action: focus in and out, autofocus, estimators, backlash, temperature compensation |
 | Capture tab settings | – | – | Cooler, filter wheel, frame type, binning, gain and offset, dithering, abort, pause |
-| Property writes (`changeproperty`) | 53% | 57/108 | The writes behind the focuser and the capture settings, solving, the config agent |
+| Property writes (`changeproperty`) | 62% | 71/108 | The writes behind the capture settings, solving, the config agent |
 | Polar alignment widget | 45% | 16/30 | The error it draws, as no alignment runs |
-| Main window menus (`imagerwindow`) | 58% | 37/107 | See below |
-| Image viewer | 51% | 42/83 | Zoom, the mouse actions, debayer, stretch presets, the inspection and SNR overlays |
+| Main window menus (`imagerwindow`) | 59% | 37/107 | See below |
+| Image viewer | 52% | 43/83 | Zoom, the mouse actions, debayer, stretch presets, the inspection and SNR overlays |
 | Inspection and SNR overlays | 13% | 7/14, 1/4 | Drawing the results; the unit test checks the results only |
 | DSLR RAW | 62% | 3/4 | `dslr_raw_image_info` of a real camera file; the test has a DNG it makes |
 | Server list and the config dialog | 25–64% | 6/25, 8/16 | Adding, removing and connecting servers by hand, as the tests start fixed services; the config manager dialog |
@@ -94,11 +99,11 @@ The menu actions of the main window that are not exercised:
 
 ## Where tests would pay off most
 
-1. **Focuser tab.** Its settings and autofocus with the focuser simulator, in the way of `65_guider`.
-2. **Capture tab settings and main menu actions.** Cooler, filter, binning, abort, save image, loading and saving
+1. **Capture tab settings and main menu actions.** Cooler, filter, binning, abort, save image, loading and saving
    a config.
-3. **Image viewer.** Zoom, the mouse, the stretch and debayer menus and the overlays, with a preview from a file.
-4. **Solving from the Telescope tab.** Solve & Sync, Solve & Center and polar alignment, with the solver indexes.
+2. **Image viewer.** Zoom, the mouse, the stretch and debayer menus and the overlays, with a preview from a file.
+   Picking a star with a right click, for the Focus and the Guide tab.
+3. **Solving from the Telescope tab.** Solve & Sync, Solve & Center and polar alignment, with the solver indexes.
 
 ## How to measure it again
 
