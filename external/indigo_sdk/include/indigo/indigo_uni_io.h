@@ -154,6 +154,10 @@ INDIGO_EXTERN indigo_uni_handle *indigo_uni_open_file(const char *path, int log_
  */
 INDIGO_EXTERN indigo_uni_handle *indigo_uni_create_file(const char *path, int log_level);
 
+/** Open a file for appending, created when it does not exist; every write goes to the end of the file.
+ */
+INDIGO_EXTERN indigo_uni_handle *indigo_uni_append_file(const char *path, int log_level);
+
 #if !defined(INDIGO_CLIENT)
 
 /** Open serial connection with configuration string of the form "9600-8N1".
@@ -379,13 +383,17 @@ INDIGO_EXTERN const char* indigo_uni_home_folder(void);
 
 INDIGO_EXTERN const char *indigo_uni_config_folder(void);
 
-/** Create folder.
+/** Create folder including missing parent folders, the path may end with a separator and may contain repeated separators.
  */
 INDIGO_EXTERN bool indigo_uni_mkdir(const char *path);
 
 /** Remove file.
  */
 INDIGO_EXTERN bool indigo_uni_remove(const char *path);
+
+/** Remove empty folder.
+ */
+INDIGO_EXTERN bool indigo_uni_rmdir(const char *path);
 
 /** Check if path is readable.
  */
@@ -394,6 +402,11 @@ INDIGO_EXTERN bool indigo_uni_is_readable(const char *path);
 /** Check if path is writable.
  */
 INDIGO_EXTERN bool indigo_uni_is_writable(const char *path);
+
+/** Check if the folder is writable or can be created later: it exists and is writable, or its nearest existing ancestor is
+ a writable folder. Nothing is created.
+ */
+INDIGO_EXTERN bool indigo_uni_is_creatable(const char *path);
 
 /** Map the whole file read only into memory; returns its address and size, NULL if it can't be mapped. The pages are
  read from the file when they are first touched and belong to the page cache of the system.
@@ -420,6 +433,14 @@ INDIGO_EXTERN char *indigo_uni_getcwd();
  */
 
 INDIGO_EXTERN int indigo_uni_scandir(const char* folder, char ***list, bool (*filter)(const char *));
+
+/** Scan the tree under folder for files whose names match filter, at most max_depth folders below folder and at most
+ max_count files. The names are paths relative to folder with '/' as separator; the files of a folder come before those of
+ its subfolders. Hidden folders (starting with '.') and symbolic links to folders are not entered. Returns the count of
+ names in list, or -1 if folder can't be scanned; free each name and the list with indigo_safe_free().
+ */
+
+INDIGO_EXTERN int indigo_uni_scandir_tree(const char* folder, char ***list, bool (*filter)(const char *), int max_depth, int max_count);
 
 /** Compress with gzip.
  On return out_size is the size of the complete gzip stream, or 0 when compression failed or the stream does not fit out_size bytes.
