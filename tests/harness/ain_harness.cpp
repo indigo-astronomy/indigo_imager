@@ -748,6 +748,65 @@ static void run(const QString &line) {
 			return;
 		}
 		out("ERROR no combo " + arg);
+	} else if (cmd == "steps_menu" || cmd == "drop_line") {
+		// steps_menu EDITOR N: the context menu of the steps of the editor (SequenceEditor or SchedulerTaskEditor)
+		// opened between step N - 1 and step N, as the user right clicks the gap; popup_pick picks from it.
+		// drop_line EDITOR: where the line of the drop indicator is, against the steps
+		QString name = arg.section(' ', 0, 0);
+		int index = arg.section(' ', 1, 1).toInt();
+		QWidget *editor = named(name);
+		QWidget *sequence = nullptr;
+		if (editor && editor->inherits("IndigoSequence")) sequence = editor;
+		for (QWidget *widget : editor && !sequence ? editor->findChildren<QWidget *>() : QList<QWidget *>()) {
+			if (widget->inherits("IndigoSequence")) sequence = widget;
+		}
+		if (!sequence) {
+			out("ERROR no steps in " + name);
+			return;
+		}
+		QList<QWidget *> steps;
+		for (QWidget *widget : sequence->findChildren<QWidget *>()) {
+			if (widget->inherits("IndigoSequenceItem") && !widget->parentWidget()->inherits("IndigoSequenceItem") && !widget->isHidden()) steps.append(widget);
+		}
+		std::sort(steps.begin(), steps.end(), [](QWidget *a, QWidget *b) { return a->y() < b->y(); });
+		if (cmd == "drop_line") {
+			QFrame *line = nullptr;
+			for (QFrame *frame : sequence->findChildren<QFrame *>(QString(), Qt::FindDirectChildrenOnly)) {
+				if (frame->frameShape() == QFrame::HLine) line = frame;
+			}
+			if (!line || !line->isVisible()) {
+				out("DROP_LINE hidden");
+				return;
+			}
+			// the step the line is above, by the middle of the line
+			int y = line->geometry().center().y();
+			int above = steps.size();
+			for (int i = 0; i < steps.size(); i++) {
+				if (y < steps[i]->mapTo(sequence, QPoint(0, 0)).y() + steps[i]->height() / 2) {
+					above = i;
+					break;
+				}
+			}
+			// the colour it is drawn in, in the middle, and the colour beside it
+			QImage image = sequence->grab().toImage();
+			QPoint center = line->geometry().center();
+			QString drawn = QColor(image.pixel(center)).name();
+			QString beside = QColor(image.pixel(center.x(), line->geometry().top() - 2)).name();
+			out(QString("DROP_LINE before %1 height %2 colour %3 beside %4").arg(above).arg(line->height()).arg(drawn, beside));
+			return;
+		}
+		if (steps.isEmpty()) {
+			out("ERROR no steps in " + name);
+			return;
+		}
+		QPoint pos;
+		if (index <= 0) pos = steps[0]->mapTo(sequence, QPoint(steps[0]->width() / 2, -1));
+		else if (index >= steps.size()) pos = steps.last()->mapTo(sequence, QPoint(steps.last()->width() / 2, steps.last()->height() + 1));
+		else pos = steps[index]->mapTo(sequence, QPoint(steps[index]->width() / 2, -1));
+		QTimer::singleShot(0, sequence, [sequence, pos]() {
+			QContextMenuEvent event(QContextMenuEvent::Mouse, pos, sequence->mapToGlobal(pos));
+			QApplication::sendEvent(sequence, &event);
+		});
 	} else if (cmd == "sched_step_set" || cmd == "sched_step_delete") {
 		// the first number of a step of the task editor as a user types it: the step from 0, the
 		// value; or a click on the delete button of the step

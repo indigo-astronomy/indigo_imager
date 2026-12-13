@@ -35,6 +35,11 @@ sched_match() {	# extended regular expression, a SCHED line matches it
 	sched | grep -qE "$1"
 }
 
+drop_line_is() {	# editor, text: where the drop line of the steps is and its colour
+	ain_do drop_line "$1"
+	grep '^DROP_LINE' "$CASE_DIR/ain.out" | tail -1 | grep -qF "DROP_LINE $2"
+}
+
 state_is() {	# the whole text of the scheduler state, after its light
 	sched_match "^SCHED SchedulerState .*$1\$"
 }
@@ -252,6 +257,10 @@ ain_do sched_click New
 ain_do sched_open "$CASE_DIR/test.task"
 check "a task from a file is not in the scheduler" sched_has "SCHED EditorState Not in the scheduler"
 check "it is shown in the visual editor" sched_has "SCHED EditorMode visual"
+ain_do steps_menu SchedulerTaskEditor 1
+check "the context menu of the steps draws the line where the new step lands, as the Sequence tab does" wait_for 5 drop_line_is SchedulerTaskEditor "before 1 height 2 colour #404040 beside #202020"
+ain_do popup_close
+check "the line goes with the menu" wait_for 5 drop_line_is SchedulerTaskEditor hidden
 ain_do sched_click Submit
 check "the scheduler accepts it, the answer has the task ID" wait_for 10 added Test
 check "the task list shows it" wait_for 10 task_row Test "QUEUED \\|"
@@ -295,6 +304,10 @@ section "the Sequence tab runs its own sequence"
 ain_do tab Sequence
 ain_do loadseq "$CASE_DIR/ain.js"
 sleep 2
+ain_do steps_menu SequenceEditor 1
+check "the context menu of the Sequence tab draws the same line" wait_for 5 drop_line_is SequenceEditor "before 1 height 2 colour #404040 beside #202020"
+ain_do popup_close
+check "the line goes with the menu" wait_for 5 drop_line_is SequenceEditor hidden
 ain_do button Run
 check "it shows the progress of its run" wait_for 15 seq_has "SEQ SequenceSteps ok busy"
 check "and the end of it" wait_for 15 seq_has "SEQ SequenceStatus Complete"

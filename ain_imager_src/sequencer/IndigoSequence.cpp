@@ -147,6 +147,8 @@ IndigoSequence::IndigoSequence(QWidget *parent) : QWidget(parent), isEnabledStat
 	dropIndicator = new QFrame(this);
 	dropIndicator->setFrameShape(QFrame::HLine);
 	dropIndicator->setFrameShadow(QFrame::Sunken);
+	// a line of its own colour: the border of the frames of the style does not reach it in the task editor of the scheduler
+	dropIndicator->setStyleSheet("QFrame { border: none; border-radius: 0px; background-color: #404040; }");
 	dropIndicator->setVisible(false);
 
 	dragSourceWidget = nullptr;
