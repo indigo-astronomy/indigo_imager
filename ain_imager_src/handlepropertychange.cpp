@@ -3601,12 +3601,12 @@ void ImagerWindow::property_define(indigo_property* property, char *message) {
 			bool mount_not_loaded = true;
 			bool config_not_loaded = true;
 			bool scripting_not_loaded = true;
-			bool scheduler_not_loaded = false;	// only while the scheduler is enabled in Settings
+			bool scheduler_not_loaded = conf.scheduler_enabled;	// only while the scheduler is enabled in Settings
 
 			indigo_property *p = properties.get(property->device, "DRIVERS");
 			if (p) {
-				// the scheduler agent is loaded only by servers that have it
-				scheduler_not_loaded = conf.scheduler_enabled && indigo_get_item(p, "indigo_agent_scheduler") != nullptr && !indigo_get_switch(p, "indigo_agent_scheduler");
+				// as the other agents, by name: a server started with drivers on its command line does not list it
+				scheduler_not_loaded = conf.scheduler_enabled && !indigo_get_switch(p, "indigo_agent_scheduler");
 				imager_not_loaded = !indigo_get_switch(p, "indigo_agent_imager");
 				guider_not_loaded = !indigo_get_switch(p, "indigo_agent_guider");
 				mount_not_loaded = !indigo_get_switch(p, "indigo_agent_mount");

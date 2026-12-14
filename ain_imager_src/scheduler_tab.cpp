@@ -108,11 +108,12 @@ void ImagerWindow::show_scheduler_tab(bool show) {
 #endif
 }
 
-// like at the connection, only a server that has the agent loads it
+/* like at the connection, by name when the server does not list it: a server started
+   with drivers on its command line lists only those */
 void ImagerWindow::load_scheduler_agent(const QString &server) const {
 	QByteArray device = server.toUtf8();
 	indigo_property *p = properties.get(device.constData(), "DRIVERS");
-	if (p && indigo_get_item(p, "indigo_agent_scheduler") != nullptr && !indigo_get_switch(p, "indigo_agent_scheduler")) {
+	if (p && !indigo_get_switch(p, "indigo_agent_scheduler")) {
 		change_server_driver(server, "indigo_agent_scheduler", true);
 	}
 }

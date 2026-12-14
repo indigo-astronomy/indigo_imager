@@ -1,5 +1,5 @@
 # Settings > Enable scheduler: the Scheduler tab is shown only while it is on, turning it on
-# loads the Scheduler Agent on the servers that have it, turning it off never unloads it.
+# loads the Scheduler Agent on the connected servers, turning it off never unloads it.
 
 dump_lines() {	# the lines of a new dump of the main window
 	ain_do dump
@@ -178,23 +178,28 @@ stop_ain
 stop_server
 
 # ---------------------------------------------------------------------------
-section "a server without the agent"
-# a server started with drivers on its command line lists only those
+section "a server started with drivers on its command line"
+# it lists only those drivers, the agent is loaded by name as the other agents
 start_server indigo_agent_scripting indigo_ccd_simulator
 set_saved_scheduler 0
 start_ain
 check "the server is connected" wait_for 20 driver_is scripting ON
+sleep 2
+check "the Scheduler Agent is not loaded while the scheduler is off" agent_absent "Scheduler Agent"
 ain_do click Enable scheduler
 check "the switch is saved" wait_for 5 equals_saved 1
-sleep 3
-check "the agent is not loaded by name" agent_absent "Scheduler Agent"
-check "the tab is shown, saying there is no agent" tab_shown
+check "turned on, the agent is loaded by name" wait_for 15 agent_present "Scheduler Agent"
 ain_do tab Scheduler
-check "the panel has no agent" sched_has "SCHED SchedulerState No scheduler agent"
-ain_do sched_click New
-check "a task can still be written, to save it to a file" sched_has "SCHED TasksView editor"
-check "New is not disabled" bash -c "! grep -q '^DISABLED New' '$CASE_DIR/ain.out'"
-check "Ain still responds" ain_do sync
+check "the agent is found" wait_for 20 sched_has "SCHED SchedulerState Not started"
+stop_ain
+stop_server
+
+# ---------------------------------------------------------------------------
+section "a server started with drivers on its command line, the switch on"
+start_server indigo_agent_scripting indigo_ccd_simulator
+start_ain
+check "the agent is loaded by name at the connection" wait_for 20 agent_present "Scheduler Agent"
+check "the Scheduler tab is shown" tab_shown
 stop_ain
 stop_server
 
