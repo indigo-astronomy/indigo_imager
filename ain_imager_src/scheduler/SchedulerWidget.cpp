@@ -225,13 +225,13 @@ static int row_light(const QStringList& row) {
 	return SCHEDULER_ALERT;
 }
 
-/* a task is Busy while it runs, Ok when it is done, Alert when it failed, expired, has a script
+/* a task is Busy while it runs, Ok when it is done, Alert when it failed, expired, was aborted, has a script
    error or can never run */
 static int task_light(const QStringList& row) {
 	const QString& state = row[T_STATE];
 	if (state == "RUNNING") return SCHEDULER_BUSY;
 	if (state == "DONE") return SCHEDULER_OK;
-	if (state == "FAILED" || state == "EXPIRED" || row[T_FLAGS].contains("script error") || row[T_FLAGS].contains("unreachable")) return SCHEDULER_ALERT;
+	if (state == "FAILED" || state == "EXPIRED" || state == "ABORTED" || row[T_FLAGS].contains("script error") || row[T_FLAGS].contains("unreachable")) return SCHEDULER_ALERT;
 	return SCHEDULER_IDLE;
 }
 
@@ -793,9 +793,12 @@ void SchedulerWidget::buildControlPanel() {
 	m_abort_button = new QPushButton("Abort");
 	m_abort_button->setIcon(QIcon(":resource/stop.png"));
 	m_abort_button->setToolTip("Abort the running task at once, run the shutdown hook and stop");
+	m_abort_task_button = new QPushButton("Abort task");
+	m_abort_task_button->setIcon(QIcon(":resource/stop.png"));
+	m_abort_task_button->setToolTip("Abort only the running task and go on with the next one;\nthe task is not run again until it is reset or edited");
 	QHBoxLayout *buttons = new QHBoxLayout();
 	buttons->setContentsMargins(0, 0, 0, 0);
-	for (QPushButton *button : { m_start_button, m_pause_button, m_stop_button, m_abort_button }) {
+	for (QPushButton *button : { m_start_button, m_pause_button, m_stop_button, m_abort_task_button, m_abort_button }) {
 		button->setStyleSheet("min-width: 30px");
 		buttons->addWidget(button);
 	}
@@ -809,6 +812,7 @@ void SchedulerWidget::buildControlPanel() {
 	connect(m_stop_button, &QPushButton::clicked, this, [this]() {
 		send({ SchedulerRequest::switches1(selectedAgent(), P_START_PROCESS, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME) });
 	});
+	connect(m_abort_task_button, &QPushButton::clicked, this, &SchedulerWidget::abortTask);
 	connect(m_abort_button, &QPushButton::clicked, this, [this]() {
 		if (QMessageBox::question(m_control_panel, "Abort scheduler", "Abort the running task and stop the scheduler?") == QMessageBox::Yes) {
 			send({ SchedulerRequest::switches1(selectedAgent(), P_ABORT_PROCESS, AGENT_ABORT_PROCESS_ITEM_NAME) });
@@ -1330,6 +1334,7 @@ void SchedulerWidget::clearAgent() {
 	// the task of the editor was stored in the agent that is left
 	m_editor->forgetStoredTask();
 	m_properties.clear();
+	m_aborting_task = false;
 	m_rows.clear();
 	m_sequence_state = SchedulerProperty();
 	m_step_state = SchedulerProperty();
@@ -1406,6 +1411,7 @@ void SchedulerWidget::deleteProperty(const QString& device, const QString& name)
 		if (name.isEmpty()) {
 			// the agent is gone, or the host clears it
 			m_properties.clear();
+			m_aborting_task = false;
 			m_rows.clear();
 		} else {
 			m_properties.remove(name);
@@ -1460,6 +1466,11 @@ void SchedulerWidget::handleProperty(const SchedulerProperty& property) {
 	const QString& name = property.name;
 	if (name == P_TASKS || name == P_PLAN || name == P_HISTORY) {
 		m_rows[name] = view_rows(property);
+	}
+	if (name == P_ABORT_PROCESS) {
+		if (property.state != SCHEDULER_BUSY) m_aborting_task = false;
+		else if (property.on(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME)) m_aborting_task = true;
+		else if (property.on(AGENT_ABORT_PROCESS_ITEM_NAME)) m_aborting_task = false;
 	}
 	if (name == P_START_PROCESS || name == P_ABORT_PROCESS || name == P_PAUSE_PROCESS) {
 		updateState();
@@ -1825,7 +1836,10 @@ void SchedulerWidget::updateState() {
 	const SchedulerProperty start_process = m_properties.value(P_START_PROCESS);
 	bool busy = m_properties.contains(P_START_PROCESS) ? start_process.state == SCHEDULER_BUSY : state.state == SCHEDULER_BUSY;
 	bool stopping = busy && start_process.on(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME);
-	bool aborting = m_properties.value(P_ABORT_PROCESS).state == SCHEDULER_BUSY;
+	// ABORT stops the scheduler, ABORT_TASK only the running task
+	bool abort_busy = m_properties.value(P_ABORT_PROCESS).state == SCHEDULER_BUSY;
+	bool aborting = abort_busy && !m_aborting_task;
+	bool aborting_task = abort_busy && m_aborting_task;
 	bool paused = busy && isPaused();
 
 	// STATE of AGENT_SCHEDULER_CURRENT says what the scheduler does; an agent without it is read from its lights
@@ -1839,6 +1853,8 @@ void SchedulerWidget::updateState() {
 		text = "No scheduler agent";
 	} else if (aborting) {
 		text = "Aborting";
+	} else if (aborting_task) {
+		text = "Aborting the task";
 	} else if (scheduler_state == "IDLE") {
 		switch (state.state) {
 			case SCHEDULER_OK: text = "Stopped"; break;
@@ -1897,6 +1913,8 @@ void SchedulerWidget::updateState() {
 	m_start_button->setEnabled(connected && (!busy || stopping));
 	m_stop_button->setEnabled(connected && busy && !stopping && !aborting);
 	m_abort_button->setEnabled(connected && !aborting);
+	m_abort_task_button->setEnabled(canAbortTask());
+	m_abort_task_button->setVisible(m_properties.value(P_ABORT_PROCESS).item(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME) != nullptr);
 	// the pause is accepted from START to the stop
 	m_pause_button->setText(paused ? "Resume" : "Pause");
 	m_pause_button->setIcon(QIcon(paused ? ":resource/play.png" : ":resource/pause.png"));
@@ -2238,6 +2256,26 @@ void SchedulerWidget::deleteTask(const QString& id) {
 	send({ SchedulerRequest::text(selectedAgent(), P_DELETE_TASK, AGENT_SCHEDULER_DELETE_TASK_NAME_ITEM_NAME, id) });
 }
 
+/* ABORT_TASK while a task, not a hook, runs or is paused; the agent refuses it otherwise and says why */
+bool SchedulerWidget::canAbortTask() const {
+	if (selectedAgent().isEmpty() || !m_properties.contains(P_STATE)) return false;
+	const SchedulerProperty abort = m_properties.value(P_ABORT_PROCESS);
+	if (!abort.item(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME) || abort.state == SCHEDULER_BUSY) return false;
+	const SchedulerProperty current = m_properties.value(P_CURRENT);
+	if (current.text(AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME).isEmpty()) return false;
+	QString state = current.text(AGENT_SCHEDULER_CURRENT_STATE_ITEM_NAME);
+	return state.isEmpty() || state == "RUNNING" || state == "PAUSED";
+}
+
+void SchedulerWidget::abortTask() {
+	QString name = current_run(m_properties.value(P_CURRENT).text(AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME)).second;
+	QString question = QString("Abort the running task '%1'?\n\nThe scheduler goes on with the next task. "
+		"The task is not run again until you reset or edit it.").arg(name);
+	if (QMessageBox::question(this, "Abort task", question) == QMessageBox::Yes) {
+		send({ SchedulerRequest::switches1(selectedAgent(), P_ABORT_PROCESS, AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME) });
+	}
+}
+
 void SchedulerWidget::onTasksContextMenu(const QPoint& pos) {
 	QTreeWidgetItem *item = m_tasks->itemAt(pos);
 	if (!item) {
@@ -2254,6 +2292,10 @@ void SchedulerWidget::onTasksContextMenu(const QPoint& pos) {
 	menu.addAction("Save to file...", this, [this, name]() { saveTaskToFile(name); })->setEnabled(stored);
 	menu.addSeparator();
 	menu.addAction("Reset", this, [this, id]() { resetTask(id); });
+	bool running = task_of(current_run(m_properties.value(P_CURRENT).text(AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME)).first) == id;
+	if (running && m_properties.value(P_ABORT_PROCESS).item(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME)) {
+		menu.addAction("Abort", this, [this]() { abortTask(); })->setEnabled(canAbortTask());
+	}
 	menu.addSeparator();
 	QMenu *hooks = menu.addMenu("Use as hook");
 	hooks->setEnabled(stored);

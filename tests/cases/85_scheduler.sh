@@ -1018,6 +1018,54 @@ check "the reason is shown, nothing runs" sched_has_all "SCHED SchedulerReason W
 ain_do sched_click "Abort the running task at once, run the shutdown hook and stop"
 check "the scheduler is aborted" wait_for 30 sched_has "SCHED SchedulerState Stopped"
 
+section "the running task is aborted, the scheduler goes on"
+abort_task_disabled() {	# the Abort task button refuses a click
+	local before
+	before=$(grep -cxF "DISABLED Abort task" "$CASE_DIR/ain.out")
+	ain_do sched_click "Abort task"
+	[ "$(grep -cxF "DISABLED Abort task" "$CASE_DIR/ain.out")" -gt "$before" ]
+}
+abort_process_ok() {
+	equals "$(state_of 'Scheduler Agent.AGENT_ABORT_PROCESS')" OK
+}
+long_aborted_runs() {	# the aborted runs of Long in the history
+	sched | grep -cE "^SCHED SchedulerHistory .* \| Long \| task \| [^|]+ \| ABORTED \|"
+}
+more_aborted_runs() {	# count before
+	[ "$(long_aborted_runs)" -gt "$1" ]
+}
+ain_do sched_click New
+ain_do sched_open "$CASE_DIR/long.task"
+ain_do sched_click Submit
+check "Long is stored again" wait_for 10 task_row Long "QUEUED \\|"
+ain_do tab Tasks
+check "Abort task is disabled while the scheduler is stopped" abort_task_disabled
+ain_do sched_click Start
+check "Long runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
+check "the state says a task runs" wait_for 10 state_is "Running"
+aborted_before=$(long_aborted_runs)
+ain_do answer Yes
+ain_do sched_click "Abort task"
+check "Abort task asks first, naming the task" wait_for 5 last_question_is "Abort the running task 'Long'?"
+check "the task is aborted and stays so" wait_for 30 task_row Long "ABORTED \\|"
+check "through ABORT_TASK of the agent, which ends Ok" wait_for 10 abort_process_ok
+check "the scheduler goes on and waits for the next task" wait_for 30 state_is "Waiting for a task"
+check "it is still started" equals "$(state_of 'Scheduler Agent.AGENT_START_PROCESS')" BUSY
+check "Abort task is disabled as no task runs" abort_task_disabled
+check "the history has the aborted run" wait_for 10 more_aborted_runs "$aborted_before"
+ain_do sched_menu Long
+ain_do popup_pick Reset
+check "Reset of the aborted task runs it again" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
+check "the state says a task runs again" wait_for 10 state_is "Running"
+ain_do answer Yes
+ain_do sched_menu Long
+ain_do popup_pick Abort
+check "Abort of the context menu of the running task aborts it" wait_for 30 task_row Long "ABORTED \\|"
+check "the scheduler goes on again" wait_for 30 state_is "Waiting for a task"
+ain_do answer Yes
+ain_do sched_click "Abort the running task at once, run the shutdown hook and stop"
+check "the scheduler is aborted" wait_for 30 sched_has "SCHED SchedulerState Stopped"
+
 check "every task file was opened in the editor the user sees" bash -c "! grep -qE '^(HIDDEN open|ERROR no scheduler)' '$CASE_DIR/ain.out'"
 
 stop_ain

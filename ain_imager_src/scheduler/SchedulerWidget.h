@@ -145,6 +145,8 @@ private:
 	void updateUnsavedBar();
 	void resetTask(const QString& id);
 	void deleteTask(const QString& id);
+	void abortTask();
+	bool canAbortTask() const;
 	void saveTaskToFile(const QString& name);
 	void send(const QList<SchedulerRequest>& requests);
 	void sendTask(const QString& property, const QString& text);
@@ -155,6 +157,7 @@ private:
 	QPushButton *m_pause_button;
 	QPushButton *m_stop_button;
 	QPushButton *m_abort_button;
+	QPushButton *m_abort_task_button;
 	QLabel *m_state_label;
 	QLabel *m_current_label;
 	QLabel *m_reason_label;
@@ -225,6 +228,8 @@ private:
 	// the progress shows the last task the scheduler ran, from the start of its sequence to its end
 	QString m_progress_current;
 	bool m_progress_shown = false;
+	// AGENT_ABORT_PROCESS is Busy for ABORT and ABORT_TASK alike, the item on in its first Busy update says which
+	bool m_aborting_task = false;
 	bool m_task_started = false;
 	bool m_task_finished = false;
 	// the last percentage of AGENT_SCHEDULER_TASK_PROGRESS while the task ran
