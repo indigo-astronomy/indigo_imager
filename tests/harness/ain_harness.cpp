@@ -243,6 +243,11 @@ static void sched_dump() {
 		QComboBox *combo = qobject_cast<QComboBox *>(named(name));
 		if (combo && !combo->isHidden()) out(QString("SCHED %1 %2 %3").arg(name, combo->currentData().toString(), combo->isEnabled() ? "on" : "off"));
 	}
+	// the observation data switches by their item names, a hidden one is not in it
+	for (const char *item : { "OBJECT", "FITS", "FOLDER", "PROJECT" }) {
+		QCheckBox *check = qobject_cast<QCheckBox *>(named(QString("SchedulerData_") + item));
+		if (check && !check->isHidden()) out(QString("SCHED Data %1 %2").arg(item, check->isChecked() ? "on" : "off"));
+	}
 	// the base subfolder of the task folders: its label, its text and its placeholder
 	QLabel *data_dir_label = qobject_cast<QLabel *>(named("SchedulerDataDirLabel"));
 	QLineEdit *data_dir = qobject_cast<QLineEdit *>(named("SchedulerDataDir"));

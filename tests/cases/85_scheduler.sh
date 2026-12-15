@@ -558,6 +558,16 @@ check "the night limit is kept" equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_
 check "the data switches are kept" equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_DATA' OBJECT)$(item 'Scheduler Agent.AGENT_SCHEDULER_DATA' FOLDER)" ONOFF
 check "the page shows the settings of the agent" sched_has_all "SCHED Setting IDLE_CHECK_INTERVAL 30 on" "SCHED Setting SETTING_WEIGHT 1.0 on" "SCHED Setting VISIBILITY_FLIP_PENALTY 10 on" "SCHED Setting NIGHT_START_OFFSET 0 on" "SCHED SchedulerStrategy COMPACT on" "SCHED SchedulerSafetyMissing SAFE on" "SCHED Setting SAFE_DELAY 10.0 on" "SCHED Setting MIN_ALTITUDE 20 on" "SCHED Setting MAX_ALTITUDE 90 on" "SCHED Setting LOOKAHEAD_WEIGHT 1.0 on" "SCHED Setting LOOKAHEAD_NIGHTS 30 on"
 check "every setting has its place" equals "$(sched | grep -c '^SCHED Setting ')" 16
+data_is() {	# item, ON or OFF
+	equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_DATA' "$1")" "$2"
+}
+check "the page shows the data switches of the agent" sched_has_all "SCHED Data OBJECT on" "SCHED Data FITS on" "SCHED Data FOLDER off" "SCHED Data PROJECT off"
+ain_do toggle SchedulerData_PROJECT on
+check "the folder per project is sent" wait_for 10 data_is PROJECT ON
+check "and the other data switches are kept" equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_DATA' OBJECT)$(item 'Scheduler Agent.AGENT_SCHEDULER_DATA' FITS)$(item 'Scheduler Agent.AGENT_SCHEDULER_DATA' FOLDER)" ONONOFF
+check "the page shows it" wait_for 10 sched_has "SCHED Data PROJECT on"
+ain_do toggle SchedulerData_PROJECT off
+check "and it is turned off again" wait_for 10 data_is PROJECT OFF
 check "the sky conditions settings are shown with the values of the agent" sched_has_all "SCHED Setting CONDITIONS_HOLD 10.0 on" "SCHED Setting CONDITIONS_STALE 10 on"
 check "the estimate overheads are not settings any more" sched_lacks "SCHED Setting FRAME_OVERHEAD"
 setting_is() {	# item, value

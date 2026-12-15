@@ -92,6 +92,10 @@
 #define P_HISTORY          AGENT_SCHEDULER_HISTORY_PROPERTY_NAME
 #define P_CLEAR_HISTORY    AGENT_SCHEDULER_CLEAR_HISTORY_PROPERTY_NAME
 #define P_PLAN             AGENT_SCHEDULER_PLAN_PROPERTY_NAME
+// not in the INDIGO SDK of Ain yet
+#ifndef AGENT_SCHEDULER_DATA_PROJECT_ITEM_NAME
+#define AGENT_SCHEDULER_DATA_PROJECT_ITEM_NAME "PROJECT"
+#endif
 #define P_SAFETY_MISSING   AGENT_SCHEDULER_SAFETY_MISSING_PROPERTY_NAME
 
 static const char *hook_items[][2] = {
@@ -1155,7 +1159,7 @@ QWidget *SchedulerWidget::buildSettingsPage() {
 	int row = 0;
 
 	addSection(layout, &row, "Observation data:");
-	for (const char *item : { AGENT_SCHEDULER_DATA_OBJECT_ITEM_NAME, AGENT_SCHEDULER_DATA_FITS_ITEM_NAME, AGENT_SCHEDULER_DATA_FOLDER_ITEM_NAME }) {
+	for (const char *item : { AGENT_SCHEDULER_DATA_OBJECT_ITEM_NAME, AGENT_SCHEDULER_DATA_FITS_ITEM_NAME, AGENT_SCHEDULER_DATA_FOLDER_ITEM_NAME, AGENT_SCHEDULER_DATA_PROJECT_ITEM_NAME }) {
 		QCheckBox *check = new QCheckBox();
 		check->setObjectName(QString("SchedulerData_") + item);
 		connect(check, &QCheckBox::clicked, this, [this]() {
@@ -1175,6 +1179,11 @@ QWidget *SchedulerWidget::buildSettingsPage() {
 	m_data[AGENT_SCHEDULER_DATA_OBJECT_ITEM_NAME]->setText("Task name as object name");
 	m_data[AGENT_SCHEDULER_DATA_FITS_ITEM_NAME]->setText("Task FITS keywords (SCHTASK, SCHRUN, SCHNIGHT...)");
 	m_data[AGENT_SCHEDULER_DATA_FOLDER_ITEM_NAME]->setText("Folder per task (in the base subfolder)");
+	m_data[AGENT_SCHEDULER_DATA_PROJECT_ITEM_NAME]->setText("Folder per project (named after @project, the task folder inside it)");
+	m_data[AGENT_SCHEDULER_DATA_PROJECT_ITEM_NAME]->setToolTip(
+		"Every task with @project saves into a subfolder named after its project;\n"
+		"with Folder per task too, the task folder is inside it: <project>/<task>.\n"
+		"A task without @project gets no project folder.");
 	m_data_dir = new QLineEdit();
 	m_data_dir->setObjectName("SchedulerDataDir");
 	m_data_dir->setPlaceholderText("scheduler/%-N");
