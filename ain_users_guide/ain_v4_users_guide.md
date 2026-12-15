@@ -1,7 +1,7 @@
 # Ain INDIGO Imager - Users Guide
 *(Ain Imager v.4.0)*
 
-Revision: 10.12.2026 (draft)
+Revision: 15.12.2026 (draft)
 
 Author: **Rumen G.Bogdanovski**
 
@@ -511,10 +511,26 @@ The drop-down menu at the top lists all available *Scheduler Agents*.
 - **Start** runs the startup hook and starts scheduling the tasks. Pressing **Start** while the scheduler is stopping after the running task keeps it running.
 - **Pause** pauses the running task before its next operation and starts nothing new until **Resume** is pressed. The unsafe, night end and shutdown hooks still run.
 - **Stop** lets the running task finish, then runs the shutdown hook and stops.
+- **Abort task** aborts only the running task, and the scheduler goes on with the next one (asks for confirmation). The aborted task is not run again until it is reset or edited. It is available only while a task runs, not while a hook runs.
 - **Abort** aborts the running task at once, runs the shutdown hook and stops (asks for confirmation).
 
 ##### Status
-- **Scheduler** - the state of the scheduler with a LED: "Not started", "Running", "Paused", "Stopping after the running task", "Aborting", "Stopped" or "Stopped, see the log" (in case of a problem).
+- **Scheduler** - the state of the scheduler, as the *Scheduler Agent* reports it, with a LED:
+
+  | State | LED | Meaning |
+  |---|---|---|
+  | Not started | grey | The scheduler has not run since the agent was loaded. |
+  | Starting a task | yellow | A task is being started. |
+  | Running | yellow | A task is running. |
+  | Running a hook | yellow | A hook is running. |
+  | Waiting for a task | yellow | Started, but no task runs: no task can run now, a planned run waits for its time, or another sequence is running. **Waiting** below tells why. |
+  | Standby, waiting for a task | yellow | As above, but the equipment is put away by the **Idle** or **Night end** hook. |
+  | Holding, unsafe conditions | red | The conditions are unsafe and nothing runs until they are safe again. |
+  | Paused | yellow | Paused with **Pause**. |
+  | Stopping, Stopping after the running task | yellow | The scheduler is stopping: it waits for the running task (after **Stop**) or runs the shutdown hook. |
+  | Aborting, Aborting the task | yellow | **Abort** or **Abort task** was pressed and the task is being stopped. |
+  | Stopped | green | The scheduler stopped normally. |
+  | Stopped, see the log | red | The scheduler was aborted or stopped because of a problem. |
 - **Running** - the name and the run ID of the running task. The run ID consists of the task ID and the run number, e.g. "#3.2" is the second run of task #3.
 - **Waiting** - the reason why no task is running, for example the darkness or the altitude of the targets.
 - **Next** - the next run in the night plan with its start and end time in UTC.
@@ -545,7 +561,7 @@ If the site is not known, the chart shows a message that the *Mount Agent* of th
 
 The tasks are listed as cards in the order they were added. Each card shows the state LED, the name, the task ID and the state of the task. The second line shows the priority, the number of done and requested runs, the retries left, the expected duration and the time of the next run. The third line, in italics, shows why the task can not run now, if this is the case. The tool-tip of a card shows all the details.
 
-The state LED is **yellow** for the running task, **green** for a finished task, **red** for a failed or expired task or for a task that can never run, and **grey** otherwise.
+The state LED is **yellow** for the running task, **green** for a finished task, **red** for a failed, expired or aborted task or for a task that can never run, and **grey** otherwise. A task aborted with **Abort task** is not run again until it is reset or edited.
 
 Selecting a task selects its run in the **Night plan** and highlights its target in the chart. **Escape**, a click below the cards or **Control + Click** clears the selection. **Double-Click** on a task opens it in the task editor.
 
@@ -559,7 +575,7 @@ The buttons below the list:
 - **Reset all** - resets the counters of every task, except the running one.
 - **All** (trash icon) - deletes every task except the hook tasks. It is available only when the scheduler is stopped.
 
-**Right-Click** on a task opens a menu with **Edit**, **Save to file...**, **Reset**, **Use as hook** and **Delete**:
+**Right-Click** on a task opens a menu with **Edit**, **Save to file...**, **Reset**, **Use as hook** and **Delete**. For the running task it also has **Abort**, the same as the **Abort task** button:
 
 ![](images_v4/scheduler_task_menu.png)
 
@@ -679,6 +695,7 @@ All changes on the **Hooks** and **Settings** tabs are sent to the agent immedia
   - **Task name as object name** - the task name is used as the object name of the frames.
   - **Task FITS keywords** - the frames get the task name, the run and the night in the FITS keywords SCHTASK, SCHRUN and SCHNIGHT.
   - **Folder per task** - the frames of each task are saved in their own folder (see below).
+  - **Folder per project** - the frames of each task with a project (set on the **Extra** page of the task editor) are saved in a folder named after the project. With **Folder per task** too, the task folder is inside the project folder.
   - **Base subfolder** - the folder of the task folders, relative to the folder of the *Imager Agent*. It can use placeholders, like "%-N" for the night. Empty puts the task folders directly into the folder of the *Imager Agent*.
 - **Task selection** - the **Strategy**: **Compact** starts the best task as soon as one can run and fills the night from dusk; **Best visibility** plans the whole night and places the runs where their targets stand highest. The weights fine-tune the selection; see the [INDIGO Scheduler Agent - User Guide](https://github.com/indigo-astronomy/indigo/blob/master/indigo_docs/INDIGO_SCHEDULER_GUIDE.md) for details.
 - **Target altitude** - the global minimum and maximum altitude for all targets. The altitude of a task can only raise the minimum.
@@ -688,7 +705,9 @@ All changes on the **Hooks** and **Settings** tabs are sent to the agent immedia
 - **Task duration estimate** - the time counted for each operation (focusing, slewing, calibration, etc.) and the overheads per frame and per operation, used to estimate the duration of a task without `@duration`.
 
 ### Where the Data Goes
-The images of the scheduler tasks are saved on the server by the *Imager Agent*. With **Folder per task**, each task gets its own folder, named after the task (or after its **Folder** field), inside the **Base subfolder**. A task can also choose a folder with the **Set Subdirectory (on server)** step. When the images are downloaded from the [Remote Images Tab](#remote-images-tab), the same subfolders are created inside the local folder of the night in the data directory.
+The images of the scheduler tasks are saved on the server by the *Imager Agent*. With **Folder per task**, each task gets its own folder, named after the task (or after its **Folder** field), inside the **Base subfolder**. With **Folder per project**, the tasks of a project are saved in a folder named after the project, and with both, each task gets its own folder inside the project folder, for example "scheduler/2026-11-20/SURVEY-7/M31 LRGB". A task without a project gets no project folder.
+
+The *Imager Agent* lists the images for download only in the folders at most 4 levels deep. The task folder is one level and the project and task folders together are two, so keep the **Base subfolder** at most 3 levels deep with **Folder per task** alone, and at most 2 levels deep with both. The default, "scheduler/%-N", is 2 levels deep. A task can also choose a folder with the **Set Subdirectory (on server)** step. When the images are downloaded from the [Remote Images Tab](#remote-images-tab), the same subfolders are created inside the local folder of the night in the data directory.
 
 ## Focusing
 Focusing is a feature of the *Imager Agent* and it works with the selected imager agent.
