@@ -957,6 +957,9 @@ task_count() {	# the rows of the task list
 planned_by_start() {	# the planned tasks of the task list are in the order of their start, the NEXT column
 	sched | grep -E '^SCHED SchedulerTasks #[0-9]+ \| [^|]+ \| PLANNED \|' | awk -F ' \\| ' '{ print $9 }' | sort -c
 }
+groups_are() {	# the headers of the task list, separated by "|", empty when there are none
+	[ "$(sched | sed -n 's/^SCHED SchedulerTasksGroup //p' | paste -sd '|')" = "$1" ]
+}
 task_order_is() {	# extended regular expression, the names of the task list in its order, separated by spaces
 	sched | grep -E '^SCHED SchedulerTasks #[0-9]+ \|' | awk -F ' \\| ' '{ print $2 }' | paste -sd ' ' | grep -qE "$1"
 }
@@ -1021,8 +1024,11 @@ ain_do sched_combo ID State
 check "State is chosen" sched_has "SCHED SchedulerTasksOrder State | ID, State"
 check "by state the running task is first, the planned ones next and the hook task last" task_order_is '^Long (One Two|Two One) Park$'
 check "the planned ones by their start" planned_by_start
+check "by state the groups have headers with their counts, in order" groups_are 'Running & planned (3)|Hooks (1)'
+ain_do shot "$CASE_DIR/tasks_by_state.png"
 ain_do sched_combo State ID
 check "by ID again" task_order_is '^Park One Two Long$'
+check "by ID there are no group headers" groups_are ''
 ain_do shot "$CASE_DIR/tasks.png"
 all_tasks "Delete all..."
 check "Delete all is refused while the scheduler runs" wait_for 10 log_has "Tasks can be deleted all at once only while the scheduler is stopped"

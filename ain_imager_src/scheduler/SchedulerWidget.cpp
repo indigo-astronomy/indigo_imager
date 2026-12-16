@@ -194,7 +194,8 @@ enum SchedulerRole {
 	ROLE_KEY = Qt::UserRole,	// the ID of the row, "#12" for a task, "#12.3" for a run, "E17" for an event: the selection is kept by it
 	ROLE_LIGHT = Qt::UserRole + 2,	// SchedulerState
 	ROLE_TASK = Qt::UserRole + 3,	// the task ID of the row, "#12", empty for an event: the lists select the same task
-	ROLE_NAME = Qt::UserRole + 4	// the task name
+	ROLE_NAME = Qt::UserRole + 4,	// the task name
+	ROLE_HEADER = Qt::UserRole + 5	// true for the header of a group of tasks, a caption and no task
 };
 
 /* "#12.3" is a run of the task "#12", "E17" an event of no task */
@@ -285,6 +286,9 @@ public:
 
 	QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
 		QFontMetrics metrics(option.font);
+		if (index.data(ROLE_HEADER).toBool()) {
+			return QSize(200, HEADER_GAP + metrics.height() + 2 * MARGIN_Y);
+		}
 		// an event that ended has no details, its reason is the second line
 		int lines = reason(index).isEmpty() || !hasDetails(index) ? 2 : 3;
 		// below the bar as much room as on the right of the card
@@ -293,6 +297,10 @@ public:
 	}
 
 	void paint(QPainter *painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+		if (index.data(ROLE_HEADER).toBool()) {
+			paintHeader(painter, option, index);
+			return;
+		}
 		painter->save();
 		painter->setRenderHint(QPainter::Antialiasing, true);
 		painter->setFont(option.font);
@@ -456,6 +464,29 @@ private:
 	static const int PADDING_X = 6;
 	static const int PADDING_Y = 4;
 	static const int LINE_GAP = 1;
+	static const int HEADER_GAP = 10;
+
+	/* the header of a group: its name and count in bold capitals, a rule up to the right edge */
+	static void paintHeader(QPainter *painter, const QStyleOptionViewItem& option, const QModelIndex& index) {
+		painter->save();
+		painter->fillRect(option.rect, option.palette.color(QPalette::Base));
+		QFont font = option.font;
+		font.setBold(true);
+		font.setCapitalization(QFont::AllUppercase);
+		painter->setFont(font);
+		QRect text = option.rect.adjusted(MARGIN_X + PADDING_X, HEADER_GAP, -MARGIN_X, -MARGIN_Y);
+		QString caption = index.data(Qt::DisplayRole).toString();
+		// a header has no flags, so the view gives it the disabled colours: the text of the cards instead
+		painter->setPen(option.palette.color(QPalette::Active, QPalette::Text));
+		painter->drawText(text, Qt::AlignLeft | Qt::AlignVCenter, caption);
+		int rule_left = text.left() + QFontMetrics(font).horizontalAdvance(caption) + 10;
+		QColor rule = option.palette.color(QPalette::Active, QPalette::Text);
+		rule.setAlpha(110);
+		painter->setPen(QPen(rule, 1));
+		int y = text.center().y() + 1;
+		if (rule_left < text.right()) painter->drawLine(rule_left, y, text.right(), y);
+		painter->restore();
+	}
 
 	/* the colors of the cards are the state backgrounds of the widgets of Ain */
 	static QColor cardColor(int light) {
@@ -609,13 +640,30 @@ static QTreeWidget *makeList(const QStringList& columns, SchedulerCardDelegate::
 
 /* rebuilds a list from the rows of a text table, in the columns of the list, keeping the selected
    and the visible row; the rows of a task have its ID and name in these columns */
-static void fillList(QTreeWidget *list, const QList<QStringList>& rows, int idColumn, int nameColumn, int (*light)(const QStringList&)) {
+static void fillList(QTreeWidget *list, const QList<QStringList>& rows, int idColumn, int nameColumn, int (*light)(const QStringList&), QString (*group)(const QStringList&) = nullptr) {
 	QString selected = list->property("selectedName").toString();
 	int scroll = list->verticalScrollBar() ? list->verticalScrollBar()->value() : 0;
 	list->setProperty("rebuilding", true);
 	list->clear();
 	QTreeWidgetItem *current = nullptr;
+	// the rows of a group follow each other, its header comes first with the count of its rows
+	QTreeWidgetItem *header = nullptr;
+	int in_group = 0;
+	auto end_group = [&]() {
+		if (header) header->setText(0, QString("%1 (%2)").arg(header->text(0)).arg(in_group));
+	};
 	for (const QStringList& columns : rows) {
+		if (group && (!header || header->data(0, ROLE_KEY).toString() != group(columns))) {
+			end_group();
+			header = new QTreeWidgetItem(QStringList(group(columns)));
+			header->setData(0, ROLE_HEADER, true);
+			header->setData(0, ROLE_KEY, group(columns));
+			// a caption: no selection, no activation, no context menu, the keys pass over it
+			header->setFlags(Qt::NoItemFlags);
+			list->addTopLevelItem(header);
+			in_group = 0;
+		}
+		in_group++;
 		QTreeWidgetItem *row = new QTreeWidgetItem(columns);
 		QString id = columns.value(idColumn);
 		int state = light(columns);
@@ -637,6 +685,7 @@ static void fillList(QTreeWidget *list, const QList<QStringList>& rows, int idCo
 			current = row;
 		}
 	}
+	end_group();
 	if (current) {
 		list->setCurrentItem(current);
 	}
@@ -1987,6 +2036,13 @@ static int task_group(const QString& state) {
 	return groups.value(state, 2);
 }
 
+/* the name of the group of a task when the list is ordered by state */
+static QString task_group_name(const QStringList& row) {
+	// the running task heads the planned ones in one group, as what goes on tonight
+	static const QStringList names = { "Running & planned", "Running & planned", "Queued", "Unplanned", "Held back", "Hooks", "Finished" };
+	return names.value(task_group(row.value(T_STATE)));
+}
+
 /* the rows by group, in a group by the planned start, the ones without a start after those, then by task ID */
 static QList<QStringList> tasks_by_state(QList<QStringList> rows) {
 	std::stable_sort(rows.begin(), rows.end(), [](const QStringList& a, const QStringList& b) {
@@ -2009,7 +2065,11 @@ void SchedulerWidget::setTasksByState(bool by_state) {
 
 void SchedulerWidget::updateTasks() {
 	const QList<QStringList> rows = m_rows.value(P_TASKS);
-	fillList(m_tasks, m_tasks_by_state ? tasks_by_state(rows) : rows, T_ID, T_NAME, task_light);
+	if (m_tasks_by_state) {
+		fillList(m_tasks, tasks_by_state(rows), T_ID, T_NAME, task_light, task_group_name);
+	} else {
+		fillList(m_tasks, rows, T_ID, T_NAME, task_light);
+	}
 	updateHookChoices();
 }
 
@@ -2233,6 +2293,9 @@ QString SchedulerWidget::selectedTask() const {
 
 void SchedulerWidget::onTaskActivated(QTreeWidgetItem *item, int column) {
 	Q_UNUSED(column);
+	if (item->data(0, ROLE_HEADER).toBool()) {
+		return;
+	}
 	editTask(item->data(0, ROLE_TASK).toString(), item->data(0, ROLE_NAME).toString());
 }
 
@@ -2356,7 +2419,7 @@ void SchedulerWidget::abortTask() {
 
 void SchedulerWidget::onTasksContextMenu(const QPoint& pos) {
 	QTreeWidgetItem *item = m_tasks->itemAt(pos);
-	if (!item) {
+	if (!item || item->data(0, ROLE_HEADER).toBool()) {
 		return;
 	}
 	m_tasks->setCurrentItem(item);

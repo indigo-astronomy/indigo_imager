@@ -312,6 +312,11 @@ static void sched_dump() {
 	for (const char *name : { "SchedulerTasks", "SchedulerPlan", "SchedulerHistory" }) {
 		QTreeWidget *tree = qobject_cast<QTreeWidget *>(named(name));
 		for (int i = 0; tree && i < tree->topLevelItemCount(); i++) {
+			// the header of a group of the task list ordered by state, a caption and no row
+			if (tree->topLevelItem(i)->data(0, Qt::UserRole + 5).toBool()) {
+				out(QString("SCHED %1Group %2").arg(name, tree->topLevelItem(i)->text(0)));
+				continue;
+			}
 			QStringList columns;
 			for (int c = 0; c < tree->columnCount(); c++) columns << tree->topLevelItem(i)->text(c);
 			out(QString("SCHED %1 %2").arg(name, columns.join(" | ")));
