@@ -263,7 +263,7 @@ ain_do popup_close
 check "the line goes with the menu" wait_for 5 drop_line_is SchedulerTaskEditor hidden
 ain_do sched_click Submit
 check "the scheduler accepts it, the answer has the task ID" wait_for 10 added Test
-check "the task list shows it" wait_for 10 task_row Test "QUEUED \\|"
+check "the task list shows it" wait_for 10 task_row Test "PLANNED \\|"
 check "the editor now edits the stored task" sched_has "SCHED SchedulerEditorTitle Test"
 check "and says it is the one in the scheduler" sched_has "SCHED EditorState Same as in the scheduler"
 ain_do sched_page Text
@@ -293,7 +293,7 @@ check "the forms refuse it and say why" sched_has "SCHED EditorMode text"
 check "the status is short" sched_has "SCHED SchedulerEditorStatus Can not parse task"
 check "the reason is in the log" wait_for 10 log_has "Task editor: Task can not be parsed, edit it as text:"
 ain_do sched_click Submit
-check "it is stored" wait_for 10 task_row Code "QUEUED \\|"
+check "it is stored" wait_for 10 task_row Code "PLANNED \\|"
 ain_do tab Tasks
 ain_do sched_select Code
 ain_do answer Yes
@@ -416,7 +416,7 @@ ain_do tab Tasks
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/capture.task"
 ain_do sched_click Submit
-check "the scheduler accepts it" wait_for 10 task_row Capture "QUEUED \\|"
+check "the scheduler accepts it" wait_for 10 task_row Capture "PLANNED \\|"
 ain_do sched_click Start
 check "the task runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Capture"
 check "the panel shows the exposure and the batch" wait_for 30 sched_has_all "SCHED SchedulerTaskStatus In progress" "seconds elapsed" "SCHED SchedulerBatch Batch: exposure" "of 2 complete"
@@ -450,7 +450,7 @@ section "edits while a task runs"
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/long.task"
 ain_do sched_click Submit
-check "the long task is stored" wait_for 10 task_row Long "QUEUED \\|"
+check "the long task is stored" wait_for 10 task_row Long "PLANNED \\|"
 ain_do sched_click Start
 check "it runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
 check "the editor shows it read only" wait_for 10 sched_has_all "SCHED EditorState Running, read only" "SCHED SchedulerEditorTitle Long"
@@ -464,7 +464,7 @@ ain_do sched_click New
 check "a new task can be edited" sched_has "SCHED SchedulerEditorTitle New task"
 ain_do sched_open "$CASE_DIR/standby.task"
 ain_do sched_click Submit
-check "a task from a file is uploaded" wait_for 10 task_row Standby "QUEUED \\| hook \\|"
+check "a task from a file is uploaded" wait_for 10 task_row Standby "HOOK \\| hook \\|"
 ain_do sched_page Scheduling
 ain_do sched_click Duration
 ain_do sched_click Submit
@@ -514,7 +514,7 @@ done
 section "task commands"
 ain_do sched_select Test
 ain_do sched_click Reset
-check "reset queues the task again" wait_for 10 task_row Test "QUEUED \\|"
+check "reset queues the task again" wait_for 10 task_row Test "PLANNED \\|"
 
 section "an edit of the stored task"
 ain_do sched_edit Test
@@ -675,10 +675,10 @@ check "the page shows it" wait_for 10 sched_has "SCHED SchedulerSafetyMissing UN
 ain_do sched_choose SchedulerSafetyMissing SAFE
 check "and safe is set back" wait_for 10 safety_missing_is SAFE
 ain_do shot "$CASE_DIR/settings.png"
-check "the task list shows the hook" wait_for 10 task_row Test "QUEUED \\| hook \\| hook idle \\|"
+check "the task list shows the hook" wait_for 10 task_row Test "HOOK \\| hook \\| hook idle \\|"
 check "the Hooks page shows the task by its name" sched_has "SCHED Hook IDLE Test"
 ain_do sched_hook IDLE ""
-check "the hook is cleared" wait_for 10 task_row Test "QUEUED \\|  \\| normal 50 \\|"
+check "the hook is cleared" wait_for 10 task_row Test "PLANNED \\|  \\| normal 50 \\|"
 ain_do tab History
 ain_do shot "$CASE_DIR/history.png"
 ain_do tab Tasks
@@ -700,8 +700,8 @@ ain_do shot "$CASE_DIR/hook.png"
 check "it is shown in the visual editor" sched_has "SCHED EditorMode visual"
 ain_do sched_click Submit
 check "the scheduler accepts it" wait_for 10 added Park
-check "the task list shows it as a hook" wait_for 10 task_row Park "QUEUED \\| hook \\| hook"
-check "its empty columns are empty, not '-'" sched_match '^SCHED SchedulerTasks #[0-9]+ \| Park \| QUEUED \| hook \| hook[a-z ]* \|  \|  \| [^|]+ \|  \|  \| $'
+check "the task list shows it as a hook" wait_for 10 task_row Park "HOOK \\| hook \\| hook"
+check "its empty columns are empty, not '-'" sched_match '^SCHED SchedulerTasks #[0-9]+ \| Park \| HOOK \| hook \| hook[a-z ]* \|  \|  \| [^|]+ \|  \|  \| $'
 ain_do tab Tasks
 ain_do answer Yes
 ain_do sched_select Park
@@ -715,7 +715,7 @@ check "and the altitude limits of the agent" sched_has "| limits 20-90"
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/m31.task"
 ain_do sched_click Submit
-check "the task is stored" wait_for 10 task_row M31 "QUEUED \\|"
+check "the task is stored" wait_for 10 task_row M31 "PLANNED \\|"
 ain_do tab Tasks
 ain_do sched_select M31
 check "it shows the target of the task, the selected task over the others" wait_for 10 sched_has_all "| targets M31 |" "| highlighted M31"
@@ -723,7 +723,7 @@ check "and its run in the night plan" wait_for 10 sched_has "| runs M31 |"
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/south.task"
 ain_do sched_click Submit
-check "a task whose target never rises is stored as unreachable, its card has the reason" wait_for 10 task_row South "QUEUED \\| unreachable \\| normal 50 \\| 0/1 \\| 0 \\| 0h01 estimated \\|  \\|  \\| never rises above the horizon$"
+check "a task whose target never rises is stored as unreachable, its card has the reason" wait_for 10 task_row South "UNREACHABLE \\| unreachable \\| normal 50 \\| 0/1 \\| 0 \\| 0h01 estimated \\|  \\|  \\| never rises above the horizon$"
 check "the chart does not show it" sched_has "| targets M31 |"
 ain_do tab Tasks
 ain_do sched_select M31
@@ -771,7 +771,7 @@ check "and what happens when the sky gets worse" form_has conditions "FORM condi
 check "a field names its key" form_has seeing "| @seeing: Maximum seeing FWHM in arcseconds reported by the Auxiliary Agent,"
 ain_do sched_click Submit
 check "the agent accepts the task" wait_for 10 added Sky
-check "it is stored" wait_for 10 task_row Sky "QUEUED \\|"
+check "it is stored" wait_for 10 task_row Sky "PLANNED \\|"
 check "with its keys" text_has '@transparency cirrus\\n// @sky +> 19\.5\\n// @seeing +< 1\.8\\n// @conditions +abort\\n'
 ain_do sched_form_set transparency 0 photometric
 ain_do sched_form_set sky 0 21.25
@@ -931,7 +931,7 @@ ain_do answer Yes
 ain_do sched_click "Submit urgent"
 check "the urgent task is accepted, a submit clears the answer of the last one" wait_for 10 sched_has "SCHED SchedulerEditorStatus Accepted"
 check "it is not taken for a stored task" sched_has_all "SCHED EditorState Not in the scheduler" "SCHED SchedulerEditorTitle Urgent"
-check "it is queued as a one-off urgent run" task_row Urgent "QUEUED \\|  \\| urgent \\|"
+check "it is queued as a one-off urgent run" task_row Urgent "PLANNED \\|  \\| urgent \\|"
 
 section "commands for one task and for all tasks"
 for task in One Two; do
@@ -956,12 +956,12 @@ both_done() {
 	task_row One "DONE \\|" && task_row Two "DONE \\|"
 }
 only_hook_left() {
-	[ "$(task_count)" = 1 ] && task_row Park "QUEUED \\| hook"
+	[ "$(task_count)" = 1 ] && task_row Park "HOOK \\| hook"
 }
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/hook.task"
 ain_do sched_click Submit
-check "a hook task is stored" wait_for 10 task_row Park "QUEUED \\| hook"
+check "a hook task is stored" wait_for 10 task_row Park "HOOK \\| hook"
 ain_do tab Tasks
 tasks_before=$(task_count)
 ain_do answer No
@@ -969,18 +969,18 @@ ain_do sched_click "$DELETE_ALL"
 check "Delete all asks first" last_question_is "Delete all tasks except the tasks used as hooks?"
 sleep 2
 check "No deletes nothing" equals "$(task_count)" "$tasks_before"
-check "not the urgent task either" task_row Urgent "QUEUED \\|"
+check "not the urgent task either" task_row Urgent "PLANNED \\|"
 ain_do answer Yes
 ain_do sched_click "$DELETE_ALL"
 check "Yes deletes every task, the urgent one too" wait_for 10 task_lacks Urgent
-check "but the hook task" task_row Park "QUEUED \\| hook"
+check "but the hook task" task_row Park "HOOK \\| hook"
 check "which is the only one left" equals "$(task_count)" 1
 check "the agent says how many were deleted and kept" wait_for 10 log_has "hook tasks kept: 1"
 for task in One Two; do
 	ain_do sched_click New
 	ain_do sched_open "$CASE_DIR/$task.task"
 	ain_do sched_click Submit
-	check "$task is stored" wait_for 10 task_row $task "QUEUED \\|"
+	check "$task is stored" wait_for 10 task_row $task "PLANNED \\|"
 	ain_do tab Tasks
 done
 ain_do sched_click Start
@@ -989,13 +989,13 @@ check "the scheduler stops by itself" wait_for 15 sched_has "SCHED SchedulerStat
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/long.task"
 ain_do sched_click Submit
-check "Long is stored" wait_for 10 task_row Long "QUEUED \\|"
+check "Long is stored" wait_for 10 task_row Long "PLANNED \\|"
 ain_do tab Tasks
 ain_do sched_click Start
 check "Long runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
 ain_do sched_menu One
 ain_do popup_pick Reset
-check "Reset of the context menu queues the task again" wait_for 10 task_row One "QUEUED \\|"
+check "Reset of the context menu queues the task again" wait_for 10 task_row One "PLANNED \\|"
 check "and only that task" task_row Two "DONE \\|"
 ain_do answer No
 ain_do sched_click "$RESET_ALL"
@@ -1004,7 +1004,7 @@ sleep 2
 check "No resets nothing" task_row Two "DONE \\|"
 ain_do answer Yes
 ain_do sched_click "$RESET_ALL"
-check "Yes resets the done tasks" wait_for 10 task_row Two "QUEUED \\|"
+check "Yes resets the done tasks" wait_for 10 task_row Two "PLANNED \\|"
 check "the running task is left alone" sched_has "SCHED SchedulerCurrent Running: Long"
 check "the agent says so" wait_for 10 log_has "'Long' is running and was not reset"
 ain_do sched_click "$DELETE_ALL"
@@ -1019,7 +1019,7 @@ section "the scheduler waits for a task"
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/later.task"
 ain_do sched_click Submit
-check "a task for a later night is stored" wait_for 10 task_row Later "QUEUED \\|"
+check "a task for a later night is stored" wait_for 10 task_row Later "UNPLANNED \\| unplanned \\|"
 ain_do tab Tasks
 ain_do sched_click Start
 check "the state says the scheduler waits" wait_for 30 state_is "Waiting for a task"
@@ -1047,7 +1047,7 @@ more_aborted_runs() {	# count before
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/long.task"
 ain_do sched_click Submit
-check "Long is stored again" wait_for 10 task_row Long "QUEUED \\|"
+check "Long is stored again" wait_for 10 task_row Long "PLANNED \\|"
 ain_do tab Tasks
 check "Abort task is disabled while the scheduler is stopped" abort_task_disabled
 ain_do sched_click Start

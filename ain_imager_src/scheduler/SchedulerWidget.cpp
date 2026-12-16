@@ -38,6 +38,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMap>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QMessageBox>
@@ -230,13 +231,24 @@ static int row_light(const QStringList& row) {
 }
 
 /* a task is Busy while it runs, Ok when it is done, Alert when it failed, expired, was aborted, has a script
-   error or can never run */
+   error or can never run; the flags tell the last two for an agent that gives only QUEUED or WAITING */
 static int task_light(const QStringList& row) {
 	const QString& state = row[T_STATE];
 	if (state == "RUNNING") return SCHEDULER_BUSY;
 	if (state == "DONE") return SCHEDULER_OK;
-	if (state == "FAILED" || state == "EXPIRED" || state == "ABORTED" || row[T_FLAGS].contains("script error") || row[T_FLAGS].contains("unreachable")) return SCHEDULER_ALERT;
+	if (state == "FAILED" || state == "EXPIRED" || state == "ABORTED" || state == "ERROR" || state == "UNREACHABLE") return SCHEDULER_ALERT;
+	if (row[T_FLAGS].contains("script error") || row[T_FLAGS].contains("unreachable")) return SCHEDULER_ALERT;
 	return SCHEDULER_IDLE;
+}
+
+/* the flags of a task without the one its state already says, like "unplanned" of an UNPLANNED task */
+static QString task_flags(const QString& state, const QString& flags) {
+	static const QMap<QString, QString> said = { { "DISABLED", "disabled" }, { "ERROR", "script error" }, { "UNREACHABLE", "unreachable" }, { "HOOK", "hook" }, { "UNPLANNED", "unplanned" } };
+	QStringList shown;
+	for (const QString& flag : flags.split(',', Qt::SkipEmptyParts)) {
+		if (flag.trimmed() != said.value(state)) shown.append(flag.trimmed());
+	}
+	return shown.join(", ");
 }
 
 /* The rows of a text table in the given columns: lines of columns joined by " | ", in the order
@@ -482,7 +494,7 @@ private:
 				QString next = column(index, T_NEXT);
 				if (!next.isEmpty()) next = QDateTime::fromString(next, Qt::ISODate).toUTC().toString("HH:mm") + " UTC";
 				return { { "Priority", column(index, T_PRIORITY) }, { "runs", column(index, T_RUNS) }, { "retries left", column(index, T_RETRIES) },
-					{ "", column(index, T_DURATION) }, { "next", next }, { "", column(index, T_FLAGS).replace(",", ", ") } };
+					{ "", column(index, T_DURATION) }, { "next", next }, { "", task_flags(column(index, T_STATE), column(index, T_FLAGS)) } };
 			}
 			case PlanCard:
 				// a run has the night bar in place of the reason line, its reason, like a meridian flip, is a detail

@@ -134,7 +134,7 @@ ain_do tab Scheduler
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/long.task"
 ain_do sched_click Submit
-check "a long task is stored" wait_for 10 sched_has "| Long | QUEUED"
+check "a long task is stored" wait_for 10 sched_has "| Long | PLANNED"
 ain_do sched_click Start
 check "it runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
 ain_do click Enable scheduler
