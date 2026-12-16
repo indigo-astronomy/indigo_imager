@@ -195,7 +195,8 @@ enum SchedulerRole {
 	ROLE_LIGHT = Qt::UserRole + 2,	// SchedulerState
 	ROLE_TASK = Qt::UserRole + 3,	// the task ID of the row, "#12", empty for an event: the lists select the same task
 	ROLE_NAME = Qt::UserRole + 4,	// the task name
-	ROLE_HEADER = Qt::UserRole + 5	// true for the header of a group of tasks, a caption and no task
+	ROLE_HEADER = Qt::UserRole + 5,	// true for the header of a group of tasks, a caption and no task
+	ROLE_FOLDED = Qt::UserRole + 6	// true for the header of a folded group, its tasks are hidden
 };
 
 /* "#12.3" is a run of the task "#12", "E17" an event of no task */
@@ -466,7 +467,8 @@ private:
 	static const int LINE_GAP = 1;
 	static const int HEADER_GAP = 10;
 
-	/* the header of a group: its name and count in bold capitals, a rule up to the right edge */
+	/* the header of a group: a chevron, down when the group is open and right when it is folded, its
+	   name and count in bold capitals, a rule up to the right edge */
 	static void paintHeader(QPainter *painter, const QStyleOptionViewItem& option, const QModelIndex& index) {
 		painter->save();
 		painter->fillRect(option.rect, option.palette.color(QPalette::Base));
@@ -476,12 +478,30 @@ private:
 		painter->setFont(font);
 		QRect text = option.rect.adjusted(MARGIN_X + PADDING_X, HEADER_GAP, -MARGIN_X, -MARGIN_Y);
 		QString caption = index.data(Qt::DisplayRole).toString();
-		// a header has no flags, so the view gives it the disabled colours: the text of the cards instead
-		painter->setPen(option.palette.color(QPalette::Active, QPalette::Text));
+		// a header has no flags, so the view gives it the disabled colours: the text of the cards instead,
+		// greyed as the details of the cards, so the header does not stand out over the task names
+		QColor color = option.palette.color(QPalette::Active, QPalette::Text);
+		color.setAlpha(150);
+		qreal size = QFontMetrics(font).height() * 0.4;
+		QPointF center(text.left() + size / 2, text.center().y() + 0.5);
+		QPolygonF chevron;
+		if (index.data(ROLE_FOLDED).toBool()) {
+			chevron << center + QPointF(-size / 3, -size / 2) << center + QPointF(size * 2 / 3, 0) << center + QPointF(-size / 3, size / 2);
+		} else {
+			chevron << center + QPointF(-size / 2, -size / 3) << center + QPointF(size / 2, -size / 3) << center + QPointF(0, size * 2 / 3);
+		}
+		// only the chevron is antialiased, the rule stays a sharp line of one pixel
+		painter->setRenderHint(QPainter::Antialiasing, true);
+		painter->setPen(Qt::NoPen);
+		painter->setBrush(color);
+		painter->drawPolygon(chevron);
+		painter->setRenderHint(QPainter::Antialiasing, false);
+		text.setLeft(text.left() + qRound(size) + 6);
+		painter->setPen(color);
 		painter->drawText(text, Qt::AlignLeft | Qt::AlignVCenter, caption);
 		int rule_left = text.left() + QFontMetrics(font).horizontalAdvance(caption) + 10;
 		QColor rule = option.palette.color(QPalette::Active, QPalette::Text);
-		rule.setAlpha(110);
+		rule.setAlpha(80);
 		painter->setPen(QPen(rule, 1));
 		int y = text.center().y() + 1;
 		if (rule_left < text.right()) painter->drawLine(rule_left, y, text.right(), y);
@@ -573,6 +593,28 @@ private:
 
 /* Escape, a click on the empty space under the cards or a Ctrl+click on the selected card clears the
    selection of a list, and with it the selection of the other list and the highlight in the chart */
+/* folds or unfolds the group of a header: hides or shows its tasks, up to the next header, and keeps the
+   folded groups on the list, so they stay folded when the list is rebuilt. A selected task folded away is
+   no longer selected. */
+static void toggleGroup(QTreeWidget *list, QTreeWidgetItem *header) {
+	bool fold = !header->data(0, ROLE_FOLDED).toBool();
+	header->setData(0, ROLE_FOLDED, fold);
+	QString key = header->data(0, ROLE_KEY).toString();
+	QStringList folded = list->property("foldedGroups").toStringList();
+	folded.removeAll(key);
+	if (fold) folded.append(key);
+	list->setProperty("foldedGroups", folded);
+	for (int i = list->indexOfTopLevelItem(header) + 1; i < list->topLevelItemCount(); i++) {
+		QTreeWidgetItem *item = list->topLevelItem(i);
+		if (item->data(0, ROLE_HEADER).toBool()) break;
+		if (fold && item == list->currentItem()) {
+			list->setCurrentItem(nullptr);
+			list->clearSelection();
+		}
+		item->setHidden(fold);
+	}
+}
+
 class SchedulerDeselectFilter : public QObject {
 public:
 	explicit SchedulerDeselectFilter(QTreeWidget *list) : QObject(list), m_list(list) {
@@ -582,6 +624,15 @@ public:
 		if (event->type() == QEvent::KeyPress && watched == m_list && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape && m_list->currentItem()) {
 			deselect();
 			return true;
+		}
+		// a click on the header of a group folds or unfolds it; the second click of a double click too
+		if ((event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick) && watched == m_list->viewport()) {
+			QMouseEvent *mouse = static_cast<QMouseEvent *>(event);
+			QTreeWidgetItem *item = m_list->itemAt(mouse->pos());
+			if (item != nullptr && item->data(0, ROLE_HEADER).toBool()) {
+				if (mouse->button() == Qt::LeftButton) toggleGroup(m_list, item);
+				return true;
+			}
 		}
 		if (event->type() == QEvent::MouseButtonPress && watched == m_list->viewport()) {
 			QMouseEvent *mouse = static_cast<QMouseEvent *>(event);
@@ -649,6 +700,7 @@ static void fillList(QTreeWidget *list, const QList<QStringList>& rows, int idCo
 	// the rows of a group follow each other, its header comes first with the count of its rows
 	QTreeWidgetItem *header = nullptr;
 	int in_group = 0;
+	const QStringList folded = list->property("foldedGroups").toStringList();
 	auto end_group = [&]() {
 		if (header) header->setText(0, QString("%1 (%2)").arg(header->text(0)).arg(in_group));
 	};
@@ -658,6 +710,7 @@ static void fillList(QTreeWidget *list, const QList<QStringList>& rows, int idCo
 			header = new QTreeWidgetItem(QStringList(group(columns)));
 			header->setData(0, ROLE_HEADER, true);
 			header->setData(0, ROLE_KEY, group(columns));
+			header->setData(0, ROLE_FOLDED, folded.contains(group(columns)));
 			// a caption: no selection, no activation, no context menu, the keys pass over it
 			header->setFlags(Qt::NoItemFlags);
 			list->addTopLevelItem(header);
@@ -681,7 +734,9 @@ static void fillList(QTreeWidget *list, const QList<QStringList>& rows, int idCo
 		}
 		row->setToolTip(0, tooltip.join("<br>"));
 		list->addTopLevelItem(row);
-		if (!selected.isEmpty() && id == selected && current == nullptr) {
+		// a task of a folded group is hidden, and it is not selected
+		row->setHidden(header && header->data(0, ROLE_FOLDED).toBool());
+		if (!selected.isEmpty() && id == selected && current == nullptr && !row->isHidden()) {
 			current = row;
 		}
 	}
@@ -1053,7 +1108,7 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	m_tasks_order->addItem("ID", "id");
 	m_tasks_order->addItem("State", "state");
 	m_tasks_order->setCurrentIndex(m_tasks_by_state ? 1 : 0);
-	m_tasks_order->setToolTip("The order of the tasks: by task ID, as they were added,\nor by state: the running task, the planned tasks by their start, the unplanned ones,\nthe disabled, failing and unreachable ones, the hook tasks and the finished ones last");
+	m_tasks_order->setToolTip("The order of the tasks: by task ID, as they were added,\nor by state: the running task, the planned tasks by their start, the unplanned ones,\nthe disabled, failing and unreachable ones, the hook tasks and the finished ones last;\na click on the header of a group folds or unfolds it");
 	order_label->setToolTip(m_tasks_order->toolTip());
 	connect(m_tasks_order, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
 		setTasksByState(m_tasks_order->itemData(index).toString() == "state");

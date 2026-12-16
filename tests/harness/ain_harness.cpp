@@ -320,6 +320,8 @@ static void sched_dump() {
 			QStringList columns;
 			for (int c = 0; c < tree->columnCount(); c++) columns << tree->topLevelItem(i)->text(c);
 			out(QString("SCHED %1 %2").arg(name, columns.join(" | ")));
+			// a task of a folded group
+			if (tree->topLevelItem(i)->isHidden()) out(QString("SCHED %1Hidden %2").arg(name, tree->topLevelItem(i)->text(1)));
 		}
 		// the selected row: its task name and its ID
 		QTreeWidgetItem *current = tree ? tree->currentItem() : nullptr;
@@ -479,6 +481,20 @@ static void run(const QString &line) {
 		} else {
 			out("ERROR no header card");
 		}
+	} else if (cmd == "sched_fold") {
+		// sched_fold GROUP: a click on the header of a group of the task list, as the user folds or unfolds it
+		QTreeWidget *tree = qobject_cast<QTreeWidget *>(named("SchedulerTasks"));
+		for (int i = 0; tree && i < tree->topLevelItemCount(); i++) {
+			QTreeWidgetItem *item = tree->topLevelItem(i);
+			if (item->data(0, Qt::UserRole + 5).toBool() && item->data(0, Qt::UserRole).toString() == arg) {
+				tree->scrollToItem(item);
+				QPoint center = tree->visualItemRect(item).center();
+				QMouseEvent press(QEvent::MouseButtonPress, center, tree->viewport()->mapToGlobal(center), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+				QApplication::sendEvent(tree->viewport(), &press);
+				return;
+			}
+		}
+		out("ERROR no task group " + arg);
 	} else if (cmd == "sched_page") {
 		// a page of the task editor, as the user picks its tab
 		QTabWidget *pages = qobject_cast<QTabWidget *>(named("SchedulerEditorPages"));

@@ -559,7 +559,7 @@ If the site is not known, the chart shows a message that the *Mount Agent* of th
 
 ![](images_v4/scheduler_tasks.png)
 
-The tasks are listed as cards in the order they were added. Each card shows the state LED, the name, the task ID and the state of the task. The second line shows the priority, the number of done and requested runs, the retries left, the expected duration and the time of the next run. The third line, in italics, shows why the task can not run now, if this is the case. The tool-tip of a card shows all the details.
+The tasks are listed as cards, in the order chosen with **Order by** below the list. By **ID** they are in the order they were added. By **State** they are grouped, each group under a header with the number of its tasks: **Running & planned** (the running task first, then the planned ones by their start), **Queued**, **Unplanned**, **Held back** (disabled, failing or unreachable tasks), **Hooks** and **Finished**. A click on a group header folds the group and hides its tasks, another click unfolds it; a folded group stays folded as the list is updated. Each card shows the state LED, the name, the task ID and the state of the task. The second line shows the priority, the number of done and requested runs, the retries left, the expected duration and the time of the next run. The third line, in italics, shows why the task can not run now, if this is the case. The tool-tip of a card shows all the details.
 
 The state LED is **yellow** for the running task, **green** for a finished task, **red** for a failed, expired or aborted task or for a task that can never run, and **grey** otherwise. A task aborted with **Abort task** is not run again until it is reset or edited.
 
@@ -574,6 +574,7 @@ The buttons below the list:
 - **Export** (disk icon) - saves all tasks as ".task" files to a folder.
 - **Reset all** - resets the counters of every task, except the running one.
 - **All** (trash icon) - deletes every task except the hook tasks. It is available only when the scheduler is stopped.
+- **Order by** - lists the tasks by **ID** or grouped by **State**, as described above. The choice is saved.
 
 **Right-Click** on a task opens a menu with **Edit**, **Save to file...**, **Reset**, **Use as hook** and **Delete**. For the running task it also has **Abort**, the same as the **Abort task** button:
 

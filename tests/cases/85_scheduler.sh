@@ -960,6 +960,9 @@ planned_by_start() {	# the planned tasks of the task list are in the order of th
 groups_are() {	# the headers of the task list, separated by "|", empty when there are none
 	[ "$(sched | sed -n 's/^SCHED SchedulerTasksGroup //p' | paste -sd '|')" = "$1" ]
 }
+hidden_are() {	# the names of the hidden tasks of the task list, of folded groups, separated by spaces
+	[ "$(sched | sed -n 's/^SCHED SchedulerTasksHidden //p' | paste -sd ' ')" = "$1" ]
+}
 task_order_is() {	# extended regular expression, the names of the task list in its order, separated by spaces
 	sched | grep -E '^SCHED SchedulerTasks #[0-9]+ \|' | awk -F ' \\| ' '{ print $2 }' | paste -sd ' ' | grep -qE "$1"
 }
@@ -1025,6 +1028,15 @@ check "State is chosen" sched_has "SCHED SchedulerTasksOrder State | ID, State"
 check "by state the running task is first, the planned ones next and the hook task last" task_order_is '^Long (One Two|Two One) Park$'
 check "the planned ones by their start" planned_by_start
 check "by state the groups have headers with their counts, in order" groups_are 'Running & planned (3)|Hooks (1)'
+ain_do sched_fold "Running & planned"
+check "a click on a header folds its group" hidden_are 'Long One Two'
+ain_do shot "$CASE_DIR/tasks_folded.png"
+check "a folded group keeps its header and count" groups_are 'Running & planned (3)|Hooks (1)'
+ain_do sched_combo State ID
+ain_do sched_combo ID State
+check "the group stays folded when the list is rebuilt" hidden_are 'Long One Two'
+ain_do sched_fold "Running & planned"
+check "a second click unfolds it" hidden_are ''
 ain_do shot "$CASE_DIR/tasks_by_state.png"
 ain_do sched_combo State ID
 check "by ID again" task_order_is '^Park One Two Long$'
