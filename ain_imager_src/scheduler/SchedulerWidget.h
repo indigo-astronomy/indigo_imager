@@ -124,6 +124,7 @@ private:
 	void discardEditorChanges();
 	void updatePlan();
 	void updateHistory();
+	void filterHistory();
 	void updateSettings();
 	void sendHooks();
 	void sendSettings();
@@ -180,6 +181,7 @@ private:
 	QTreeWidget *m_tasks;
 	QTreeWidget *m_plan;
 	QTreeWidget *m_history;
+	QLineEdit *m_history_filter = nullptr;
 	SchedulerTaskEditor *m_editor;
 	QStackedWidget *m_tasks_stack;
 	QWidget *m_tasks_list;

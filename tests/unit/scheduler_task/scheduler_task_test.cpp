@@ -106,6 +106,25 @@ static void testLabels() {
 	CHECK(columns.size() == 7 && columns[6].isEmpty(), "an older agent without the reason");
 }
 
+static void testHistoryFilter() {
+	CHECK(scheduler_history_matches("", "#15.1", "Jellyfish Nebula"), "an empty filter passes every row");
+	CHECK(scheduler_history_matches("  ", "E3", "Stopped"), "so does a blank one");
+	CHECK(scheduler_history_matches("Jelly", "#15.1", "Jellyfish Nebula"), "a part of the name");
+	CHECK(scheduler_history_matches("jelly", "#15.1", "Jellyfish Nebula"), "ignoring case");
+	CHECK(scheduler_history_matches("nebula", "#15.1", "Jellyfish Nebula"), "anywhere in the name");
+	CHECK(!scheduler_history_matches("Jelly", "#16.1", "Rosette"), "another name");
+	CHECK(scheduler_history_matches("stop", "E3", "Stopped"), "an event by its name");
+	CHECK(scheduler_history_matches("#15", "#15.1", "A") && scheduler_history_matches("#15", "#15.12", "A"), "#15 is every run of the task 15");
+	CHECK(!scheduler_history_matches("#15", "#150.1", "A"), "#15 is not the task 150");
+	CHECK(!scheduler_history_matches("#15", "#1.5", "A"), "nor the task 1");
+	CHECK(scheduler_history_matches("#15.", "#15.3", "A") && !scheduler_history_matches("#15.", "#150.3", "A"), "#15. is every run of the task 15");
+	CHECK(scheduler_history_matches("#15.1", "#15.1", "A"), "#15.1 is the first run");
+	CHECK(!scheduler_history_matches("#15.1", "#15.10", "A") && !scheduler_history_matches("#15.1", "#15.2", "A"), "and no other run");
+	CHECK(scheduler_history_matches("#", "#7.2", "A"), "# alone is every run");
+	CHECK(!scheduler_history_matches("#", "E3", "Stopped") && !scheduler_history_matches("#15", "E3", "Stopped"), "an event has no task ID");
+	CHECK(!scheduler_history_matches("#15", "#16.1", "#15 Nebula"), "an ID is not looked for in the name");
+}
+
 static void testForm() {
 	SchedulerTaskForm form;
 	QList<QPair<QString, QString>> header = {
@@ -547,6 +566,7 @@ int main(int argc, char *argv[]) {
 	QApplication app(argc, argv);
 	testSplit();
 	testLabels();
+	testHistoryFilter();
 	testForm();
 	testGuideTasks();
 	testSubdirectory();

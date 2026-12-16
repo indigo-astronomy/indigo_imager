@@ -60,4 +60,11 @@ private:
    may contain " | " itself. "-" stands for an empty column, missing columns are empty. */
 QStringList scheduler_label_columns(const QString& label, int count = 6);
 
+/* Whether a row of the run history passes the filter typed below it. Text is looked for in the task
+   name, ignoring case: "jelly" finds "Jellyfish Nebula". A filter starting with "#" is an ID: "#15"
+   and "#15." are all runs of the task 15, not of the task 150, "#15.1" is the first run of it, not
+   "#15.10", "#" alone is every run. An event, like a stop, has no task ID and only its name. An empty
+   filter passes every row. */
+bool scheduler_history_matches(const QString& filter, const QString& id, const QString& name);
+
 #endif // __SCHEDULERTASK_H

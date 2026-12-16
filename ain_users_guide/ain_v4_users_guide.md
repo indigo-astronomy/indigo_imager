@@ -668,6 +668,8 @@ Selecting a run selects its task in the **Tasks** tab and highlights it in the c
 
 The finished runs, oldest first, with their result: **green** for succeeded, **red** for failed, aborted or preempted runs. The unsafe holds and the stops of the scheduler are listed too. The list follows the newest entry, like a log. **Double-Click** on a run opens its task in the editor.
 
+The field at the bottom left filters the history as you type. Text shows only the runs of the tasks whose name contains it, ignoring case, for example "jelly" shows the runs of "Jellyfish Nebula". A task ID shows every run of that task: "#15" or "#15." shows the runs of the task #15 (not of #150), and a run ID like "#15.1" shows only that run. The (✕) button clears the filter.
+
 **Clear history** starts a new history and resets the counters of the urgent tasks.
 
 ### Hooks Tab

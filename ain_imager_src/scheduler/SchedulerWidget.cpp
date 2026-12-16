@@ -199,6 +199,14 @@ enum SchedulerRole {
 	ROLE_FOLDED = Qt::UserRole + 6	// true for the header of a folded group, its tasks are hidden
 };
 
+/* the title of a row of the night plan or the history: the task name, for an event that has no task
+   the hold of unsafe conditions or the scheduler stopped */
+static QString row_title(const QString& kind, const QString& name) {
+	if (kind == "hold") return "Unsafe hold";
+	if (kind == "stopped") return "Stopped";
+	return name;
+}
+
 /* "#12.3" is a run of the task "#12", "E17" an event of no task */
 static QString task_of(const QString& id) {
 	return id.startsWith('#') ? id.section('.', 0, 0) : QString();
@@ -533,11 +541,7 @@ private:
 
 	QString title(const QModelIndex& index) const {
 		if (m_kind == TaskCard) return column(index, T_NAME);
-		// an event has no task: the hold of unsafe conditions or the scheduler stopped
-		QString kind = column(index, R_KIND);
-		if (kind == "hold") return "Unsafe hold";
-		if (kind == "stopped") return "Stopped";
-		return column(index, R_NAME);
+		return row_title(column(index, R_KIND), column(index, R_NAME));
 	}
 
 	QList<QPair<QString, QString>> details(const QModelIndex& index) const {
@@ -1149,6 +1153,17 @@ QWidget *SchedulerWidget::buildHistoryPage() {
 	});
 	layout->addWidget(m_history);
 	QHBoxLayout *buttons = new QHBoxLayout();
+	m_history_filter = new QLineEdit();
+	m_history_filter->setObjectName("SchedulerHistoryFilter");
+	m_history_filter->setPlaceholderText("Filter by name or #ID");
+	m_history_filter->setClearButtonEnabled(true);
+	m_history_filter->setMinimumWidth(200);
+	m_history_filter->setToolTip("Show only the runs of the tasks whose name contains this text, ignoring case,\nor by ID: \"#15\" or \"#15.\" shows every run of the task 15, \"#15.1\" its first run");
+	connect(m_history_filter, &QLineEdit::textChanged, this, [this]() {
+		filterHistory();
+		m_history->scrollToBottom();
+	});
+	buttons->addWidget(m_history_filter);
 	buttons->addStretch();
 	QToolButton *clear = new QToolButton();
 	clear->setText("Clear history");
@@ -2154,7 +2169,22 @@ void SchedulerWidget::updateHistory() {
 	QScrollBar *bar = m_history->verticalScrollBar();
 	bool at_end = m_history->topLevelItemCount() == 0 || bar->value() == bar->maximum();
 	fillList(m_history, m_rows.value(P_HISTORY), R_ID, R_NAME, row_light);
+	filterHistory();
 	if (at_end) m_history->scrollToBottom();
+}
+
+/* hides the rows of the history that do not pass the filter; a selected run hidden by it is no longer selected */
+void SchedulerWidget::filterHistory() {
+	QString filter = m_history_filter ? m_history_filter->text() : QString();
+	for (int i = 0; i < m_history->topLevelItemCount(); i++) {
+		QTreeWidgetItem *item = m_history->topLevelItem(i);
+		bool hide = !scheduler_history_matches(filter, item->text(R_ID), row_title(item->text(R_KIND), item->text(R_NAME)));
+		if (hide && item == m_history->currentItem()) {
+			m_history->setCurrentItem(nullptr);
+			m_history->clearSelection();
+		}
+		item->setHidden(hide);
+	}
 }
 
 void SchedulerWidget::updateSettings() {

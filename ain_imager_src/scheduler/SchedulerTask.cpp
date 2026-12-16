@@ -151,3 +151,15 @@ QStringList scheduler_label_columns(const QString& label, int count) {
 	}
 	return columns;
 }
+
+bool scheduler_history_matches(const QString& filter, const QString& id, const QString& name) {
+	QString text = filter.trimmed();
+	if (text.isEmpty()) return true;
+	if (!text.startsWith('#')) return name.contains(text, Qt::CaseInsensitive);
+	if (!id.startsWith('#')) return false;
+	QString task = text.section('.', 0, 0);
+	if (task == "#") return true;
+	// "#15.1" is one run, "#15" and "#15." every run of the task
+	if (!text.section('.', 1).isEmpty()) return id == text;
+	return id.section('.', 0, 0) == task;
+}

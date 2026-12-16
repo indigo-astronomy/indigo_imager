@@ -321,7 +321,8 @@ static void sched_dump() {
 			for (int c = 0; c < tree->columnCount(); c++) columns << tree->topLevelItem(i)->text(c);
 			out(QString("SCHED %1 %2").arg(name, columns.join(" | ")));
 			// a task of a folded group
-			if (tree->topLevelItem(i)->isHidden()) out(QString("SCHED %1Hidden %2").arg(name, tree->topLevelItem(i)->text(1)));
+			// a task of a folded group by its name, a row of the history hidden by the filter by its ID
+			if (tree->topLevelItem(i)->isHidden()) out(QString("SCHED %1Hidden %2").arg(name, tree->topLevelItem(i)->text(QString(name) == "SchedulerHistory" ? 3 : 1)));
 		}
 		// the selected row: its task name and its ID
 		QTreeWidgetItem *current = tree ? tree->currentItem() : nullptr;
@@ -495,6 +496,11 @@ static void run(const QString &line) {
 			}
 		}
 		out("ERROR no task group " + arg);
+	} else if (cmd == "sched_history_filter") {
+		// sched_history_filter [TEXT]: the text of the filter of the history, as the user types it
+		QLineEdit *filter = qobject_cast<QLineEdit *>(named("SchedulerHistoryFilter"));
+		if (filter) filter->setText(arg);
+		else out("ERROR no history filter");
 	} else if (cmd == "sched_page") {
 		// a page of the task editor, as the user picks its tab
 		QTabWidget *pages = qobject_cast<QTabWidget *>(named("SchedulerEditorPages"));

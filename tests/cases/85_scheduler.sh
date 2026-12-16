@@ -681,6 +681,33 @@ ain_do sched_hook IDLE ""
 check "the hook is cleared" wait_for 10 task_row Test "PLANNED \\|  \\| normal 50 \\|"
 ain_do tab History
 ain_do shot "$CASE_DIR/history.png"
+history_shown() {	# the IDs of the rows of the history the filter shows, separated by spaces
+	local out
+	out=$(sched)
+	comm -23 <(echo "$out" | grep '^SCHED SchedulerHistory ' | awk -F ' \\| ' '{ print $4 }' | sort) <(echo "$out" | sed -n 's/^SCHED SchedulerHistoryHidden //p' | sort) | paste -sd ' '
+}
+history_names() {	# the names of the rows of the history the filter shows, each once, separated by spaces
+	local out
+	out=$(sched)
+	echo "$out" | grep '^SCHED SchedulerHistory ' | awk -F ' \\| ' '{ print $4 "|" $5 }' | sort > "$CASE_DIR/history_rows"
+	echo "$out" | sed -n 's/^SCHED SchedulerHistoryHidden //p' | sort > "$CASE_DIR/history_hidden"
+	awk -F '|' 'NR == FNR { hidden[$0] = 1; next } !($1 in hidden) { print $2 }' "$CASE_DIR/history_hidden" "$CASE_DIR/history_rows" | sort -u | paste -sd ' '
+}
+TEST_ID=$(sched | grep '^SCHED SchedulerHistory ' | awk -F ' \\| ' '$5 == "Test" { print $4; exit }' | cut -d. -f1)
+check "the history has a run of Test to filter" test -n "$TEST_ID"
+ain_do sched_history_filter tes
+check "a part of a name, ignoring case, shows only the runs of that task" equals "$(history_names)" Test
+ain_do sched_history_filter "$TEST_ID"
+check "a task ID shows every run of the task" equals "$(history_shown)" "$(sched | grep '^SCHED SchedulerHistory ' | awk -F ' \\| ' '{ print $4 }' | grep -E "^$TEST_ID\\." | sort | paste -sd ' ')"
+ain_do sched_history_filter "$TEST_ID."
+check "so does the task ID with a dot" equals "$(history_shown)" "$(sched | grep '^SCHED SchedulerHistory ' | awk -F ' \\| ' '{ print $4 }' | grep -E "^$TEST_ID\\." | sort | paste -sd ' ')"
+ain_do sched_history_filter "$TEST_ID.1"
+check "a run ID shows only that run" equals "$(history_shown)" "$TEST_ID.1"
+ain_do shot "$CASE_DIR/history_filter.png"
+ain_do sched_history_filter "no such task"
+check "a filter nothing matches shows no row" equals "$(history_shown)" ""
+ain_do sched_history_filter ""
+check "an empty filter shows every row" equals "$(sched | grep -c '^SCHED SchedulerHistoryHidden ')" 0
 ain_do tab Tasks
 ain_do shot "$CASE_DIR/tasks.png"
 
