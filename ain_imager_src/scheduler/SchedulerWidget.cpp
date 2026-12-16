@@ -1156,8 +1156,26 @@ QWidget *SchedulerWidget::buildHistoryPage() {
 	m_history_filter = new QLineEdit();
 	m_history_filter->setObjectName("SchedulerHistoryFilter");
 	m_history_filter->setPlaceholderText("Filter by name or #ID");
-	m_history_filter->setClearButtonEnabled(true);
 	m_history_filter->setMinimumWidth(200);
+	// the clear button of the steps of the sequence, inside the field on the right, while there is text
+	QToolButton *clear_filter = new QToolButton(m_history_filter);
+	clear_filter->setObjectName("SchedulerHistoryFilterClear");
+	clear_filter->setText(QString::fromUtf8("\u2715"));
+	clear_filter->setFixedSize(22, 22);
+	clear_filter->setCursor(Qt::ArrowCursor);
+	clear_filter->setFocusPolicy(Qt::NoFocus);
+	clear_filter->setStyleSheet("QToolButton { border: none; background-color: #303030; font-size: 12px; color: rgb(150, 150, 150); border-radius: 11px; }");
+	clear_filter->setToolTip("Clear the filter");
+	clear_filter->hide();
+	QHBoxLayout *filter_layout = new QHBoxLayout(m_history_filter);
+	filter_layout->setContentsMargins(0, 0, 1, 0);
+	filter_layout->addStretch();
+	filter_layout->addWidget(clear_filter);
+	m_history_filter->setTextMargins(0, 0, 22, 0);
+	connect(clear_filter, &QToolButton::clicked, m_history_filter, &QLineEdit::clear);
+	connect(m_history_filter, &QLineEdit::textChanged, clear_filter, [clear_filter](const QString& text) {
+		clear_filter->setVisible(!text.isEmpty());
+	});
 	m_history_filter->setToolTip("Show only the runs of the tasks whose name contains this text, ignoring case,\nor by ID: \"#15\" or \"#15.\" shows every run of the task 15, \"#15.1\" its first run");
 	connect(m_history_filter, &QLineEdit::textChanged, this, [this]() {
 		filterHistory();

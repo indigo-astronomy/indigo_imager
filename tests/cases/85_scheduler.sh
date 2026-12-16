@@ -706,8 +706,8 @@ check "a run ID shows only that run" equals "$(history_shown)" "$TEST_ID.1"
 ain_do shot "$CASE_DIR/history_filter.png"
 ain_do sched_history_filter "no such task"
 check "a filter nothing matches shows no row" equals "$(history_shown)" ""
-ain_do sched_history_filter ""
-check "an empty filter shows every row" equals "$(sched | grep -c '^SCHED SchedulerHistoryHidden ')" 0
+ain_do sched_click "Clear the filter"
+check "the clear button empties the filter and every row is shown" equals "$(sched | grep -c '^SCHED SchedulerHistoryHidden ')" 0
 ain_do tab Tasks
 ain_do shot "$CASE_DIR/tasks.png"
 
