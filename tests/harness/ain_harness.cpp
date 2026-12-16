@@ -214,10 +214,15 @@ static void seq_dump() {
 // SCHED lines: the state, the lists and the editor
 static void sched_dump() {
 	out("SCHED_DUMP");
-	for (const char *name : { "SchedulerState", "SchedulerCurrent", "SchedulerReason", "SchedulerEditorTitle", "SchedulerEditorStatus", "SchedulerTaskStatus" }) {
+	for (const char *name : { "SchedulerState", "SchedulerCurrent", "SchedulerReason", "SchedulerEditorTitle", "SchedulerEditorStatus", "SchedulerTaskStatus", "SchedulerTasksOrderLabel" }) {
 		QLabel *label = qobject_cast<QLabel *>(named(name));
 		out(QString("SCHED %1 %2").arg(name, label ? plain(label->text()) : QString("?")));
 	}
+	// the order of the task list: the choice shown and the choices, as the user reads them
+	QComboBox *order = qobject_cast<QComboBox *>(named("SchedulerTasksOrder"));
+	QStringList orders;
+	for (int i = 0; order && i < order->count(); i++) orders << order->itemText(i);
+	out(QString("SCHED SchedulerTasksOrder %1").arg(order ? order->currentText() + " | " + orders.join(", ") : QString("?")));
 	QLabel *sequence = qobject_cast<QLabel *>(named("SchedulerSequence"));
 	out(QString("SCHED SchedulerSequence %1").arg(sequence ? plain(sequence->text()) : QString("?")));
 	for (const char *name : { "SchedulerExposure", "SchedulerBatch", "SchedulerProgress" }) {

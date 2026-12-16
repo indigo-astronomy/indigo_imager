@@ -996,12 +996,13 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	all->setMenu(all_menu);
 	buttons->addStretch();
 	// the order is a view of the list, it works without an agent
-	QLabel *order_label = new QLabel("Order");
+	QLabel *order_label = new QLabel("Order by");
+	order_label->setObjectName("SchedulerTasksOrderLabel");
 	buttons->addWidget(order_label);
 	m_tasks_order = new QComboBox();
 	m_tasks_order->setObjectName("SchedulerTasksOrder");
-	m_tasks_order->addItem("By ID", "id");
-	m_tasks_order->addItem("By state", "state");
+	m_tasks_order->addItem("ID", "id");
+	m_tasks_order->addItem("State", "state");
 	m_tasks_order->setCurrentIndex(m_tasks_by_state ? 1 : 0);
 	m_tasks_order->setToolTip("The order of the tasks: by task ID, as they were added,\nor by state: the running task, the planned tasks by their start, the unplanned ones,\nthe disabled, failing and unreachable ones, the hook tasks and the finished ones last");
 	order_label->setToolTip(m_tasks_order->toolTip());
