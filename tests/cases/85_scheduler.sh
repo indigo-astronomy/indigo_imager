@@ -944,8 +944,10 @@ sequence.wait(1);
 sequence.start();
 EOF
 done
-DELETE_ALL="Delete every task except the hook tasks; only while the scheduler is stopped"
-RESET_ALL="Reset every task; the running task is left alone"
+all_tasks() {	# menu item of the All tasks button, as the user picks it
+	ain_do sched_press "All tasks"
+	ain_do popup_pick "$1"
+}
 last_question_is() {	# text, the last question asked has it
 	grep '^QUESTION' "$CASE_DIR/ain.out" | tail -1 | grep -qF "$1"
 }
@@ -971,13 +973,13 @@ check "a hook task is stored" wait_for 10 task_row Park "HOOK \\| hook"
 ain_do tab Tasks
 tasks_before=$(task_count)
 ain_do answer No
-ain_do sched_click "$DELETE_ALL"
+all_tasks "Delete all..."
 check "Delete all asks first" last_question_is "Delete all tasks except the tasks used as hooks?"
 sleep 2
 check "No deletes nothing" equals "$(task_count)" "$tasks_before"
 check "not the urgent task either" task_row Urgent "PLANNED \\|"
 ain_do answer Yes
-ain_do sched_click "$DELETE_ALL"
+all_tasks "Delete all..."
 check "Yes deletes every task, the urgent one too" wait_for 10 task_lacks Urgent
 check "but the hook task" task_row Park "HOOK \\| hook"
 check "which is the only one left" equals "$(task_count)" 1
@@ -1004,12 +1006,12 @@ ain_do popup_pick Reset
 check "Reset of the context menu queues the task again" wait_for 10 task_row One "PLANNED \\|"
 check "and only that task" task_row Two "DONE \\|"
 ain_do answer No
-ain_do sched_click "$RESET_ALL"
+all_tasks "Reset all..."
 check "Reset all asks first" last_question_is "Reset the run and retry counters of all tasks?"
 sleep 2
 check "No resets nothing" task_row Two "DONE \\|"
 ain_do answer Yes
-ain_do sched_click "$RESET_ALL"
+all_tasks "Reset all..."
 check "Yes resets the done tasks" wait_for 10 task_row Two "PLANNED \\|"
 check "the running task is left alone" sched_has "SCHED SchedulerCurrent Running: Long"
 check "the agent says so" wait_for 10 log_has "'Long' is running and was not reset"
@@ -1019,12 +1021,13 @@ check "by state the running task is first, the planned ones next and the hook ta
 check "the planned ones by their start" planned_by_start
 ain_do sched_choose SchedulerTasksOrder id
 check "by ID again" task_order_is '^Park One Two Long$'
-ain_do sched_click "$DELETE_ALL"
+ain_do shot "$CASE_DIR/tasks.png"
+all_tasks "Delete all..."
 check "Delete all is refused while the scheduler runs" wait_for 10 log_has "Tasks can be deleted all at once only while the scheduler is stopped"
 check "the tasks are kept" sched_has_all "| One |" "| Two |" "| Long |" "| Park |"
 ain_do sched_click "Abort the running task at once, run the shutdown hook and stop"
 check "the scheduler is aborted" wait_for 30 sched_has "SCHED SchedulerState Stopped"
-ain_do sched_click "$DELETE_ALL"
+all_tasks "Delete all..."
 check "once stopped, Delete all deletes the tasks but the hook task" wait_for 10 only_hook_left
 
 section "the scheduler waits for a task"

@@ -974,36 +974,42 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	QToolButton *remove = button("", "Delete the task; a running task is aborted first", [this]() { deleteTask(selectedTask()); });
 	remove->setIcon(QIcon(":resource/delete.png"));
 	buttons->addSpacing(12);
-	QToolButton *import = button("", "Load tasks from .task files into the scheduler", [this]() { onImportTasks(); });
-	import->setIcon(QIcon(":resource/folder.png"));
-	QToolButton *exporting = button("", "Save all tasks of the scheduler as .task files to a folder", [this]() { onExportTasks(); });
-	exporting->setIcon(QIcon(":resource/save.png"));
-	buttons->addSpacing(12);
+	// what works on the whole list, the destructive actions apart from those of the selected task
+	QToolButton *all = button("All tasks", "Import, export, reset or delete all tasks", []() {});
+	all->setObjectName("SchedulerAllTasks");
+	all->setPopupMode(QToolButton::InstantPopup);
+	QMenu *all_menu = new QMenu(all);
+	all_menu->addAction("Import from files...", this, [this]() { onImportTasks(); })->setToolTip("Load tasks from .task files into the scheduler");
+	all_menu->addAction("Export to folder...", this, [this]() { onExportTasks(); })->setToolTip("Save all tasks of the scheduler as .task files to a folder");
+	all_menu->addSeparator();
+	all_menu->addAction("Reset all...", this, [this]() {
+		if (QMessageBox::question(this, "Reset all tasks", "Reset the run and retry counters of all tasks?") == QMessageBox::Yes) {
+			send({ SchedulerRequest::switches1(selectedAgent(), P_TASK_COMMAND, AGENT_SCHEDULER_TASK_COMMAND_RESET_ALL_ITEM_NAME) });
+		}
+	})->setToolTip("Reset every task; the running task is left alone");
+	all_menu->addAction("Delete all...", this, [this]() {
+		if (QMessageBox::question(this, "Delete all tasks", "Delete all tasks except the tasks used as hooks?\n\nThis can not be undone; export the tasks first to keep them.") == QMessageBox::Yes) {
+			send({ SchedulerRequest::switches1(selectedAgent(), P_TASK_COMMAND, AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME) });
+		}
+	})->setToolTip("Delete every task except the hook tasks; only while the scheduler is stopped");
+	all_menu->setToolTipsVisible(true);
+	all->setMenu(all_menu);
+	buttons->addStretch();
 	// the order is a view of the list, it works without an agent
+	QLabel *order_label = new QLabel("Order");
+	buttons->addWidget(order_label);
 	m_tasks_order = new QComboBox();
 	m_tasks_order->setObjectName("SchedulerTasksOrder");
 	m_tasks_order->addItem("By ID", "id");
 	m_tasks_order->addItem("By state", "state");
 	m_tasks_order->setCurrentIndex(m_tasks_by_state ? 1 : 0);
 	m_tasks_order->setToolTip("The order of the tasks: by task ID, as they were added,\nor by state: the running task, the planned tasks by their start, the unplanned ones,\nthe disabled, failing and unreachable ones, the hook tasks and the finished ones last");
+	order_label->setToolTip(m_tasks_order->toolTip());
 	connect(m_tasks_order, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
 		setTasksByState(m_tasks_order->itemData(index).toString() == "state");
 		emit tasksOrderChanged(m_tasks_by_state);
 	});
 	buttons->addWidget(m_tasks_order);
-	buttons->addStretch();
-	button("Reset all", "Reset every task; the running task is left alone", [this]() {
-		if (QMessageBox::question(this, "Reset all tasks", "Reset the run and retry counters of all tasks?") == QMessageBox::Yes) {
-			send({ SchedulerRequest::switches1(selectedAgent(), P_TASK_COMMAND, AGENT_SCHEDULER_TASK_COMMAND_RESET_ALL_ITEM_NAME) });
-		}
-	});
-	QToolButton *remove_all = button("All", "Delete every task except the hook tasks; only while the scheduler is stopped", [this]() {
-		if (QMessageBox::question(this, "Delete all tasks", "Delete all tasks except the tasks used as hooks?\n\nThis can not be undone; export the tasks first to keep them.") == QMessageBox::Yes) {
-			send({ SchedulerRequest::switches1(selectedAgent(), P_TASK_COMMAND, AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME) });
-		}
-	});
-	remove_all->setIcon(QIcon(":resource/delete.png"));
-	remove_all->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 	layout->addLayout(buttons);
 	return page;
 }
