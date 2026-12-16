@@ -574,7 +574,7 @@ The buttons below the list:
 - **Export** (disk icon) - saves all tasks as ".task" files to a folder.
 - **Reset all** - resets the counters of every task, except the running one.
 - **All** (trash icon) - deletes every task except the hook tasks. It is available only when the scheduler is stopped.
-- **Order by** - lists the tasks by **ID** or grouped by **State**, as described above. The choice is saved.
+- **Order by** - lists the tasks grouped by **State** (the default) or by **ID**, as described above. The choice is saved.
 
 **Right-Click** on a task opens a menu with **Edit**, **Save to file...**, **Reset**, **Use as hook** and **Delete**. For the running task it also has **Abort**, the same as the **Abort task** button:
 

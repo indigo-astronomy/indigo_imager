@@ -234,7 +234,7 @@ private:
 	// the progress shows the last task the scheduler ran, from the start of its sequence to its end
 	QString m_progress_current;
 	QComboBox *m_tasks_order = nullptr;
-	bool m_tasks_by_state = false;
+	bool m_tasks_by_state = true;
 	bool m_progress_shown = false;
 	// AGENT_ABORT_PROCESS is Busy for ABORT and ABORT_TASK alike, the item on in its first Busy update says which
 	bool m_aborting_task = false;

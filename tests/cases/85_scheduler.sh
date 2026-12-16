@@ -1021,10 +1021,12 @@ all_tasks "Reset all..."
 check "Yes resets the done tasks" wait_for 10 task_row Two "PLANNED \\|"
 check "the running task is left alone" sched_has "SCHED SchedulerCurrent Running: Long"
 check "the agent says so" wait_for 10 log_has "'Long' is running and was not reset"
-check "the tasks are ordered by ID, as the bar says" sched_has_all "SCHED SchedulerTasksOrderLabel Order by" "SCHED SchedulerTasksOrder ID | ID, State"
+check "the tasks are ordered by state by default, as the bar says" sched_has_all "SCHED SchedulerTasksOrderLabel Order by" "SCHED SchedulerTasksOrder State | ID, State"
+ain_do sched_combo State ID
+check "ID is chosen" sched_has "SCHED SchedulerTasksOrder ID | ID, State"
 check "by ID the tasks are in the order they were added" task_order_is '^Park One Two Long$'
 ain_do sched_combo ID State
-check "State is chosen" sched_has "SCHED SchedulerTasksOrder State | ID, State"
+check "State is chosen again" sched_has "SCHED SchedulerTasksOrder State | ID, State"
 check "by state the running task is first, the planned ones next and the hook task last" task_order_is '^Long (One Two|Two One) Park$'
 check "the planned ones by their start" planned_by_start
 check "by state the groups have headers with their counts, in order" groups_are 'Running & planned (3)|Hooks (1)'
