@@ -76,10 +76,15 @@ void ImagerWindow::create_scheduler_tab(QFrame *scheduler_frame) {
 
 	m_scheduler = new SchedulerWidget();
 	m_scheduler->setVisible(false);
+	m_scheduler->setTasksByState(conf.scheduler_tasks_by_state);
 	layout->addWidget(m_scheduler->controlPanel());
 
 	connect(m_scheduler, &SchedulerWidget::sendRequests, this, &ImagerWindow::on_scheduler_send_requests);
 	connect(m_scheduler, &SchedulerWidget::agentSelected, this, &ImagerWindow::on_scheduler_agent_selected);
+	connect(m_scheduler, &SchedulerWidget::tasksOrderChanged, this, [](bool by_state) {
+		conf.scheduler_tasks_by_state = by_state;
+		write_conf();
+	});
 	connect(m_scheduler, &SchedulerWidget::logMessage, this, [this](const QString& message, bool alert) {
 		window_log(message.toUtf8().constData(), alert ? INDIGO_ALERT_STATE : INDIGO_OK_STATE);
 	});

@@ -153,7 +153,8 @@ typedef struct {
 	guider_rmse_display_data guider_rmse_display;
 	char solver_agent_type; /* ain_solver_agent */
 	char scheduler_enabled; /* the Scheduler tab is shown and the Scheduler Agent is loaded */
-	char unused[89];
+	char scheduler_tasks_by_state; /* the task list of the scheduler is ordered by state, not by task ID */
+	char unused[88];
 } conf_t;
 
 extern conf_t conf;

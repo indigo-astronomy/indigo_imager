@@ -24,6 +24,8 @@
 #include "SexagesimalConverter.h"
 #include "widget_state.h"
 
+#include <algorithm>
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
@@ -906,7 +908,7 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	m_tasks = makeList(column_titles(task_columns), SchedulerCardDelegate::TaskCard);
 	m_tasks->setObjectName("SchedulerTasks");
 	m_tasks->setContextMenuPolicy(Qt::CustomContextMenu);
-	m_tasks->setToolTip("The tasks in the order they were added; of tasks with the same priority and sky score the older one runs first.\nDouble click a task to edit it, press Escape, click the empty space or Ctrl+click the selected task to clear the selection.");
+	m_tasks->setToolTip("The tasks by task ID, in the order they were added, or by state as chosen below; of tasks with the same priority and sky score the older one runs first.\nDouble click a task to edit it, press Escape, click the empty space or Ctrl+click the selected task to clear the selection.");
 	connect(m_tasks, &QTreeWidget::itemActivated, this, &SchedulerWidget::onTaskActivated);
 	m_chart->setAccentSource(m_tasks);
 	connect(m_tasks, &QTreeWidget::currentItemChanged, this, [this]() { selectionChanged(m_tasks); });
@@ -976,6 +978,19 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	import->setIcon(QIcon(":resource/folder.png"));
 	QToolButton *exporting = button("", "Save all tasks of the scheduler as .task files to a folder", [this]() { onExportTasks(); });
 	exporting->setIcon(QIcon(":resource/save.png"));
+	buttons->addSpacing(12);
+	// the order is a view of the list, it works without an agent
+	m_tasks_order = new QComboBox();
+	m_tasks_order->setObjectName("SchedulerTasksOrder");
+	m_tasks_order->addItem("By ID", "id");
+	m_tasks_order->addItem("By state", "state");
+	m_tasks_order->setCurrentIndex(m_tasks_by_state ? 1 : 0);
+	m_tasks_order->setToolTip("The order of the tasks: by task ID, as they were added,\nor by state: the running task, the planned tasks by their start, the unplanned ones,\nthe disabled, failing and unreachable ones, the hook tasks and the finished ones last");
+	connect(m_tasks_order, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
+		setTasksByState(m_tasks_order->itemData(index).toString() == "state");
+		emit tasksOrderChanged(m_tasks_by_state);
+	});
+	buttons->addWidget(m_tasks_order);
 	buttons->addStretch();
 	button("Reset all", "Reset every task; the running task is left alone", [this]() {
 		if (QMessageBox::question(this, "Reset all tasks", "Reset the run and retry counters of all tasks?") == QMessageBox::Yes) {
@@ -1951,8 +1966,43 @@ void SchedulerWidget::updateState() {
 	}
 }
 
+/* the group of a task when the list is ordered by state: what runs, what comes, what can not run tonight,
+   what is held back, the hook tasks, what is finished; an agent that gives QUEUED or WAITING has them with QUEUED */
+static int task_group(const QString& state) {
+	static const QMap<QString, int> groups = {
+		{ "RUNNING", 0 },
+		{ "PLANNED", 1 }, { "RETRY", 1 }, { "REPEAT", 1 },
+		{ "QUEUED", 2 }, { "WAITING", 2 },
+		{ "UNPLANNED", 3 },
+		{ "DISABLED", 4 }, { "ERROR", 4 }, { "UNREACHABLE", 4 },
+		{ "HOOK", 5 },
+		{ "DONE", 6 }, { "FAILED", 6 }, { "EXPIRED", 6 }, { "ABORTED", 6 } };
+	return groups.value(state, 2);
+}
+
+/* the rows by group, in a group by the planned start, the ones without a start after those, then by task ID */
+static QList<QStringList> tasks_by_state(QList<QStringList> rows) {
+	std::stable_sort(rows.begin(), rows.end(), [](const QStringList& a, const QStringList& b) {
+		int group_a = task_group(a.value(T_STATE)), group_b = task_group(b.value(T_STATE));
+		if (group_a != group_b) return group_a < group_b;
+		// ISO 8601 times in UTC sort as text
+		QString next_a = a.value(T_NEXT), next_b = b.value(T_NEXT);
+		if (next_a.isEmpty() != next_b.isEmpty()) return next_b.isEmpty();
+		if (next_a != next_b) return next_a < next_b;
+		return a.value(T_ID).mid(1).toInt() < b.value(T_ID).mid(1).toInt();
+	});
+	return rows;
+}
+
+void SchedulerWidget::setTasksByState(bool by_state) {
+	m_tasks_by_state = by_state;
+	if (m_tasks_order) m_tasks_order->setCurrentIndex(by_state ? 1 : 0);
+	if (m_tasks) updateTasks();
+}
+
 void SchedulerWidget::updateTasks() {
-	fillList(m_tasks, m_rows.value(P_TASKS), T_ID, T_NAME, task_light);
+	const QList<QStringList> rows = m_rows.value(P_TASKS);
+	fillList(m_tasks, m_tasks_by_state ? tasks_by_state(rows) : rows, T_ID, T_NAME, task_light);
 	updateHookChoices();
 }
 

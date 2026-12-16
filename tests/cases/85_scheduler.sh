@@ -952,6 +952,12 @@ last_question_is() {	# text, the last question asked has it
 task_count() {	# the rows of the task list
 	sched | grep -cE '^SCHED SchedulerTasks #[0-9]+ \|'
 }
+planned_by_start() {	# the planned tasks of the task list are in the order of their start, the NEXT column
+	sched | grep -E '^SCHED SchedulerTasks #[0-9]+ \| [^|]+ \| PLANNED \|' | awk -F ' \\| ' '{ print $9 }' | sort -c
+}
+task_order_is() {	# extended regular expression, the names of the task list in its order, separated by spaces
+	sched | grep -E '^SCHED SchedulerTasks #[0-9]+ \|' | awk -F ' \\| ' '{ print $2 }' | paste -sd ' ' | grep -qE "$1"
+}
 both_done() {
 	task_row One "DONE \\|" && task_row Two "DONE \\|"
 }
@@ -1007,6 +1013,12 @@ ain_do sched_click "$RESET_ALL"
 check "Yes resets the done tasks" wait_for 10 task_row Two "PLANNED \\|"
 check "the running task is left alone" sched_has "SCHED SchedulerCurrent Running: Long"
 check "the agent says so" wait_for 10 log_has "'Long' is running and was not reset"
+check "by ID the tasks are in the order they were added" task_order_is '^Park One Two Long$'
+ain_do sched_choose SchedulerTasksOrder state
+check "by state the running task is first, the planned ones next and the hook task last" task_order_is '^Long (One Two|Two One) Park$'
+check "the planned ones by their start" planned_by_start
+ain_do sched_choose SchedulerTasksOrder id
+check "by ID again" task_order_is '^Park One Two Long$'
 ain_do sched_click "$DELETE_ALL"
 check "Delete all is refused while the scheduler runs" wait_for 10 log_has "Tasks can be deleted all at once only while the scheduler is stopped"
 check "the tasks are kept" sched_has_all "| One |" "| Two |" "| Long |" "| Park |"

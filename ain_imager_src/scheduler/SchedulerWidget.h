@@ -77,6 +77,10 @@ public:
 	/* the name of the task or hook the scheduler runs now, empty when none */
 	bool isPaused() const;
 	QString runningTask() const;
+	/* the task list in the order the agent gives, by task ID, or by state: running, planned by start, unplanned,
+	   held back, hooks and finished last */
+	void setTasksByState(bool by_state);
+	bool tasksByState() const { return m_tasks_by_state; }
 
 signals:
 	void sendRequests(const QList<SchedulerRequest>& requests);
@@ -84,6 +88,8 @@ signals:
 	void agentSelected(const QString& agent);
 	/* a message of the scheduler UI for the log of Ain */
 	void logMessage(const QString& message, bool alert);
+	/* the user changed the order of the task list */
+	void tasksOrderChanged(bool by_state);
 
 private slots:
 	void onAgentSelected(int index);
@@ -227,6 +233,8 @@ private:
 	SchedulerProperty m_site;
 	// the progress shows the last task the scheduler ran, from the start of its sequence to its end
 	QString m_progress_current;
+	QComboBox *m_tasks_order = nullptr;
+	bool m_tasks_by_state = false;
 	bool m_progress_shown = false;
 	// AGENT_ABORT_PROCESS is Busy for ABORT and ABORT_TASK alike, the item on in its first Busy update says which
 	bool m_aborting_task = false;
