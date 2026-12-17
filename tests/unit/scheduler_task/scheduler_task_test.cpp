@@ -510,6 +510,15 @@ static void testSky() {
 	qint64 polar_now = QDateTime(QDate(2026, 12, 21), QTime(12, 0), Qt::UTC).toSecsSinceEpoch();
 	QPair<qint64, qint64> polar = SchedulerSky::nightWindow(polar_now, 80, 15);
 	CHECK(polar.second - polar.first == 24 * 3600 && polar.first <= polar_now, "a night without end shows a day");
+
+	// the twilight in the blue and the opacities of the scheduler of the INDIGO web UI
+	struct { double sun, opacity; } shades[] = { { 10, 0.55 }, { -3, 0.4 }, { -9, 0.25 }, { -15, 0.12 }, { -25, 0 } };
+	for (const auto& shade : shades) {
+		QColor dark = SchedulerSky::twilightShade(shade.sun, true), light = SchedulerSky::twilightShade(shade.sun, false);
+		CHECK(dark.rgb() == QColor("#6c9be0").rgb() && light.rgb() == QColor("#3d7ccf").rgb() && qAbs(dark.alphaF() - shade.opacity) < 0.01 && qAbs(light.alphaF() - shade.opacity) < 0.01,
+			"the sky with the Sun at %.0f degrees is the web UI blue at opacity %.2f: %s %.2f, %s %.2f", shade.sun, shade.opacity,
+			u(dark.name()).constData(), dark.alphaF(), u(light.name()).constData(), light.alphaF());
+	}
 }
 
 static bool busyStep(QWidget *step) {

@@ -20,6 +20,7 @@
 #define __SCHEDULERSKYCHART_H
 
 #include <QWidget>
+#include <QColor>
 #include <QList>
 #include <QStringList>
 #include <QPair>
@@ -43,6 +44,9 @@ namespace SchedulerSky {
 	/* the night shown: from an hour before sunset to an hour after sunrise, the night in
 	   progress or the next one; a day without night shows the next 24 hours */
 	QPair<qint64, qint64> nightWindow(qint64 now, double latitude, double longitude);
+	/* the shade of the sky at the altitude of the Sun, as in the scheduler of the INDIGO web UI:
+	   its sky blue, more opaque the brighter the sky, transparent at night; dark is the theme */
+	QColor twilightShade(double sun, bool dark);
 }
 
 /* The altitude of the targets of the tasks over the night, with the twilight, the Moon,

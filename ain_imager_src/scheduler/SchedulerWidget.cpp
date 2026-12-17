@@ -416,21 +416,20 @@ private:
 		double longitude = view->property("longitude").toDouble();
 		qint64 now = QDateTime::currentSecsSinceEpoch();
 		// the window and the shading change slowly, they are computed again once a minute or for a new size
-		QColor accent = option.palette.color(QPalette::Highlight);
-		QString key = QString("%1 %2 %3 %4 %5").arg(now / 60).arg(latitude).arg(longitude).arg(bar.width()).arg(accent.rgba());
+		QColor base = option.palette.color(QPalette::Base);
+		bool dark = base.lightness() < 128;
+		QString key = QString("%1 %2 %3 %4 %5").arg(now / 60).arg(latitude).arg(longitude).arg(bar.width()).arg(base.rgba());
 		if (key != m_night_key) {
 			m_night_key = key;
 			m_night = SchedulerSky::nightWindow(now, latitude, longitude);
 			double span = double(m_night.second - m_night.first);
 			m_night_strip = QImage(bar.width(), 1, QImage::Format_ARGB32_Premultiplied);
-			m_night_strip.fill(option.palette.color(QPalette::Base));
+			m_night_strip.fill(base);
 			QPainter strip(&m_night_strip);
+			// the twilight in the blue of the web UI, as in the chart
 			for (int x = 0; x < bar.width(); x += 2) {
-				double sun = SchedulerSky::sunAltitude(m_night.first + qint64((x + 1) / double(bar.width()) * span), latitude, longitude);
-				int alpha = sun >= 0 ? 170 : sun >= -6 ? 120 : sun >= -12 ? 75 : sun >= -18 ? 35 : 0;
-				if (alpha) {
-					QColor sky = accent;
-					sky.setAlpha(alpha);
+				QColor sky = SchedulerSky::twilightShade(SchedulerSky::sunAltitude(m_night.first + qint64((x + 1) / double(bar.width()) * span), latitude, longitude), dark);
+				if (sky.alpha()) {
 					strip.fillRect(QRect(x, 0, 2, 1), sky);
 				}
 			}
@@ -462,7 +461,7 @@ private:
 		painter->drawPath(frame_path);
 	}
 
-	static const int BAR_HEIGHT = 7;
+	static const int BAR_HEIGHT = 8;
 	static const int BAR_GAP = 4;
 	mutable QString m_night_key;
 	mutable QPair<qint64, qint64> m_night;

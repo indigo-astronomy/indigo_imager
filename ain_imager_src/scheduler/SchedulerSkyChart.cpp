@@ -90,6 +90,14 @@ double SchedulerSky::targetAltitude(double ra, double dec, qint64 t, double lati
 	return altitude(ra_date, dec_date, t, latitude, longitude);
 }
 
+QColor SchedulerSky::twilightShade(double sun, bool dark) {
+	// --scheduler-sky and the opacities of the shades of scheduler.html
+	QColor sky = dark ? QColor(0x6c, 0x9b, 0xe0) : QColor(0x3d, 0x7c, 0xcf);
+	double opacity = sun >= 0 ? 0.55 : sun >= -6 ? 0.4 : sun >= -12 ? 0.25 : sun >= -18 ? 0.12 : 0;
+	sky.setAlphaF(opacity);
+	return sky;
+}
+
 double SchedulerSky::sunAltitude(qint64 t, double latitude, double longitude) {
 	double ra, dec;
 	sun(t, &ra, &dec);
@@ -253,7 +261,7 @@ void SchedulerSkyChart::paintEvent(QPaintEvent *event) {
 	p.setRenderHint(QPainter::Antialiasing, true);
 	const QPalette& pal = palette();
 	QColor text = pal.color(QPalette::WindowText);
-	// the sky has the accent of the theme, the curves of the marked tasks a light shade of it
+	// the curves of the marked tasks have a light shade of the accent of the theme
 	if (m_accent_source) m_accent_source->ensurePolished();
 	QColor accent = (m_accent_source ? m_accent_source->palette() : pal).color(QPalette::Highlight);
 	QColor highlight = accent.lightness() < 128 ? accent.lighter(250) : accent;
@@ -277,13 +285,11 @@ void SchedulerSkyChart::paintEvent(QPaintEvent *event) {
 	auto y_of = [&](double altitude) { return r.bottom() - qBound(0.0, altitude, 90.0) / 90.0 * r.height(); };
 	auto t_of = [&](double x) { return window.first + qint64((x - r.left()) / r.width() * span); };
 
-	// the daylight: the darker the sky, the less of it
+	// the daylight and the twilight in the blue of the web UI: the darker the sky, the less of it
+	bool dark = pal.color(QPalette::Window).lightness() < 128;
 	for (int x = r.left(); x <= r.right(); x += 2) {
-		double sun = SchedulerSky::sunAltitude(t_of(x + 1), m_latitude, m_longitude);
-		int alpha = sun >= 0 ? 170 : sun >= -6 ? 120 : sun >= -12 ? 75 : sun >= -18 ? 35 : 0;
-		if (alpha) {
-			QColor sky = accent;
-			sky.setAlpha(alpha);
+		QColor sky = SchedulerSky::twilightShade(SchedulerSky::sunAltitude(t_of(x + 1), m_latitude, m_longitude), dark);
+		if (sky.alpha()) {
 			p.fillRect(QRectF(x, r.top(), qMin(2, r.right() - x + 1), r.height()), sky);
 		}
 	}
