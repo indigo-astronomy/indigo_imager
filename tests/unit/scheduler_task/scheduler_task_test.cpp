@@ -511,6 +511,9 @@ static void testSky() {
 	QPair<qint64, qint64> polar = SchedulerSky::nightWindow(polar_now, 80, 15);
 	CHECK(polar.second - polar.first == 24 * 3600 && polar.first <= polar_now, "a night without end shows a day");
 
+	// the selected task in the pale blue accent of the web UI
+	CHECK(SchedulerSky::markedColor(true) == QColor("#8bb9fe") && SchedulerSky::markedColor(false) == QColor("#0d6efd"),
+		"the selected task has the accent of the web UI: %s %s", u(SchedulerSky::markedColor(true).name()).constData(), u(SchedulerSky::markedColor(false).name()).constData());
 	// the twilight in the blue and the opacities of the scheduler of the INDIGO web UI
 	struct { double sun, opacity; } shades[] = { { 10, 0.55 }, { -3, 0.4 }, { -9, 0.25 }, { -15, 0.12 }, { -25, 0 } };
 	for (const auto& shade : shades) {

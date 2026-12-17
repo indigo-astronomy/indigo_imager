@@ -90,6 +90,11 @@ double SchedulerSky::targetAltitude(double ra, double dec, qint64 t, double lati
 	return altitude(ra_date, dec_date, t, latitude, longitude);
 }
 
+QColor SchedulerSky::markedColor(bool dark) {
+	// --scheduler-accent of scheduler.html
+	return dark ? QColor(0x8b, 0xb9, 0xfe) : QColor(0x0d, 0x6e, 0xfd);
+}
+
 QColor SchedulerSky::twilightShade(double sun, bool dark) {
 	// --scheduler-sky and the opacities of the shades of scheduler.html
 	QColor sky = dark ? QColor(0x6c, 0x9b, 0xe0) : QColor(0x3d, 0x7c, 0xcf);
@@ -207,11 +212,6 @@ void SchedulerSkyChart::setHighlighted(const QStringList& names) {
 	update();
 }
 
-void SchedulerSkyChart::setAccentSource(QWidget *widget) {
-	m_accent_source = widget;
-	update();
-}
-
 void SchedulerSkyChart::setNow(qint64 now) {
 	m_now = now;
 	update();
@@ -261,10 +261,8 @@ void SchedulerSkyChart::paintEvent(QPaintEvent *event) {
 	p.setRenderHint(QPainter::Antialiasing, true);
 	const QPalette& pal = palette();
 	QColor text = pal.color(QPalette::WindowText);
-	// the curves of the marked tasks have a light shade of the accent of the theme
-	if (m_accent_source) m_accent_source->ensurePolished();
-	QColor accent = (m_accent_source ? m_accent_source->palette() : pal).color(QPalette::Highlight);
-	QColor highlight = accent.lightness() < 128 ? accent.lighter(250) : accent;
+	// the marked tasks, their curves, limits and runs, in the accent of the web UI
+	QColor highlight = SchedulerSky::markedColor(pal.color(QPalette::Window).lightness() < 128);
 	QColor faint = text;
 	faint.setAlpha(70);
 

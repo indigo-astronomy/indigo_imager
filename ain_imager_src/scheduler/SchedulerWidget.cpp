@@ -515,13 +515,14 @@ private:
 		painter->restore();
 	}
 
-	/* the colors of the cards are the state backgrounds of the widgets of Ain */
+	/* the colors of the cards are the state backgrounds of the widgets of Ain; an idle and a running card a touch
+	   brighter, so they stand out of the list */
 	static QColor cardColor(int light) {
 		switch (light) {
 			case SCHEDULER_OK: return STATE_OK_BACKGROUND;
-			case SCHEDULER_BUSY: return STATE_BUSY_BACKGROUND;
+			case SCHEDULER_BUSY: return STATE_BUSY_BACKGROUND.lighter(115);
 			case SCHEDULER_ALERT: return STATE_ALERT_BACKGROUND;
-			default: return STATE_IDLE_BACKGROUND;
+			default: return STATE_IDLE_BACKGROUND.lighter(125);
 		}
 	}
 
@@ -1017,7 +1018,6 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	m_tasks->setContextMenuPolicy(Qt::CustomContextMenu);
 	m_tasks->setToolTip("The tasks by task ID, in the order they were added, or by state as chosen below; of tasks with the same priority and sky score the older one runs first.\nDouble click a task to edit it, press Escape, click the empty space or Ctrl+click the selected task to clear the selection.");
 	connect(m_tasks, &QTreeWidget::itemActivated, this, &SchedulerWidget::onTaskActivated);
-	m_chart->setAccentSource(m_tasks);
 	connect(m_tasks, &QTreeWidget::currentItemChanged, this, [this]() { selectionChanged(m_tasks); });
 	connect(m_tasks, &QTreeWidget::customContextMenuRequested, this, &SchedulerWidget::onTasksContextMenu);
 

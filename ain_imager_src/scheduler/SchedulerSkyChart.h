@@ -24,7 +24,6 @@
 #include <QList>
 #include <QStringList>
 #include <QPair>
-#include <QPointer>
 #include <QMap>
 
 class QTimer;
@@ -47,6 +46,9 @@ namespace SchedulerSky {
 	/* the shade of the sky at the altitude of the Sun, as in the scheduler of the INDIGO web UI:
 	   its sky blue, more opaque the brighter the sky, transparent at night; dark is the theme */
 	QColor twilightShade(double sun, bool dark);
+	/* the curve, the limit and the runs of the selected task, the pale blue accent of the scheduler of the
+	   INDIGO web UI; dark is the theme */
+	QColor markedColor(bool dark);
 }
 
 /* The altitude of the targets of the tasks over the night, with the twilight, the Moon,
@@ -85,8 +87,6 @@ public:
 	void setTaskStates(const QMap<QString, int>& states);
 	/* the selected task is drawn over the others */
 	void setHighlighted(const QStringList& names);
-	/* the theme sets its accent in the style sheet: the selection color of this widget is used */
-	void setAccentSource(QWidget *widget);
 	/* for tests: a fixed present time, 0 for the clock */
 	void setNow(qint64 now);
 	/* for tests: what the chart shows, as text */
@@ -116,7 +116,6 @@ private:
 	QList<Run> m_history_runs;
 	QMap<QString, int> m_task_states;
 	QStringList m_highlighted;
-	QPointer<QWidget> m_accent_source;
 	qint64 m_now = 0;
 	QTimer *m_timer;
 };
