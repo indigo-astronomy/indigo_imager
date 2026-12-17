@@ -163,3 +163,18 @@ bool scheduler_history_matches(const QString& filter, const QString& id, const Q
 	if (!text.section('.', 1).isEmpty()) return id == text;
 	return id.section('.', 0, 0) == task;
 }
+
+QString scheduler_copy_name(const QString& name) {
+	QString base = name.trimmed();
+	while (!base.isEmpty() && (base + " copy").toUtf8().size() > 40) {
+		// a character out of the basic plane is two of a QString, both go
+		base.chop(base.size() > 1 && base.at(base.size() - 1).isLowSurrogate() ? 2 : 1);
+	}
+	return base.trimmed() + " copy";
+}
+
+QString scheduler_copy_task(const QString& text) {
+	SchedulerTask task = SchedulerTask::fromText(text);
+	task.set("task", scheduler_copy_name(task.name()));
+	return task.toText();
+}

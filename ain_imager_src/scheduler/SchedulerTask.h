@@ -67,4 +67,11 @@ QStringList scheduler_label_columns(const QString& label, int count = 6);
    filter passes every row. */
 bool scheduler_history_matches(const QString& filter, const QString& id, const QString& name);
 
+/* The name of a copy of a task, as the INDIGO web UI names it: the name and " copy", the name cut
+   so that it fits the 40 bytes of a task name. */
+QString scheduler_copy_name(const QString& name);
+
+/* The text of a copy of a task, the same task with the name of a copy. */
+QString scheduler_copy_task(const QString& text);
+
 #endif // __SCHEDULERTASK_H

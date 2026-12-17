@@ -1080,6 +1080,7 @@ QWidget *SchedulerWidget::buildTasksPage() {
 		QTreeWidgetItem *item = m_tasks->currentItem();
 		editTask(selectedTask(), item ? item->data(0, ROLE_NAME).toString() : QString());
 	});
+	button(":resource/duplicate.png", "Duplicate", "Write a new task from a copy of the selected task", [this]() { duplicateTask(selectedTask()); });
 	button(":resource/restart.png", "Reset", "Queue the task again with its run and retry counters cleared", [this]() { resetTask(selectedTask()); });
 	button(":resource/delete.png", "", "Delete the task; a running task is aborted first", [this]() { deleteTask(selectedTask()); });
 	buttons->addSpacing(12);
@@ -2430,6 +2431,17 @@ void SchedulerWidget::editTask(const QString& id, const QString& name, bool urge
 	handleScripting(SchedulerProperty());
 }
 
+void SchedulerWidget::duplicateTask(const QString& id) {
+	QString property = id.isEmpty() ? QString() : taskPropertyById(id);
+	if (property.isEmpty() || !m_editor->confirmDiscard()) {
+		return;
+	}
+	showEditor();
+	m_editor->loadCopy(m_properties.value(property).text(AGENT_SCHEDULER_TASK_TASK_ITEM_NAME));
+	updateEditorRunning();
+	handleScripting(SchedulerProperty());
+}
+
 void SchedulerWidget::showEditor() {
 	QWidget *from = m_tabs->currentWidget();
 	if (from != m_tasks_stack || m_tasks_stack->currentWidget() != m_editor) {
@@ -2534,6 +2546,7 @@ void SchedulerWidget::onTasksContextMenu(const QPoint& pos) {
 
 	QMenu menu(this);
 	menu.addAction("Edit", this, [this, id, name]() { editTask(id, name); })->setEnabled(stored);
+	menu.addAction("Duplicate", this, [this, id]() { duplicateTask(id); })->setEnabled(stored);
 	menu.addAction("Save to file...", this, [this, name]() { saveTaskToFile(name); })->setEnabled(stored);
 	menu.addSeparator();
 	menu.addAction("Reset", this, [this, id]() { resetTask(id); });

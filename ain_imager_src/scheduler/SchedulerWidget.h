@@ -146,6 +146,7 @@ private:
 	/* a task by its ID, "#12"; the name is the one of the row, urgent: a run of the history of a
 	   one-off urgent task, which is not stored */
 	void editTask(const QString& id, const QString& name, bool urgent = false);
+	void duplicateTask(const QString& id);
 	// the Tasks tab shows the list or, opened from a task, the editor in its place
 	void showEditor();
 	void showTaskList();

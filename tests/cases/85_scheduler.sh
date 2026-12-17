@@ -1078,6 +1078,29 @@ ain_do sched_click "Abort the running task at once, run the shutdown hook and st
 check "the scheduler is aborted" wait_for 30 sched_has "SCHED SchedulerState Stopped"
 all_tasks "Delete all..."
 check "once stopped, Delete all deletes the tasks but the hook task" wait_for 10 only_hook_left
+ain_do sched_click New
+ain_do sched_open "$CASE_DIR/One.task"
+ain_do sched_click Submit
+check "One is stored again" wait_for 10 task_row One "PLANNED \\|"
+ain_do tab Tasks
+ain_do sched_menu One
+ain_do popup_pick Duplicate
+check "Duplicate of the context menu opens a copy of the task in the editor" wait_for 5 sched_has "SCHED SchedulerEditorTitle One copy"
+check "as a new task, not in the scheduler" sched_has "SCHED EditorState Not in the scheduler"
+ain_do tab Tasks
+ain_do sched_select One
+ain_do answer Yes
+ain_do sched_click Duplicate
+check "the Duplicate button asks before the copy in the editor is dropped" last_question_is "has changes that are not sent to the scheduler or saved"
+check "and opens a copy too" sched_has "SCHED SchedulerEditorTitle One copy"
+ain_do sched_click Submit
+check "the copy is stored as a task of its own" wait_for 10 task_row "One copy" "PLANNED \\|"
+check "the task is kept" task_row One "PLANNED \\|"
+check "the editor now edits the copy" sched_has "SCHED EditorState Same as in the scheduler"
+ain_do tab Tasks
+ain_do answer Yes
+all_tasks "Delete all..."
+check "Delete all deletes them again" wait_for 10 only_hook_left
 
 section "the scheduler waits for a task"
 ain_do sched_click New

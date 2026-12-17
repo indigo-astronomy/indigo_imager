@@ -45,6 +45,8 @@ public:
 	   empty for a task that is not on the server. */
 	void loadTask(const QString& text, const QString& serverName);
 	void newTask();
+	/* A copy of a task of the scheduler, as a new task not sent yet. */
+	void loadCopy(const QString& text);
 	QString taskText() const;
 
 	QString serverName() const { return m_server_name; }

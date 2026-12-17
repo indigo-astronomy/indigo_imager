@@ -107,6 +107,17 @@ static void testLabels() {
 }
 
 static void testHistoryFilter() {
+	CHECK(scheduler_copy_name("M31") == "M31 copy", "a copy is named after the task");
+	CHECK(scheduler_copy_name(" M31 ") == "M31 copy", "without the blanks around the name");
+	CHECK(scheduler_copy_name(QString(40, 'a')) == QString(35, 'a') + " copy", "a long name is cut to fit 40 bytes");
+	CHECK(scheduler_copy_name(QString(34, 'a') + " b") == QString(34, 'a') + " copy", "no blank is left before copy");
+	CHECK(scheduler_copy_name(QString::fromUtf8("\xc3\xa9").repeated(20)).toUtf8().size() == 39, "bytes are counted, not characters");
+	CHECK(scheduler_copy_name(QString::fromUtf8("\xf0\x9f\x8c\x8c").repeated(10)) == QString::fromUtf8("\xf0\x9f\x8c\x8c").repeated(8) + " copy", "a character is not split");
+	{
+		QString copy = scheduler_copy_task("// @task     M31\n// @duration 1\n\nvar s = 1;\n");
+		SchedulerTask task = SchedulerTask::fromText(copy);
+		CHECK(task.name() == "M31 copy" && task.value("duration") == "1" && task.body().contains("var s = 1;"), "a copy of a task keeps all but its name");
+	}
 	CHECK(scheduler_history_matches("", "#15.1", "Jellyfish Nebula"), "an empty filter passes every row");
 	CHECK(scheduler_history_matches("  ", "E3", "Stopped"), "so does a blank one");
 	CHECK(scheduler_history_matches("Jelly", "#15.1", "Jellyfish Nebula"), "a part of the name");

@@ -488,6 +488,13 @@ void SchedulerTaskEditor::newTask() {
 	updateButtons();
 }
 
+void SchedulerTaskEditor::loadCopy(const QString& text) {
+	loadTask(scheduler_copy_task(text), QString());
+	// nothing has the copy yet, it is a change to send or save, as in the INDIGO web UI
+	m_saved_text.clear();
+	updateButtons();
+}
+
 void SchedulerTaskEditor::addLeadingWidget(QWidget *widget) {
 	m_toolbar->insertWidget(0, widget);
 	m_toolbar->insertSpacing(1, 8);
