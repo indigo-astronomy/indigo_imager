@@ -1056,9 +1056,12 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	m_tasks_agent_widgets.append(m_tasks);
 
 	QHBoxLayout *buttons = new QHBoxLayout();
-	auto button = [&](const QString& text, const QString& tooltip, std::function<void()> action) {
+	// the icons are those of the buttons of the scheduler in the INDIGO web UI
+	auto button = [&](const QString& icon, const QString& text, const QString& tooltip, std::function<void()> action) {
 		QToolButton *b = new QToolButton();
 		b->setText(text);
+		b->setIcon(QIcon(icon));
+		b->setToolButtonStyle(text.isEmpty() ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
 		b->setToolTip(tooltip);
 		connect(b, &QToolButton::clicked, this, action);
 		buttons->addWidget(b);
@@ -1066,23 +1069,22 @@ QWidget *SchedulerWidget::buildTasksPage() {
 		return b;
 	};
 	// a task can be written and saved to a file without an agent
-	m_tasks_agent_widgets.removeOne(button("New", "Write a new task in the editor", [this]() {
+	m_tasks_agent_widgets.removeOne(button(":resource/plus.png", "New", "Write a new task in the editor", [this]() {
 		if (m_editor->confirmDiscard()) {
 			m_editor->newTask();
 			updateEditorRunning();
 		}
 		showEditor();
 	}));
-	button("Edit", "Open the selected task in the editor", [this]() {
+	button(":resource/pencil.png", "Edit", "Open the selected task in the editor", [this]() {
 		QTreeWidgetItem *item = m_tasks->currentItem();
 		editTask(selectedTask(), item ? item->data(0, ROLE_NAME).toString() : QString());
 	});
-	button("Reset", "Queue the task again with its run and retry counters cleared", [this]() { resetTask(selectedTask()); });
-	QToolButton *remove = button("", "Delete the task; a running task is aborted first", [this]() { deleteTask(selectedTask()); });
-	remove->setIcon(QIcon(":resource/delete.png"));
+	button(":resource/restart.png", "Reset", "Queue the task again with its run and retry counters cleared", [this]() { resetTask(selectedTask()); });
+	button(":resource/delete.png", "", "Delete the task; a running task is aborted first", [this]() { deleteTask(selectedTask()); });
 	buttons->addSpacing(12);
 	// what works on the whole list, the destructive actions apart from those of the selected task
-	QToolButton *all = button("All tasks", "Import, export, reset or delete all tasks", []() {});
+	QToolButton *all = button(":resource/menu.png", "All tasks", "Import, export, reset or delete all tasks", []() {});
 	all->setObjectName("SchedulerAllTasks");
 	all->setPopupMode(QToolButton::InstantPopup);
 	QMenu *all_menu = new QMenu(all);
