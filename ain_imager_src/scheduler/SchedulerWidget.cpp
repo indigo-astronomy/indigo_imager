@@ -1042,11 +1042,15 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	unsaved_layout->addLayout(unsaved_text_layout, 1);
 	QToolButton *resume = new QToolButton();
 	resume->setText("Edit");
+	resume->setIcon(QIcon(":resource/pencil.png"));
+	resume->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 	resume->setToolTip("Back to the editor and its changes");
 	connect(resume, &QToolButton::clicked, this, &SchedulerWidget::showEditor);
 	unsaved_layout->addWidget(resume);
 	QToolButton *discard = new QToolButton();
 	discard->setText("Discard");
+	discard->setIcon(QIcon(":resource/delete.png"));
+	discard->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 	discard->setToolTip("Discard the changes, the editor shows the task as the scheduler has it");
 	connect(discard, &QToolButton::clicked, this, &SchedulerWidget::discardEditorChanges);
 	unsaved_layout->addWidget(discard);

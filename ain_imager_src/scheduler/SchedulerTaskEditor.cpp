@@ -173,6 +173,8 @@ SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 
 	m_new_button = new QToolButton();
 	m_new_button->setText("New");
+	m_new_button->setIcon(QIcon(":resource/plus.png"));
+	m_new_button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 	m_new_button->setToolTip("Start a new task");
 	connect(m_new_button, &QToolButton::clicked, this, &SchedulerTaskEditor::onNew);
 	toolbar->addWidget(m_new_button);
