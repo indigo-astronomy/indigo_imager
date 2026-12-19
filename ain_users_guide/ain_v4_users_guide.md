@@ -45,6 +45,7 @@ This guide describes *Ain Imager* version 4.0. The most important additions sinc
 * A new **rotator gauge**. See [Rotator Tab](#rotator-tab).
 * **Guiding**: target plot, correction response bars, new correction modes including *Predictive PEC* and *Multi Kernel GP*, new **Corrections** and **Calibration** tabs, and a guiding log. See [Guiding](#guiding).
 * New sequence actions: frame ROI, filter offsets, solver filter, storage subdirectories, dome and **Break If Past** / **Resume Point** flow control. See [Sequences](#sequences).
+* **Comets and asteroids** - the new **Set Object Motion** step tracks a moving target with the RA and Dec rates of an ephemeris (JPL Horizons, MPC), and **Set Track Rate**, **Set Track Rate Offset** and **Reset Track Rate Offset** control the track rate of the mount. A scheduler task keeps the rates of its target in the **Motion** field, which adds the **Set Object Motion** step to the task. See [Sequences](#sequences) and [Scheduler](#scheduler).
 * Downloaded images keep the subfolders of the server, and the log shows where each image is kept. See [Where the Images are Kept](#where-the-images-are-kept).
 * New companion applications: *Ain Platesolver* and *Ain Guide Log Viewer*. See [Companion Applications](#companion-applications).
 
