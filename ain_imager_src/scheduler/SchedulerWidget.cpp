@@ -1011,7 +1011,7 @@ void SchedulerWidget::buildControlPanel() {
 		send({ SchedulerRequest::switches1(selectedAgent(), P_PAUSE_PROCESS, AGENT_PAUSE_PROCESS_WAIT_ITEM_NAME, !isPaused()) });
 	});
 	connect(m_stop_button, &QPushButton::clicked, this, [this]() {
-		send({ SchedulerRequest::switches1(selectedAgent(), P_START_PROCESS, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME) });
+		send({ SchedulerRequest::switches1(selectedAgent(), P_ABORT_PROCESS, AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME) });
 	});
 	connect(m_abort_task_button, &QPushButton::clicked, this, &SchedulerWidget::abortTask);
 	connect(m_abort_button, &QPushButton::clicked, this, [this]() {
@@ -2095,13 +2095,14 @@ void SchedulerWidget::updateState() {
 	bool connected = !selectedAgent().isEmpty() && m_properties.contains(P_STATE);
 	const SchedulerProperty state = m_properties.value(P_STATE);
 	const SchedulerProperty current = m_properties.value(P_CURRENT);
-	// AGENT_START_PROCESS is Busy while the scheduler runs, with GRACEFUL_STOP on while a graceful stop is on its way;
-	// AGENT_ABORT_PROCESS is Busy until an aborted scheduler has stopped
+	// AGENT_START_PROCESS is Busy while the scheduler runs; AGENT_ABORT_PROCESS is Busy until an aborted scheduler
+	// has stopped, and with GRACEFUL_STOP on while a graceful stop is on its way
 	const SchedulerProperty start_process = m_properties.value(P_START_PROCESS);
 	bool busy = m_properties.contains(P_START_PROCESS) ? start_process.state == SCHEDULER_BUSY : state.state == SCHEDULER_BUSY;
-	bool stopping = busy && start_process.on(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME);
+	const SchedulerProperty abort_process = m_properties.value(P_ABORT_PROCESS);
+	bool stopping = busy && abort_process.on(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME);
 	// ABORT stops the scheduler, ABORT_TASK only the running task
-	bool abort_busy = m_properties.value(P_ABORT_PROCESS).state == SCHEDULER_BUSY;
+	bool abort_busy = abort_process.state == SCHEDULER_BUSY && !abort_process.on(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME);
 	bool aborting = abort_busy && !m_aborting_task;
 	bool aborting_task = abort_busy && m_aborting_task;
 	bool paused = busy && isPaused();
@@ -2183,7 +2184,7 @@ void SchedulerWidget::updateState() {
 	m_stop_button->setEnabled(connected && busy && !stopping && !aborting);
 	m_abort_button->setEnabled(connected && !aborting);
 	m_abort_task_button->setEnabled(canAbortTask());
-	m_abort_task_button->setVisible(m_properties.value(P_ABORT_PROCESS).item(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME) != nullptr);
+	m_abort_task_button->setVisible(abort_process.item(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME) != nullptr);
 	// the pause is accepted from START to the stop
 	m_pause_button->setText(paused ? "Resume" : "Pause");
 	m_pause_button->setIcon(QIcon(paused ? ":resource/play.png" : ":resource/pause.png"));
@@ -2638,10 +2639,20 @@ void SchedulerWidget::deleteTask(const QString& id) {
 bool SchedulerWidget::canAbortTask() const {
 	if (selectedAgent().isEmpty() || !m_properties.contains(P_STATE)) return false;
 	const SchedulerProperty abort = m_properties.value(P_ABORT_PROCESS);
-	if (!abort.item(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME) || abort.state == SCHEDULER_BUSY) return false;
+	if (!abort.item(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME)) return false;
+	// the task can be aborted once during a graceful stop, which keeps the property Busy
+	if (abort.state == SCHEDULER_BUSY && (m_aborting_task || !abort.on(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME))) return false;
 	const SchedulerProperty current = m_properties.value(P_CURRENT);
 	if (current.text(AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME).isEmpty()) return false;
 	QString state = current.text(AGENT_SCHEDULER_CURRENT_STATE_ITEM_NAME);
+	if (state == "STOPPING" && abort.on(AGENT_SCHEDULER_GRACEFUL_STOP_ITEM_NAME)) {
+		// a graceful stop waits for the running task or runs the shutdown hook, a hook is not a task
+		QString id = current_run(current.text(AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME)).first.section('.', 0, 0);
+		for (const QStringList& row : m_rows.value(P_TASKS)) {
+			if (row[T_ID] == id) return !row[T_FLAGS].contains("hook");
+		}
+		return false;
+	}
 	return state.isEmpty() || state == "RUNNING" || state == "PAUSED";
 }
 

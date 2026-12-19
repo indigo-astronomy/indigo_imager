@@ -497,9 +497,12 @@ check "the Task bar moves again after the resume" wait_for 10 progress_above "$p
 check "the scheduler is not paused" equals "$(item 'Scheduler Agent.AGENT_PAUSE_PROCESS' PAUSE_WAIT)" OFF
 ain_do sched_click "Let the running task finish, then run the shutdown hook and stop"
 check "Stop waits for the running task" wait_for 10 sched_has "SCHED SchedulerState Stopping after the running task"
-check "which still runs" sched_has "SCHED SchedulerCurrent Running: Long"
+check "through GRACEFUL_STOP of AGENT_ABORT_PROCESS" equals "$(item 'Scheduler Agent.AGENT_ABORT_PROCESS' GRACEFUL_STOP)" ON
+check "which is busy during the stop" equals "$(state_of 'Scheduler Agent.AGENT_ABORT_PROCESS')" BUSY
+check "the task still runs" sched_has "SCHED SchedulerCurrent Running: Long"
 ain_do sched_click Start
 check "Start during the stop keeps the scheduler running" wait_for 10 state_is "Running"
+check "and ends the graceful stop" equals "$(item 'Scheduler Agent.AGENT_ABORT_PROCESS' GRACEFUL_STOP)" OFF
 ain_do answer Yes
 ain_do sched_click "Abort the running task at once, run the shutdown hook and stop"
 check "the scheduler is aborted" wait_for 30 sched_has "SCHED SchedulerState Stopped"
@@ -1159,9 +1162,17 @@ ain_do sched_menu Long
 ain_do popup_pick Abort
 check "Abort of the context menu of the running task aborts it" wait_for 30 task_row Long "ABORTED \\|"
 check "the scheduler goes on again" wait_for 30 state_is "Waiting for a task"
+ain_do sched_menu Long
+ain_do popup_pick Reset
+check "Long runs once more" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
+check "the state says it" wait_for 10 state_is "Running"
+ain_do sched_click "Let the running task finish, then run the shutdown hook and stop"
+check "Stop waits for it" wait_for 10 sched_has "SCHED SchedulerState Stopping after the running task"
 ain_do answer Yes
-ain_do sched_click "Abort the running task at once, run the shutdown hook and stop"
-check "the scheduler is aborted" wait_for 30 sched_has "SCHED SchedulerState Stopped"
+ain_do sched_click "Abort task"
+check "Abort task works during the stop" wait_for 30 task_row Long "ABORTED \\|"
+check "and the scheduler stops normally" wait_for 30 state_is "Stopped"
+check "the graceful stop has ended" wait_for 10 abort_process_ok
 
 check "every task file was opened in the editor the user sees" bash -c "! grep -qE '^(HIDDEN open|ERROR no scheduler)' '$CASE_DIR/ain.out'"
 

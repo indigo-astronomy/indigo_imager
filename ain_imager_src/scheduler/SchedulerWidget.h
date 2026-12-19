@@ -241,6 +241,7 @@ private:
 	bool m_tasks_by_state = true;
 	bool m_progress_shown = false;
 	// AGENT_ABORT_PROCESS is Busy for ABORT and ABORT_TASK alike, the item on in its first Busy update says which
+	// (a graceful stop keeps GRACEFUL_STOP on)
 	bool m_aborting_task = false;
 	bool m_task_started = false;
 	bool m_task_finished = false;
