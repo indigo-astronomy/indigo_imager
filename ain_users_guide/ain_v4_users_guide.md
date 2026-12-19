@@ -358,6 +358,10 @@ Actions marked with *(new)* were added in version 4.
   - **Unpark Mount** - Unparks the mount.
   - **Home Mount** - Homes the mount.
   - **Enable Tracking** / **Disable Tracking** - Turns the mount tracking on or off.
+  - **Set Track Rate** *(new)* - Selects the track rate of the mount: *SIDEREAL*, *SOLAR*, *LUNAR* or *KING*. The rates a mount offers depend on its driver. Use it before **Set Object Motion** and **Set Track Rate Offset**, as some mounts reset the offset with the rate.
+  - **Set Object Motion** *(new)* - Tracks a comet or an asteroid with the RA and Dec rates of an ephemeris (JPL Horizons, MPC), in arcseconds per hour, minute or second. The RA rate is the rate on the sky, dRA·cos(dec). It is converted at the current declination of the mount, so put this step after the slew to the object. The mount must support a track rate offset.
+  - **Set Track Rate Offset** *(new)* - Adds the specified RA and Dec offsets, in arcseconds per second, to the selected track rate. The RA offset is the rate of the RA coordinate, not multiplied by cos(dec); for the rates of an ephemeris use **Set Object Motion**.
+  - **Reset Track Rate Offset** *(new)* - Sets the offset to 0, which also ends the object motion.
 
 - **Dome** *(new)*
   - **Slew Dome to Azimuth** - Slews the dome to the specified azimuth in degrees.
@@ -641,7 +645,7 @@ When the priority class is **hook**, the constraints are disabled, as a hook tas
 #### Steps Page
 The steps of the task are edited the same way as a sequence in the **Sequence** tab (see [Sequences](#sequences)). The card at the top shows the task name and its scheduling; a **Double-Click** on it opens the **Scheduling** page.
 
-Steps with coordinates, such as **Slew** or **Precise Goto**, have a **Task** button. When it is checked, the step uses the target of the task. When the target is set on the **Scheduling** page, the first slew or precise goto is updated to use it, or one is added. Time based steps such as **Wait Until** have a **Date** button; in tasks it is unchecked by default, so that the step uses the time of day of any night.
+Steps with coordinates, such as **Slew** or **Precise Goto**, have a **Task** button. When it is checked, the step uses the target of the task. When the target is set on the **Scheduling** page, the first slew or precise goto is updated to use it, or one is added. The **Task** button of **Set Object Motion** makes the step use the **Motion** of the task instead of its own rates, and is checked by default. Time based steps such as **Wait Until** have a **Date** button; in tasks it is unchecked by default, so that the step uses the time of day of any night.
 
 #### Extra Page
 
