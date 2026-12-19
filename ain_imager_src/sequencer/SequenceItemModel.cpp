@@ -84,6 +84,10 @@ void SequenceItemModel::initializeModel() {
 		{SC_UNPARK, {"Unpark Mount", {}}},
 		{SC_ENABLE_TRACKING, {"Enable Tracking", {}}},
 		{SC_DISABLE_TRACKING, {"Disable Tracking", {}}},
+		{SC_SET_TRACK_RATE, {"Set Track Rate", {{0, {"Rate", ComboBox}}}}},
+		{SC_SET_TRACK_RATE_OFFSET, {"Set Track Rate Offset", {{0, {"RA (\"/s)", RateBox}}, {1, {"Dec (\"/s)", RateBox}}}}},
+		{SC_RESET_TRACK_RATE_OFFSET, {"Reset Track Rate Offset", {}}},
+		{SC_SET_OBJECT_MOTION, {"Set Object Motion", {{0, {"RA (\")", RateBox}}, {1, {"Dec (\")", RateBox}}, {2, {"per", ComboBox}}}}},
 		{SC_SLEW, {"Slew", {{0, {"RA", LineEditSG_RA}}, {1, {"Dec", LineEditSG_DEC}}}}},
 		{SC_DOME_SLEW, {"Slew Dome to Azimuth", {{0, {"Azimuth (°)", DoubleSpinBox}}}}},
 		{SC_DOME_PARK, {"Park Dome", {}}},
@@ -186,7 +190,12 @@ void SequenceItemModel::initializeModel() {
 			SC_HOME,
 			__SEPARATOR__,
 			SC_ENABLE_TRACKING,
-			SC_DISABLE_TRACKING
+			SC_DISABLE_TRACKING,
+			__SEPARATOR__,
+			SC_SET_TRACK_RATE,
+			SC_SET_OBJECT_MOTION,
+			SC_SET_TRACK_RATE_OFFSET,
+			SC_RESET_TRACK_RATE_OFFSET
 		}},
 		{CC_DOME, {
 			SC_DOME_SLEW,
@@ -266,6 +275,9 @@ void SequenceItemModel::initializeModel() {
 	setComboOptions(SC_SELECT_FRAME_TYPE, 0, {"Light", "Bias", "Dark", "Flat", "Dark Flat"});
 	setComboOptions(SC_SELECT_IMAGE_FORMAT, 0, {"FITS format" , "XISF format", "Raw Data", "JPEG format", "TIFF format", "PNG format"});
 
+	setComboOptions(SC_SET_TRACK_RATE, 0, {"SIDEREAL", "SOLAR", "LUNAR", "KING"});
+	setComboOptions(SC_SET_OBJECT_MOTION, 2, {"h", "min", "s"});
+
 	// Set default ranges and increments
 
 	// Time-related parameters
@@ -338,6 +350,20 @@ void SequenceItemModel::initializeModel() {
 	// the images are saved in the subfolder of the storage root
 	setTooltip(SC_SET_DIRECTORY, 0, "CCD_LOCAL_MODE.DIR on the server, the storage root of the images;\nimages saved under an earlier storage root are no longer listed for download");
 	setTooltip(SC_SET_SUBDIRECTORY, 0, "Folder relative to the storage root, separated by '/', may use the placeholders\nof the file name, like targets/%o; empty saves into the storage root");
+
+	// Track rates, at most 3600 arcsec/s in any unit
+	setTooltip(SC_SET_TRACK_RATE, 0, "The rates a mount offers depend on its driver.\nSelect the rate before the offset or the object motion, some mounts reset the offset with the rate");
+	for (int axis = 0; axis < 2; axis++) {
+		setNumericRange(SC_SET_TRACK_RATE_OFFSET, axis, -3600.0, 3600.0);
+		setNumericIncrement(SC_SET_TRACK_RATE_OFFSET, axis, 0.01);
+		setNumericRange(SC_SET_OBJECT_MOTION, axis, -12960000.0, 12960000.0);
+		setNumericIncrement(SC_SET_OBJECT_MOTION, axis, 1.0);
+	}
+	setTooltip(SC_SET_TRACK_RATE_OFFSET, 0, "Added to the selected track rate, the rate of the RA coordinate: not multiplied by cos(dec)");
+	setTooltip(SC_SET_TRACK_RATE_OFFSET, 1, "Added to the selected track rate");
+	setTooltip(SC_SET_OBJECT_MOTION, 0, "The rate on the sky, dRA*cos(dec), as JPL Horizons and the MPC list it.\nIt is converted at the declination of the mount: put this step after the slew to the object");
+	setTooltip(SC_SET_OBJECT_MOTION, 1, "The declination rate, as JPL Horizons and the MPC list it");
+	setTooltip(SC_SET_OBJECT_MOTION, 2, "The unit of both rates: arcseconds per hour (h), minute (min) or second (s)");
 
 	// Altitude limits
 	for (const char *type : { SC_BREAK_IF_TARGET_BELOW, SC_BREAK_IF_SUN_ABOVE, SC_WAIT_UNTIL_TARGET_ABOVE, SC_WAIT_UNTIL_SUN_BELOW }) {

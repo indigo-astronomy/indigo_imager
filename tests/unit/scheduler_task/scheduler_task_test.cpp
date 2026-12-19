@@ -28,6 +28,8 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QDoubleSpinBox>
+#include <QLineEdit>
+#include <QTest>
 
 static int failures = 0;
 static int checks = 0;
@@ -428,6 +430,204 @@ static void testTargetGoto() {
 	CHECK(editor.taskText() == with_precise, "loading does not change the steps:\n%s", u(editor.taskText()).constData());
 }
 
+/* @motion and the track rate steps */
+static void testMotion() {
+	const char *comet =
+		"// @task   C2025A1\n"
+		"// @target 10:25:55.60 +35:07:23.00\n"
+		"// @motion 45.2 -12.80 ARCSEC/H\n\n"
+		"var sequence = new Sequence(scheduler_task.name);\n"
+		"sequence.slew(scheduler_task.ra, scheduler_task.dec);\n"
+		"sequence.set_track_rate(\"SIDEREAL\");\n"
+		"sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, \"s\");\n"
+		"sequence.repeat(2, function() {\n"
+		"\tsequence.set_object_motion(45.2, -12.80001234, \"min\");\n"
+		"});\n"
+		"sequence.set_track_rate_offset(0.01234567, -2);\n"
+		"sequence.reset_track_rate_offset();\n"
+		"sequence.start();\n";
+	SchedulerTaskEditor editor;
+	editor.loadTask(comet, "C2025A1");
+	CHECK(editor.isVisualMode(), "a task with @motion and the track rate steps is shown with the steps");
+	CHECK(editor.taskText() == comet, "and written back unchanged:\n%s", u(editor.taskText()).constData());
+
+	SchedulerTaskForm *form = editor.findChild<SchedulerTaskForm*>();
+	QDoubleSpinBox *ra = form->findChild<QDoubleSpinBox*>("TaskField_motion_0");
+	QDoubleSpinBox *dec = form->findChild<QDoubleSpinBox*>("TaskField_motion_1");
+	QComboBox *unit = form->findChild<QComboBox*>("TaskField_motion_3");
+	CHECK(ra && dec && unit, "the motion has two rates and a unit");
+	if (!ra || !dec || !unit) return;
+	CHECK(ra->text() == ra->locale().toString(45.2) && dec->value() == -12.8 && unit->currentText() == "arcsec/h", "the motion is shown: %s", u(ra->text()).constData());
+	ra->setValue(0.00001);
+	CHECK(SchedulerTask::fromText(editor.taskText()).value("motion") == "0.00001 -12.8 arcsec/h", "a small rate has no exponent: %s",
+		u(SchedulerTask::fromText(editor.taskText()).value("motion")).constData());
+	unit->setCurrentText("arcsec/s");
+	CHECK(ra->maximum() == 3600 && dec->minimum() == -3600, "the limit is 3600 arcsec/s");
+	unit->setCurrentText("arcsec/min");
+	CHECK(ra->maximum() == 216000, "in the selected unit");
+	for (const char *bad : { "1 2", "1 2 arcsec", "3600.1 0 arcsec/s", "1e3 0 arcsec/h", "x 0 arcsec/h" }) {
+		QString error;
+		SchedulerTaskForm plain;
+		CHECK(!plain.setHeader({ { "task", "A" }, { "target", "1 2" }, { "motion", bad } }, &error) && error.contains("@motion"), "@motion %s is refused", bad);
+	}
+
+	// RA and Dec are placeholders, an empty rate is 0 and a 0 of the task is shown
+	const QString fixed = "// @task A\n// @target 10:00:00.00 +20:00:00.00\n\nvar sequence = new Sequence(scheduler_task.name);\nsequence.start();\n";
+	editor.loadTask(fixed, "A");
+	QLineEdit *ra_edit = ra->findChild<QLineEdit*>(), *dec_edit = dec->findChild<QLineEdit*>();
+	CHECK(ra_edit->placeholderText() == "RA" && dec_edit->placeholderText() == "Dec" && ra->text().isEmpty() && dec->text().isEmpty(), "without a motion the placeholders are shown: '%s' '%s'", u(ra->text()).constData(), u(dec->text()).constData());
+	auto header_motion = [&editor]() { return SchedulerTask::fromText(editor.taskText()).value("motion"); };
+	checkBox(form, "Motion")->click();
+	CHECK(header_motion() == "0 0 arcsec/h" && ra->text().isEmpty(), "an empty rate is 0: %s", u(header_motion()).constData());
+	QTest::keyClicks(ra, "5");
+	QTest::keyClick(ra, Qt::Key_Return);
+	CHECK(ra->text() == "5" && header_motion() == "5 0 arcsec/h" && dec->text().isEmpty(), "a typed rate is shown: '%s' %s", u(ra->text()).constData(), u(header_motion()).constData());
+	QTest::keyClick(ra, Qt::Key_A, Qt::ControlModifier);
+	QTest::keyClick(ra, Qt::Key_Delete);
+	QTest::keyClick(ra, Qt::Key_Return);
+	CHECK(ra->text().isEmpty() && header_motion() == "0 0 arcsec/h", "a deleted rate is empty and 0: '%s' %s", u(ra->text()).constData(), u(header_motion()).constData());
+	QTest::keyClicks(ra, "0");
+	QTest::keyClick(ra, Qt::Key_Return);
+	CHECK(ra->text() == "0", "a typed 0 stays: '%s'", u(ra->text()).constData());
+	editor.loadTask(QString(fixed).replace("\n\nvar", "\n// @motion 5 0 arcsec/h\n\nvar"), "A");
+	CHECK(ra->text() == "5" && dec->text() == "0", "a 0 of the task is shown: '%s' '%s'", u(ra->text()).constData(), u(dec->text()).constData());
+	editor.loadTask(fixed, "A");
+	CHECK(ra->text().isEmpty() && dec->text().isEmpty(), "and cleared by the next task");
+
+	// the Task button of the step
+	editor.loadTask(comet, "C2025A1");
+	IndigoSequence *steps = editor.findChild<IndigoSequence*>();
+	IndigoSequenceItem *motion = nullptr;
+	for (int i = 0; i < steps->itemCount() && !motion; i++) {
+		if (steps->getItemAt(i)->getType() == SC_SET_OBJECT_MOTION) motion = steps->getItemAt(i);
+	}
+	CHECK(motion && motion->isTargetBound(), "the step follows the motion of the task");
+	if (!motion) return;
+	motion->setTargetBound(false);
+	CHECK(motion->scriptParameters() == QStringList({ "0", "0", "\"s\"" }), "released it has its own rates: %s", u(motion->scriptParameters().join(",")).constData());
+	motion->setTargetBound(true);
+	CHECK(editor.taskText() == comet, "bound again it is as loaded");
+	IndigoSequenceItem added(SC_SET_OBJECT_MOTION, steps);
+	CHECK(added.scriptParameters() == QStringList({ TASK_MOTION_RA, TASK_MOTION_DEC, "\"s\"" }), "a new step of a task follows its motion: %s", u(added.scriptParameters().join(",")).constData());
+	IndigoSequenceItem plain(SC_SET_OBJECT_MOTION);
+	CHECK(plain.scriptParameters() == QStringList({ "0", "0", "\"h\"" }), "a step of a sequence has its own rates: %s", u(plain.scriptParameters().join(",")).constData());
+
+	// one rate of the task and one number, or the rates swapped, can not be shown
+	for (const char *rates : { "scheduler_task.ra_rate, 5", "5, scheduler_task.dec_rate", "scheduler_task.dec_rate, scheduler_task.ra_rate" }) {
+		QString mixed = QString(comet).replace("scheduler_task.ra_rate, scheduler_task.dec_rate", rates);
+		editor.loadTask(mixed, "C2025A1");
+		CHECK(!editor.isVisualMode() && editor.taskText() == mixed, "set_object_motion(%s) is edited as text", rates);
+	}
+}
+
+/* the motion of the Scheduling page and its step */
+static void testMotionStep() {
+	const QString step = "sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, \"s\");\n";
+	const QString head = "// @task A\n// @target 10:00:00.00 +20:00:00.00\n\nvar sequence = new Sequence(scheduler_task.name);\n";
+	SchedulerTaskEditor editor;
+	SchedulerTaskForm *form = editor.findChild<SchedulerTaskForm*>();
+	QCheckBox *motion = form->findChild<QCheckBox*>("TaskField_motion");
+	QDoubleSpinBox *rate = form->findChild<QDoubleSpinBox*>("TaskField_motion_0");
+	CHECK(motion && rate, "the form has the motion");
+	if (!motion || !rate) return;
+	auto body = [&editor]() { return SchedulerTask::fromText(editor.taskText()).body(); };
+
+	// after the goto and the track rate, once, and removed with the motion
+	const QString plain = head + "sequence.slew(scheduler_task.ra, scheduler_task.dec);\nsequence.set_track_rate(\"SIDEREAL\");\nsequence.capture_batch(2, 10);\nsequence.start();\n";
+	editor.loadTask(plain, "A");
+	const QString before = body();
+	motion->click();
+	CHECK(body().contains("sequence.set_track_rate(\"SIDEREAL\");\n" + step + "sequence.capture_batch(2, 10);"), "the motion is applied after the goto and the track rate:\n%s", u(body()).constData());
+	rate->setValue(45.2);
+	CHECK(body().count("set_object_motion") == 1, "an edited rate adds no other step:\n%s", u(body()).constData());
+	motion->click();
+	CHECK(body() == before, "unchecked the step is removed:\n%s", u(body()).constData());
+
+	// in the repeat of the goto, the comment of a removed step is kept
+	editor.loadTask(head + "sequence.repeat(2, function() {\n\tsequence.slew(scheduler_task.ra, scheduler_task.dec);\n\tsequence.capture_batch(2, 10);\n});\nsequence.start();\n", "A");
+	motion->click();
+	CHECK(body().contains("scheduler_task.dec);\n\t" + step + "\tsequence.capture_batch"), "the step is in the repeat of the goto:\n%s", u(body()).constData());
+	QString commented = editor.taskText().replace("\t" + step, "\t// comet\n\t" + step);
+	editor.loadTask(commented, "A");
+	CHECK(editor.isVisualMode() && editor.taskText() == commented, "loading does not change the steps");
+	motion->click();
+	CHECK(!body().contains("set_object_motion") && body().contains("\t// comet\n\tsequence.capture_batch"), "the comment stays:\n%s", u(body()).constData());
+
+	// a step with its own rates follows the motion that is set, and is kept without it
+	const QString own = head + "sequence.slew(scheduler_task.ra, scheduler_task.dec);\nsequence.set_object_motion(1, 2, \"h\");\nsequence.start();\n";
+	editor.loadTask(own, "A");
+	motion->click();
+	CHECK(body().contains(step) && body().count("set_object_motion") == 1, "the step follows the motion:\n%s", u(body()).constData());
+	editor.loadTask(QString(own).replace("\n\nvar", "\n// @motion 1 2 arcsec/h\n\nvar"), "A");
+	checkBox(form, "precise")->click();
+	CHECK(body().contains("set_object_motion(1, 2, \"h\")"), "a change of the goto keeps the rates of the step:\n%s", u(body()).constData());
+	motion->click();
+	CHECK(body().contains("set_object_motion(1, 2, \"h\")"), "a step with its own rates is not removed:\n%s", u(body()).constData());
+
+	// without a goto both are added; a motion set before the target waits for it
+	editor.loadTask(head + "sequence.capture_batch(2, 10);\nsequence.start();\n", "A");
+	motion->click();
+	CHECK(body().contains("sequence.slew(scheduler_task.ra, scheduler_task.dec);\n" + step + "sequence.capture_batch"), "the goto is added with the motion:\n%s", u(body()).constData());
+	editor.loadTask(QString(plain).remove("// @target 10:00:00.00 +20:00:00.00\n"), "A");
+	motion->click();
+	CHECK(!body().contains("set_object_motion"), "no step before the target is set");
+	checkBox(form, "Target")->click();
+	for (QLineEditSG *edit : form->findChildren<QLineEditSG*>()) {
+		edit->setText(edit->sgMode() == QLineEditSG::RA ? "10:00:00" : "+20:00:00");
+		emit edit->textEdited(edit->text());
+		emit edit->editingFinished();
+	}
+	CHECK(body().count(step) == 1, "the step is added with the target:\n%s", u(body()).constData());
+
+	// after a precise goto and the tracking, only the steps right after the goto are passed
+	const QString precise = "sequence.precise_goto(3, scheduler_task.ra, scheduler_task.dec);\n";
+	editor.loadTask(head + precise + "sequence.enable_tracking();\nsequence.set_track_rate(\"SIDEREAL\");\nsequence.wait(1);\nsequence.enable_tracking();\nsequence.start();\n", "A");
+	motion->click();
+	CHECK(body().contains(precise + "sequence.enable_tracking();\nsequence.set_track_rate(\"SIDEREAL\");\n" + step + "sequence.wait(1);\nsequence.enable_tracking();"),
+		"the step is after the precise goto and the tracking:\n%s", u(body()).constData());
+
+	// a disabled goto or motion does not count and is kept
+	const QString slew = "sequence.slew(scheduler_task.ra, scheduler_task.dec);\n";
+	editor.loadTask(head + "//* " + slew + "sequence.wait(1);\n" + slew + "sequence.capture_batch(2, 10);\nsequence.start();\n", "A");
+	CHECK(editor.isVisualMode(), "a disabled goto is shown with the steps");
+	motion->click();
+	CHECK(body().contains("//* " + slew + "sequence.wait(1);\n" + slew + step + "sequence.capture_batch"), "the step is after the goto that runs:\n%s", u(body()).constData());
+	const QString disabled = "//* sequence.set_object_motion(1, 2, \"h\");\n";
+	editor.loadTask(head + slew + disabled + "sequence.start();\n", "A");
+	motion->click();
+	CHECK(body().contains(slew + step + disabled), "a disabled motion is kept and the step added:\n%s", u(body()).constData());
+
+	// only the first of several steps follows the motion
+	editor.loadTask(head + slew + "sequence.set_object_motion(1, 2, \"h\");\nsequence.wait(1);\nsequence.set_object_motion(3, 4, \"min\");\nsequence.start();\n", "A");
+	motion->click();
+	CHECK(body().contains(slew + step + "sequence.wait(1);\nsequence.set_object_motion(3, 4, \"min\");"), "the second step keeps its rates:\n%s", u(body()).constData());
+
+	// opened without the step nothing is added, until the motion is edited, the unit alone as well
+	const QString no_step = QString(plain).replace("\n\nvar", "\n// @motion 1 2 arcsec/h\n\nvar");
+	editor.loadTask(no_step, "A");
+	CHECK(editor.isVisualMode() && body() == before, "loading adds no step:\n%s", u(editor.taskText()).constData());
+	QComboBox *unit = form->findChild<QComboBox*>("TaskField_motion_3");
+	CHECK(unit, "the motion has a unit");
+	if (!unit) return;
+	unit->setCurrentText("arcsec/min");
+	CHECK(SchedulerTask::fromText(editor.taskText()).value("motion") == "1 2 arcsec/min" && body().count(step) == 1, "the step is added with the unit:\n%s", u(editor.taskText()).constData());
+	unit->setCurrentText("arcsec/s");
+	CHECK(body().count("set_object_motion") == 1, "another unit adds no other step:\n%s", u(body()).constData());
+
+	// the comment of a removed step that is the last one, of a repeat and of the sequence
+	for (const QString& block : { "sequence.repeat(2, function() {\n\t" + slew + "\t// comet\n\t" + step + "});\n", slew + "// comet\n" + step }) {
+		const QString last = QString(head).replace("\n\nvar", "\n// @motion 1 2 arcsec/h\n\nvar") + block + "sequence.start();\n";
+		editor.loadTask(last, "A");
+		CHECK(editor.isVisualMode() && body() == SchedulerTask::fromText(last).body(), "a commented last step is shown:\n%s", u(editor.taskText()).constData());
+		motion->click();
+		const QString expected = QString(SchedulerTask::fromText(last).body()).remove(QRegularExpression("\t?sequence\\.set_object_motion[^\n]*\n"));
+		CHECK(body() == expected, "the comment of the last step stays:\n%s", u(editor.taskText()).constData());
+		const QString text = editor.taskText();
+		editor.loadTask(text, "A");
+		CHECK(editor.isVisualMode() && editor.taskText() == text, "and is read back with the steps");
+	}
+}
+
 static QComboBox *priorityClass(QWidget *form) {
 	for (QComboBox *box : form->findChildren<QComboBox*>()) {
 		if (box->findText("hook") >= 0 && box->findText("urgent") >= 0) return box;
@@ -596,6 +796,8 @@ int main(int argc, char *argv[]) {
 	testFallback();
 	testBuild();
 	testTargetGoto();
+	testMotion();
+	testMotionStep();
 	testHook();
 	testSky();
 	testRunning();

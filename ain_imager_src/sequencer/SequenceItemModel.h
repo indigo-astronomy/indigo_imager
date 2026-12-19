@@ -79,6 +79,10 @@
 #define SC_UNPARK                   cs("unpark")
 #define SC_ENABLE_TRACKING          cs("enable_tracking")
 #define SC_DISABLE_TRACKING         cs("disable_tracking")
+#define SC_SET_TRACK_RATE           cs("set_track_rate")
+#define SC_SET_TRACK_RATE_OFFSET    cs("set_track_rate_offset")
+#define SC_RESET_TRACK_RATE_OFFSET  cs("reset_track_rate_offset")
+#define SC_SET_OBJECT_MOTION        cs("set_object_motion")
 #define SC_SLEW                     cs("slew")
 #define SC_DOME_PARK                cs("dome_park")
 #define SC_DOME_UNPARK              cs("dome_unpark")
@@ -116,6 +120,10 @@
    bound to the task target are written as these expressions instead of numbers. */
 #define TASK_TARGET_RA              cs("scheduler_task.ra")
 #define TASK_TARGET_DEC             cs("scheduler_task.dec")
+/* the rates of the task @motion, in arcsec per second */
+#define TASK_MOTION_RA              cs("scheduler_task.ra_rate")
+#define TASK_MOTION_DEC             cs("scheduler_task.dec_rate")
+#define TASK_MOTION_UNIT            cs("s")
 #define TASK_SEQUENCE_NAME          cs("scheduler_task.name")
 
 #define CC_CAPTURE                  cs("Capture")
@@ -137,6 +145,7 @@ enum ParamWidget {
 	LineEdit,
 	SpinBox,
 	DoubleSpinBox,
+	RateBox,
 	ComboBox,
 	CheckBox,
 	LineEditSG_RA,

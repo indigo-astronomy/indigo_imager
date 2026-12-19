@@ -56,6 +56,9 @@ public:
 	QString taskName() const;
 	void setTaskName(const QString& name);
 	bool hasTarget() const;
+	/* the target is checked and has both coordinates */
+	bool hasTargetCoordinates() const;
+	bool hasMotion() const;
 	/* @priority hook: the task runs only as a hook */
 	bool isHook() const;
 	/* the keys a task with @priority hook can not have */
@@ -73,6 +76,8 @@ signals:
 	void changed();
 	/* the target or the kind of its goto was changed by the user, and the target is set */
 	void targetChanged();
+	/* the motion was checked, unchecked or edited by the user */
+	void motionChanged();
 
 private:
 	struct Field {

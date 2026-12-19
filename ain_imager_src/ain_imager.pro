@@ -125,6 +125,7 @@ HEADERS += \
 	$$PWD/sequencer/IndigoSequenceParser.h \
 	$$PWD/sequencer/SexagesimalConverter.h \
 	$$PWD/sequencer/QLineEditSG.h \
+	$$PWD/sequencer/RateSpinBox.h \
 	$$PWD/scheduler/SchedulerTask.h \
 	$$PWD/scheduler/SchedulerTaskForm.h \
 	$$PWD/scheduler/SchedulerTaskEditor.h \

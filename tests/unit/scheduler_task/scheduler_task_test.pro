@@ -1,6 +1,6 @@
 # Unit test of the scheduler task editor: header parsing, the header form and
 # loading tasks into the visual editor. Runs without a display (offscreen).
-QT += core gui widgets
+QT += core gui widgets testlib
 CONFIG += c++11 console
 CONFIG -= app_bundle
 TARGET = scheduler_task_test
@@ -33,6 +33,7 @@ HEADERS += \
 	$$SRC/sequencer/IndigoSequenceParser.h \
 	$$SRC/sequencer/SequenceItemModel.h \
 	$$SRC/sequencer/QLineEditSG.h \
+	$$SRC/sequencer/RateSpinBox.h \
 	$$SRC/sequencer/SelectObject.h
 
 INCLUDEPATH += $$SRC $$SRC/sequencer $$SRC/scheduler $$ROOT/object_data $$ROOT/common_src $$ROOT/indigo/indigo_libs

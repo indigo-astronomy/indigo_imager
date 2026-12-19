@@ -616,6 +616,7 @@ This page defines when and how the scheduler runs the task. Every field, except 
 |---|---|
 | **Task name** | The name of the task, unique, up to 40 characters, required. |
 | **Target** | The J2000 coordinates of the target. The search button selects the object from the database. The first slew or precise goto of the steps goes to the target; if **precise** is checked, the scheduler uses a precise goto with the given exposure to center the target. |
+| **Motion** | The motion of a comet or an asteroid from an ephemeris (JPL Horizons, MPC): the RA rate on the sky, dRA·cos(dec), the Dec rate and their unit. It needs the target. The **Set Object Motion** step, which applies it, is added after the first slew or precise goto of the steps, and is removed when **Motion** is unchecked. |
 | **Priority** | The class (**urgent**, **high**, **normal**, **low** or **hook**) and the level (0-100) within the class. A **hook** task runs only as a hook. |
 | **Duration** | The expected run time in minutes. Without it the scheduler estimates it from the steps. It is not a time limit. |
 | **Altitude** | The minimum altitude of the target. |

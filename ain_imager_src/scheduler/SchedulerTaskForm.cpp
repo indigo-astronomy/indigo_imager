@@ -19,6 +19,7 @@
 #include "SchedulerTaskForm.h"
 #include "SchedulerTask.h"
 #include "QLineEditSG.h"
+#include "RateSpinBox.h"
 #include "SexagesimalConverter.h"
 #include "SelectObject.h"
 
@@ -30,6 +31,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QMenu>
 #include <QRegularExpression>
 #include <QSpinBox>
@@ -188,6 +190,44 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 		},
 		[this]() { m_target_ra->clear(); m_target_dec->clear(); }
 	);
+
+	// @motion
+	RateSpinBox *motion_ra = new RateSpinBox();
+	motion_ra->setPlaceholder("RA");
+	RateSpinBox *motion_dec = new RateSpinBox();
+	motion_dec->setPlaceholder("Dec");
+	QComboBox *motion_unit = combo({ "arcsec/h", "arcsec/min", "arcsec/s" });
+	auto motion_range = [motion_ra, motion_dec, motion_unit]() {
+		// at most 3600 arcsec/s in any unit
+		static const double seconds[] = { 3600, 60, 1 };
+		double limit = 3600 * seconds[qMax(0, motion_unit->currentIndex())];
+		motion_ra->setRange(-limit, limit);
+		motion_dec->setRange(-limit, limit);
+	};
+	connect(motion_unit, QOverload<int>::of(&QComboBox::currentIndexChanged), this, motion_range);
+	motion_range();
+	addField("motion", "Motion", "The motion of a comet or an asteroid from an ephemeris (JPL Horizons, MPC): the RA rate on the sky,\ndRA*cos(dec), and the Dec rate, at most 3600 arcsec/s. It needs the target.\nThe step Set Object Motion applies it: it is added after the first goto of the steps and removed when the motion is unchecked.\nThe body uses the rates as scheduler_task.ra_rate and scheduler_task.dec_rate.", { motion_ra, motion_dec, nullptr, new QLabel("unit"), motion_unit },
+		[motion_ra, motion_dec, motion_unit]() {
+			// without an exponent, the agent does not read it
+			return QString::number(motion_ra->value(), 'f', QLocale::FloatingPointShortest) + " " +
+				QString::number(motion_dec->value(), 'f', QLocale::FloatingPointShortest) + " " + motion_unit->currentText();
+		},
+		[motion_ra, motion_dec, motion_unit](const QString& value) {
+			QRegularExpressionMatch match = QRegularExpression("^" NUMBER "\\s+" NUMBER "\\s+(\\S+)$").match(value.trimmed());
+			if (!match.hasMatch() || !setCombo(motion_unit, match.captured(3)) || !setSpin(motion_ra, match.captured(1)) || !setSpin(motion_dec, match.captured(2))) {
+				return false;
+			}
+			// a rate of 0 is shown, not the placeholder
+			motion_ra->setRate(motion_ra->value());
+			motion_dec->setRate(motion_dec->value());
+			return true;
+		},
+		[motion_ra, motion_dec, motion_unit]() { motion_unit->setCurrentText("arcsec/h"); motion_ra->clearRate(); motion_dec->clearRate(); }
+	);
+	auto motion_edited = [this]() { if (!m_loading && hasMotion()) emit motionChanged(); };
+	connect(motion_ra, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, motion_edited);
+	connect(motion_dec, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, motion_edited);
+	connect(motion_unit, QOverload<int>::of(&QComboBox::currentIndexChanged), this, motion_edited);
 
 	// @priority
 	m_priority_class = combo({ "urgent", "high", "normal", "low", "hook" });
@@ -576,6 +616,7 @@ void SchedulerTaskForm::addField(const QString& key, const QString& label, const
 			updateEnabled();
 			if (!m_loading) emit changed();
 			if (key == "target") emitTargetChanged();
+			if (key == "motion" && !m_loading) emit motionChanged();
 		});
 		m_layout->addWidget(field.enable, m_row, 0);
 	}
@@ -790,7 +831,7 @@ void SchedulerTaskForm::setTaskName(const QString& name) {
 }
 
 void SchedulerTaskForm::emitTargetChanged() {
-	if (!m_loading && hasTarget() && !m_target_ra->text().trimmed().isEmpty() && !m_target_dec->text().trimmed().isEmpty()) {
+	if (!m_loading && hasTargetCoordinates()) {
 		emit targetChanged();
 	}
 }
@@ -814,6 +855,15 @@ void SchedulerTaskForm::setGoto(bool precise, double exposure) {
 
 bool SchedulerTaskForm::hasTarget() const {
 	const Field *f = field("target");
+	return f && f->enable->isChecked();
+}
+
+bool SchedulerTaskForm::hasTargetCoordinates() const {
+	return hasTarget() && !m_target_ra->text().trimmed().isEmpty() && !m_target_dec->text().trimmed().isEmpty();
+}
+
+bool SchedulerTaskForm::hasMotion() const {
+	const Field *f = field("motion");
 	return f && f->enable->isChecked();
 }
 

@@ -96,6 +96,10 @@ private:
 	void updateHeaderCard();
 	/* the first goto of the steps goes to the task target, added when there is none */
 	void applyTargetToSteps();
+	/* Set Object Motion after the first goto applies the motion of the task: added when there is
+	   none, the steps that follow the motion are removed when the task has no motion. With
+	   followMotion a step with its own rates follows the motion as well. */
+	void applyMotionToSteps(bool followMotion);
 	void showText(const QString& text);
 	void updateTitle();
 	void updateButtons();

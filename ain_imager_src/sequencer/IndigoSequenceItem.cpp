@@ -20,6 +20,7 @@
 #include "IndigoSequenceItem.h"
 #include "IndigoSequence.h"
 #include "QLineEditSG.h"
+#include "RateSpinBox.h"
 #include <QVariant>
 #include <QMessageBox>
 #include <QLineEdit>
@@ -233,6 +234,11 @@ void IndigoSequenceItem::addInputWidget(const QString &paramName, const ParamWid
 			input = new QDoubleSpinBox(this);
 			static_cast<QDoubleSpinBox*>(input)->setDecimals(3);
 			break;
+		case RateBox:
+			input = new RateSpinBox(this);
+			// room for the decimals, which the size hint of the range does not count
+			input->setMinimumWidth(input->fontMetrics().horizontalAdvance("-0000.000000") + 30);
+			break;
 		case ComboBox:
 			input = new QComboBox(this);
 			break;
@@ -263,6 +269,8 @@ void IndigoSequenceItem::addInputWidget(const QString &paramName, const ParamWid
 		combo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
 		if (combo) {
 			combo->addItems(model.getComboOptions(type, key));
+			const QString& tooltip = model.getWidgetTypes()[type].parameters[key].tooltip;
+			if (!tooltip.isEmpty()) combo->setToolTip(tooltip);
 		}
 	} else if (paramWidget == SpinBox) {
 		QSpinBox* spin = qobject_cast<QSpinBox*>(input);
@@ -275,7 +283,7 @@ void IndigoSequenceItem::addInputWidget(const QString &paramName, const ParamWid
 				.arg(paramName).arg(range.first).arg(range.second)
 				.arg(model.getNumericIncrement(type, key)));
 		}
-	} else if (paramWidget == DoubleSpinBox) {
+	} else if (paramWidget == DoubleSpinBox || paramWidget == RateBox) {
 		QDoubleSpinBox* spin = qobject_cast<QDoubleSpinBox*>(input);
 		if (spin) {
 			auto range = model.getNumericRange(type, key);
@@ -289,6 +297,9 @@ void IndigoSequenceItem::addInputWidget(const QString &paramName, const ParamWid
 			if (info.optional) {
 				spin->setSpecialValueText(info.optionalText);
 				spin->setToolTip(spin->toolTip() + QString("\nAt %1 the value is not set (%2)").arg(range.first).arg(info.optionalText));
+			}
+			if (!info.tooltip.isEmpty()) {
+				spin->setToolTip(spin->toolTip() + "\n" + info.tooltip);
 			}
 		}
 	} else if (paramWidget == LineEdit) {
@@ -373,21 +384,30 @@ void IndigoSequenceItem::addInputWidget(const QString &paramName, const ParamWid
 			m_selectObjectButton = selectObjectButton;
 
 			if (m_taskMode) {
-				m_targetButton = new QToolButton(this);
-				m_targetButton->setText("Task");
-				m_targetButton->setCheckable(true);
-				m_targetButton->setToolTip("Use the @target of the task (scheduler_task.ra, scheduler_task.dec)");
-				connect(m_targetButton, &QToolButton::clicked, this, [this](bool checked) {
-					if (!isEnabledState) {
-						m_targetButton->setChecked(m_targetBound);
-						return;
-					}
-					setTargetBound(checked);
-				});
-				mainLayout->addWidget(m_targetButton);
+				addTargetButton("Use the @target of the task (scheduler_task.ra, scheduler_task.dec)");
 			}
 		}
+
+		// the button follows the last parameter
+		if (m_taskMode && type == SC_SET_OBJECT_MOTION && key == parameters.lastKey()) {
+			addTargetButton("Use the @motion of the task (scheduler_task.ra_rate, scheduler_task.dec_rate)");
+		}
 	}
+}
+
+void IndigoSequenceItem::addTargetButton(const QString& tooltip) {
+	m_targetButton = new QToolButton(this);
+	m_targetButton->setText("Task");
+	m_targetButton->setCheckable(true);
+	m_targetButton->setToolTip(tooltip);
+	connect(m_targetButton, &QToolButton::clicked, this, [this](bool checked) {
+		if (!isEnabledState) {
+			m_targetButton->setChecked(m_targetBound);
+			return;
+		}
+		setTargetBound(checked);
+	});
+	mainLayout->addWidget(m_targetButton);
 }
 
 void IndigoSequenceItem::setTimeOfDay(bool timeOfDay) {
@@ -403,6 +423,17 @@ void IndigoSequenceItem::setTimeOfDay(bool timeOfDay) {
 }
 
 void IndigoSequenceItem::setTargetBound(bool bound) {
+	if (type == SC_SET_OBJECT_MOTION && bound != m_targetBound) {
+		// a bound rate shows a text in place of its value, the rates of the task are per second
+		for (QWidget *widget : parameterWidgets) {
+			if (QDoubleSpinBox *spin = qobject_cast<QDoubleSpinBox*>(widget)) {
+				spin->setSpecialValueText(bound ? "task motion" : "");
+				spin->setValue(bound ? spin->minimum() : 0);
+			} else if (QComboBox *unit = qobject_cast<QComboBox*>(widget)) {
+				if (bound) unit->setCurrentText(TASK_MOTION_UNIT);
+			}
+		}
+	}
 	m_targetBound = bound;
 	if (m_targetButton) {
 		m_targetButton->setChecked(bound);
@@ -418,6 +449,8 @@ void IndigoSequenceItem::updateTargetWidgets() {
 			if (m_targetBound) {
 				sg->clear();
 			}
+		} else if (type == SC_SET_OBJECT_MOTION) {
+			it.value()->setEnabled(isEnabledState && !m_targetBound);
 		}
 	}
 	if (m_selectObjectButton) {
@@ -506,6 +539,12 @@ void IndigoSequenceItem::setParameter(int paramName, const QVariant &value) {
 	} else if (QSpinBox *spinBox = qobject_cast<QSpinBox*>(widget)) {
 		spinBox->setValue(value.toInt());
 	} else if (QDoubleSpinBox *doubleSpinBox = qobject_cast<QDoubleSpinBox*>(widget)) {
+		if (type == SC_SET_OBJECT_MOTION) {
+			// each rate takes only its own expression, the two swapped are not the motion of the task
+			bool bound = value.toString() == (paramName == 0 ? TASK_MOTION_RA : TASK_MOTION_DEC);
+			if (bound != m_targetBound) setTargetBound(bound);
+			if (bound) return;
+		}
 		doubleSpinBox->setValue(value.toDouble());
 	} else if (QComboBox *comboBox = qobject_cast<QComboBox*>(widget)) {
 		comboBox->setCurrentText(value.toString());
@@ -556,6 +595,9 @@ QVariant IndigoSequenceItem::getParameter(const int paramID) const {
 	} else if (QSpinBox *spinBox = qobject_cast<QSpinBox *>(widget)) {
 		return spinBox->value();
 	} else if (QDoubleSpinBox *doubleSpinBox = qobject_cast<QDoubleSpinBox *>(widget)) {
+		if (type == SC_SET_OBJECT_MOTION && m_targetBound) {
+			return paramID == 0 ? QString(TASK_MOTION_RA) : QString(TASK_MOTION_DEC);
+		}
 		return doubleSpinBox->value();
 	} else if (QComboBox *comboBox = qobject_cast<QComboBox *>(widget)) {
 		return comboBox->currentText().trimmed();

@@ -67,7 +67,8 @@ public:
 	void setIteration(int count);
 
 	/* In a scheduler task the RA and Dec of a step can follow the @target of the
-	   task: they are written as scheduler_task.ra and scheduler_task.dec. */
+	   task: they are written as scheduler_task.ra and scheduler_task.dec. The rates of
+	   an object motion step can follow the @motion of the task in the same way. */
 	bool isTaskMode() const { return m_taskMode; }
 	bool isTargetBound() const { return m_targetBound; }
 	void setTargetBound(bool bound);
@@ -140,6 +141,7 @@ private:
 	QToolButton *m_targetButton = nullptr;
 	QToolButton *m_selectObjectButton = nullptr;
 	void updateTargetWidgets();
+	void addTargetButton(const QString& tooltip);
 
 	/* A date and time step (wait_until, break_at) can also take a time of day,
 	   which Sequencer.js resolves to its next occurrence, as a task that runs

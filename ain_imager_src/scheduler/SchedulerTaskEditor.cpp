@@ -260,7 +260,12 @@ SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 	m_observer_page = observer_scroll;
 	m_body = new IndigoSequence();
 	m_body->setTaskMode(true);
-	connect(m_form, &SchedulerTaskForm::targetChanged, this, &SchedulerTaskEditor::applyTargetToSteps);
+	connect(m_form, &SchedulerTaskForm::targetChanged, this, [this]() {
+		applyTargetToSteps();
+		// a motion set before the target waits for the goto
+		if (m_form->hasMotion()) applyMotionToSteps(false);
+	});
+	connect(m_form, &SchedulerTaskForm::motionChanged, this, [this]() { applyMotionToSteps(true); });
 	// the steps show the header of the task in a card, a double click on it edits the header
 	connect(m_form, &SchedulerTaskForm::changed, this, &SchedulerTaskEditor::updateHeaderCard);
 	connect(m_body, &IndigoSequence::headerActivated, this, [this]() {
@@ -439,6 +444,110 @@ void SchedulerTaskEditor::applyTargetToSteps() {
 		setStatus(precise ? "Goto added" : "Slew added", StatusOk,
 			QString("%1 to the target added as the first step").arg(precise ? "Precise goto" : "Slew"));
 	}
+	updateButtons();
+}
+
+// the first object motion of the steps that runs, in a repeat as well
+static FunctionCall *first_motion(QVector<FunctionCall>& calls) {
+	for (FunctionCall& call : calls) {
+		if (call.omitted) {
+			continue;
+		}
+		if (call.functionName == SC_SET_OBJECT_MOTION) {
+			return &call;
+		}
+		if (FunctionCall *nested = first_motion(call.nestedCalls)) {
+			return nested;
+		}
+	}
+	return nullptr;
+}
+
+// puts the call after the first goto that runs, in its repeat if it is in one
+static bool insert_after_goto(QVector<FunctionCall>& calls, const FunctionCall& added) {
+	for (int i = 0; i < calls.size(); i++) {
+		if (calls[i].omitted) {
+			continue;
+		}
+		if (calls[i].functionName == SC_SLEW || calls[i].functionName == SC_PRECISE_GOTO) {
+			i++;
+			// some mounts reset the offset with the track rate, the motion comes after it
+			while (i < calls.size() && (calls[i].functionName == SC_SET_TRACK_RATE || calls[i].functionName == SC_ENABLE_TRACKING)) i++;
+			calls.insert(i, added);
+			return true;
+		}
+		if (insert_after_goto(calls[i].nestedCalls, added)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// removes the steps that follow the motion of the task, their comments stay with the step after them
+static bool remove_task_motion(QVector<FunctionCall>& calls) {
+	bool removed = false;
+	for (int i = 0; i < calls.size(); i++) {
+		if (calls[i].functionName == SC_SET_OBJECT_MOTION && calls[i].parameters.contains(TASK_MOTION_RA)) {
+			QStringList comments = calls[i].comments;
+			calls.remove(i);
+			if (!comments.isEmpty()) {
+				if (i == calls.size()) {
+					FunctionCall end;
+					end.omitted = false;
+					calls.append(end);
+				}
+				calls[i].comments = comments + calls[i].comments;
+			}
+			i--;
+			removed = true;
+		} else if (remove_task_motion(calls[i].nestedCalls)) {
+			removed = true;
+		}
+	}
+	return removed;
+}
+
+void SchedulerTaskEditor::applyMotionToSteps(bool followMotion) {
+	if (!m_form->hasMotion()) {
+		// without @motion the rates of the task are not defined and the step would fail
+		QVector<FunctionCall> calls = m_body->functionCallsFromView();
+		if (remove_task_motion(calls)) {
+			m_body->viewFromFunctionCalls(calls);
+			setStatus("Motion removed", StatusOk, "Set Object Motion removed from the steps, the task has no motion");
+			updateButtons();
+		}
+		return;
+	}
+	if (!m_form->hasTargetCoordinates()) {
+		return;
+	}
+	QVector<FunctionCall> calls = m_body->functionCallsFromView();
+	const QStringList rates = { TASK_MOTION_RA, TASK_MOTION_DEC, QString("\"%1\"").arg(TASK_MOTION_UNIT) };
+	if (FunctionCall *call = first_motion(calls)) {
+		if (!followMotion || call->parameters == rates) {
+			return;
+		}
+		call->parameters = rates;
+		m_body->viewFromFunctionCalls(calls);
+		setStatus("Motion updated", StatusOk, "The first Set Object Motion now follows the motion of the task");
+		updateButtons();
+		return;
+	}
+	if (!first_goto(calls)) {
+		// the rates are converted at the declination of the mount, it has to be at the target
+		applyTargetToSteps();
+		calls = m_body->functionCallsFromView();
+	}
+	FunctionCall motion;
+	motion.omitted = false;
+	motion.objectName = m_body->sequenceVariable();
+	motion.functionName = SC_SET_OBJECT_MOTION;
+	motion.parameters = rates;
+	if (!insert_after_goto(calls, motion)) {
+		return;
+	}
+	m_body->viewFromFunctionCalls(calls);
+	setStatus("Motion added", StatusOk, "Set Object Motion added after the goto to the target");
 	updateButtons();
 }
 
