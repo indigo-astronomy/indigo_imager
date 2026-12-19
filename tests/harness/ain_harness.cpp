@@ -892,6 +892,25 @@ static void run(const QString &line) {
 		for (QWidget *widget : QApplication::topLevelWidgets()) {
 			if (qobject_cast<QMainWindow *>(widget)) widget->grab().save(arg);
 		}
+	} else if (cmd == "resize") {
+		// resize W H: the size of the main window, as for the screenshots of the users guide
+		for (QWidget *widget : QApplication::topLevelWidgets()) {
+			if (qobject_cast<QMainWindow *>(widget)) widget->resize(arg.section(' ', 0, 0).toInt(), arg.section(' ', 1, 1).toInt());
+		}
+	} else if (cmd == "widget_shot") {
+		// widget_shot NAME FILE: a widget by its object name, with the open menus over it where they are on the screen
+		QWidget *widget = named(arg.section(' ', 0, 0));
+		if (!widget) {
+			out("ERROR no widget " + arg.section(' ', 0, 0));
+			return;
+		}
+		QPixmap pixmap = widget->grab();
+		QPainter painter(&pixmap);
+		for (QWidget *popup : QApplication::topLevelWidgets()) {
+			if (qobject_cast<QMenu *>(popup) && popup->isVisible()) painter.drawPixmap(widget->mapFromGlobal(popup->pos()), popup->grab());
+		}
+		painter.end();
+		pixmap.save(arg.section(' ', 1));
 	} else if (cmd == "popup_shot") {
 		// the open popup, and the frame width of the frames on it
 		QWidget *popup = open_popup();
