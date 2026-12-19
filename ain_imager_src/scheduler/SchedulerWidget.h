@@ -125,6 +125,7 @@ private:
 	void updatePlan();
 	void updateHistory();
 	void filterHistory();
+	void updateTaskTimes();
 	void updateSettings();
 	void sendHooks();
 	void sendSettings();
@@ -179,7 +180,7 @@ private:
 	SchedulerSkyChart *m_chart;
 
 	QTabWidget *m_tabs;
-	QTreeWidget *m_tasks;
+	QTreeWidget *m_tasks = nullptr;
 	QTreeWidget *m_plan;
 	QTreeWidget *m_history;
 	QLineEdit *m_history_filter = nullptr;

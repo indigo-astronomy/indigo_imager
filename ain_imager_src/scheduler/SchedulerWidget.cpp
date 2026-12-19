@@ -45,6 +45,7 @@
 #include <QMouseEvent>
 #include <QMessageBox>
 #include <QDateTime>
+#include <QLocale>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -196,7 +197,9 @@ enum SchedulerRole {
 	ROLE_TASK = Qt::UserRole + 3,	// the task ID of the row, "#12", empty for an event: the lists select the same task
 	ROLE_NAME = Qt::UserRole + 4,	// the task name
 	ROLE_HEADER = Qt::UserRole + 5,	// true for the header of a group of tasks, a caption and no task
-	ROLE_FOLDED = Qt::UserRole + 6	// true for the header of a folded group, its tasks are hidden
+	ROLE_FOLDED = Qt::UserRole + 6,	// true for the header of a folded group, its tasks are hidden
+	ROLE_START = Qt::UserRole + 7,	// the start of the run a task card shows in its time column, 0 for none
+	ROLE_END = Qt::UserRole + 8	// and its end, 0 when it is not known
 };
 
 /* the title of a row of the night plan or the history: the task name, for an event that has no task
@@ -224,12 +227,36 @@ static qint64 iso_time(const QString& text) {
 	return time.isValid() ? time.toSecsSinceEpoch() : 0;
 }
 
-/* "2026-12-01 18:02-18:49", in UTC */
-static QString run_when(const QString& start, const QString& end) {
-	QDateTime from = QDateTime::fromString(start, Qt::ISODate).toUTC();
-	QDateTime to = QDateTime::fromString(end, Qt::ISODate).toUTC();
-	if (!from.isValid()) return QString();
-	return from.toString("yyyy-MM-dd HH:mm") + (to.isValid() ? to.toString("-HH:mm") : QString());
+/* the date of the night of a time: a night runs from noon to noon at the site, longitude in degrees east */
+static QDate night_of(qint64 time, double longitude) {
+	return QDateTime::fromSecsSinceEpoch(time + qint64(longitude / 15 * 3600) - 12 * 3600, Qt::UTC).date();
+}
+
+/* a time of tonight needs no date */
+static bool is_tonight(qint64 time, double longitude) {
+	return night_of(time, longitude) == night_of(QDateTime::currentSecsSinceEpoch(), longitude);
+}
+
+/* "23:07", in UTC */
+static QString clock_time(qint64 time) {
+	return QDateTime::fromSecsSinceEpoch(time, Qt::UTC).toString("HH:mm");
+}
+
+/* "18 Dec", the UTC date of a time that is not tonight */
+static QString short_date(qint64 time) {
+	return QLocale::c().toString(QDateTime::fromSecsSinceEpoch(time, Qt::UTC).date(), "d MMM");
+}
+
+/* "2h 01m", or "12m" under an hour */
+static QString duration_text(qint64 seconds) {
+	qint64 minutes = (seconds + 30) / 60;
+	if (minutes < 60) return QString("%1m").arg(minutes);
+	return QString("%1h %2m").arg(minutes / 60).arg(minutes % 60, 2, 10, QChar('0'));
+}
+
+/* "at 23:07 UTC", "at 18 Dec 23:07 UTC" when it is not tonight */
+static QString start_text(qint64 start, double longitude) {
+	return QString("at %1%2 UTC").arg(is_tonight(start, longitude) ? QString() : short_date(start) + " ", clock_time(start));
 }
 
 /* a run is Ok when it succeeded, Busy while it runs, Alert for every other result; a planned
@@ -282,8 +309,10 @@ static QList<QStringList> table_rows(const QString& header, const QStringList& l
 }
 
 /* The rows of the task list, the night plan and the history drawn as cards like the properties of
-   the INDIGO Control Panel: a panel tinted by the state light with the light, the name in bold and
-   the time or state on the right, the other columns below it and the reason on a line of its own.
+   the INDIGO Control Panel: a panel tinted by the state light, on the left a column with the start
+   of the run in bold, its end below it and its date when it is not tonight, then the light, the name
+   in bold and of a task its state on the right, the other columns below it and the reason on a line
+   of its own.
    The columns stay in the model, hidden, so the lists keep their selection, their activation and
    their context menu. */
 class SchedulerCardDelegate : public QStyledItemDelegate {
@@ -302,7 +331,10 @@ public:
 		int lines = reason(index).isEmpty() || !hasDetails(index) ? 2 : 3;
 		// below the bar as much room as on the right of the card
 		int bar = hasRun(index) ? BAR_GAP + BAR_HEIGHT + PADDING_X - PADDING_Y : 0;
-		return QSize(200, 2 * MARGIN_Y + 2 * PADDING_Y + lines * metrics.height() + (lines - 1) * LINE_GAP + bar);
+		int height = lines * metrics.height() + (lines - 1) * LINE_GAP + bar;
+		// the time column has the date of a run that is not tonight on a third line, beside the bar of a run
+		if (needsDate(index)) height = qMax(height, 3 * metrics.height() + 2 * LINE_GAP);
+		return QSize(200, 2 * MARGIN_Y + 2 * PADDING_Y + height);
 	}
 
 	void paint(QPainter *painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
@@ -335,21 +367,49 @@ public:
 		dim.setAlpha(150);
 		QRect content = card.toRect().adjusted(PADDING_X, PADDING_Y, -PADDING_X, -PADDING_Y);
 		int line = metrics.height() + LINE_GAP;
+		QFont bold = option.font;
+		bold.setBold(true);
+		QFontMetrics bold_metrics(bold);
 
-		// first line: the light, the name and its ID, on the right the time or the state
+		// the time column: the start in bold, the end and the date of a run that is not tonight below it, a dash for none
+		QPair<qint64, qint64> when = times(index);
+		int time_width = timeWidth(option.font);
+		QRect time_rect(content.left(), content.top(), time_width, metrics.height());
+		if (when.first > 0) {
+			painter->setFont(bold);
+			painter->setPen(text);
+			painter->drawText(time_rect, Qt::AlignLeft | Qt::AlignVCenter, clock_time(when.first));
+			painter->setFont(option.font);
+			painter->setPen(dim);
+			if (when.second > when.first) {
+				painter->drawText(time_rect.translated(0, line), Qt::AlignLeft | Qt::AlignVCenter, clock_time(when.second));
+			}
+			if (needsDate(index)) {
+				painter->drawText(time_rect.translated(0, 2 * line), Qt::AlignLeft | Qt::AlignVCenter, short_date(when.first));
+			}
+		} else {
+			painter->setPen(dim);
+			painter->drawText(time_rect, Qt::AlignLeft | Qt::AlignVCenter, QString::fromUtf8("\u2013"));
+		}
+		QColor rule = text;
+		rule.setAlpha(50);
+		painter->setPen(QPen(rule, 1));
+		int rule_x = content.left() + time_width + TIME_GAP / 2;
+		painter->drawLine(QPointF(rule_x + 0.5, content.top() + 1), QPointF(rule_x + 0.5, content.bottom()));
+		content.setLeft(content.left() + time_width + TIME_GAP);
+
+		// first line: the light, the name and its ID, on the right the state
 		QRect first(content.left(), content.top(), content.width(), metrics.height());
 		QIcon icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
 		int led_size = 10;
 		icon.paint(painter, QRect(first.left(), first.center().y() - led_size / 2 + 1, led_size, led_size));
 		first.setLeft(first.left() + led_size + 6);
-		QString right = m_kind == TaskCard ? column(index, T_STATE) : run_when(column(index, R_START), column(index, R_END));
-		if (m_kind != TaskCard && !right.isEmpty()) right += " UTC";
+		// the state of the task or of the run on the right; an event that ended has none
+		QString right = column(index, m_kind == TaskCard ? int(T_STATE) : int(R_STATE));
+		if (right == "ENDED") right.clear();
 		int right_width = right.isEmpty() ? 0 : qMin(metrics.horizontalAdvance(right) + 2, first.width() / 2);
 		painter->setPen(enabled ? stateTextColor(light, text) : text);
 		painter->drawText(first, Qt::AlignRight | Qt::AlignVCenter, metrics.elidedText(right, Qt::ElideRight, right_width));
-		QFont bold = option.font;
-		bold.setBold(true);
-		QFontMetrics bold_metrics(bold);
 		painter->setFont(bold);
 		painter->setPen(text);
 		QRect name_rect = first.adjusted(0, 0, -(right_width + (right_width ? 12 : 0)), 0);
@@ -398,7 +458,8 @@ public:
 		}
 
 		if (hasRun(index)) {
-			QRect bar(second.left(), content.bottom() - (PADDING_X - PADDING_Y) - BAR_HEIGHT + 1, second.width(), BAR_HEIGHT);
+			// right under the details, also when the date in the time column makes the card higher
+			QRect bar(second.left(), content.top() + 2 * metrics.height() + LINE_GAP + BAR_GAP, second.width(), BAR_HEIGHT);
 			paintNight(painter, option, index, bar, text, light);
 		}
 		painter->restore();
@@ -473,6 +534,27 @@ private:
 	static const int PADDING_Y = 4;
 	static const int LINE_GAP = 1;
 	static const int HEADER_GAP = 10;
+	static const int TIME_GAP = 13;
+
+	/* the width of the time column, the same in every card so the times line up */
+	static int timeWidth(const QFont& font) {
+		QFont bold = font;
+		bold.setBold(true);
+		return qMax(QFontMetrics(bold).horizontalAdvance("00:00"), QFontMetrics(font).horizontalAdvance("30 Dec")) + 2;
+	}
+
+	/* the run of a card: of a task the one the task list found for it, else its start and end */
+	QPair<qint64, qint64> times(const QModelIndex& index) const {
+		if (m_kind == TaskCard) return qMakePair(index.data(ROLE_START).toLongLong(), index.data(ROLE_END).toLongLong());
+		return runTimes(index);
+	}
+
+	/* a run that is not tonight has its date in the time column */
+	bool needsDate(const QModelIndex& index) const {
+		qint64 start = times(index).first;
+		QWidget *view = qobject_cast<QWidget *>(parent());
+		return start > 0 && !is_tonight(start, view ? view->property("longitude").toDouble() : 0);
+	}
 
 	/* the header of a group: a chevron, down when the group is open and right when it is folded, its
 	   name and count in bold capitals, a rule up to the right edge */
@@ -547,24 +629,19 @@ private:
 	QList<QPair<QString, QString>> details(const QModelIndex& index) const {
 		switch (m_kind) {
 			case TaskCard: {
-				// "1h30 estimate" says what it is; the flags, like "disabled" or "unplanned", last
-				QString next = column(index, T_NEXT);
-				if (!next.isEmpty()) next = QDateTime::fromString(next, Qt::ISODate).toUTC().toString("HH:mm") + " UTC";
+				// "1h30 estimate" says what it is; the flags, like "disabled" or "unplanned", last; the next start is in the time column
 				return { { "Priority", column(index, T_PRIORITY) }, { "runs", column(index, T_RUNS) }, { "retries left", column(index, T_RETRIES) },
-					{ "", column(index, T_DURATION) }, { "next", next }, { "", task_flags(column(index, T_STATE), column(index, T_FLAGS)) } };
+					{ "", column(index, T_DURATION) }, { "", task_flags(column(index, T_STATE), column(index, T_FLAGS)) } };
 			}
 			case PlanCard:
-				// a run has the night bar in place of the reason line, its reason, like a meridian flip, is a detail
+				// a run has the night bar in place of the reason line, its reason, like a meridian flip, is a detail;
+				// its state is on the right
 				return { { "Priority", column(index, R_PRIORITY) }, { "run", column(index, R_REPEAT) }, { "quality", column(index, R_QUALITY) },
-					{ "", column(index, R_STATE) }, { "", column(index, R_REASON) } };
-			default: {
-				// the priority, like "normal 50", "urgent" or "hook night end", the repeats done when it ran and the result;
-				// an event that ended has only its time and its reason
-				QString state = column(index, R_STATE);
-				if (state == "ENDED") state.clear();
-				return { { "Priority", column(index, R_PRIORITY) }, { "run", column(index, R_REPEAT) }, { "quality", column(index, R_QUALITY) },
-					{ "", state } };
-			}
+					{ "", column(index, R_REASON) } };
+			default:
+				// the priority, like "normal 50", "urgent" or "hook night end", the repeats done when it ran; the result is on
+				// the right; an event that ended has only its time and its reason
+				return { { "Priority", column(index, R_PRIORITY) }, { "run", column(index, R_REPEAT) }, { "quality", column(index, R_QUALITY) } };
 		}
 	}
 
@@ -1849,8 +1926,11 @@ void SchedulerWidget::updateChart() {
 	m_plan->setProperty("siteKnown", !m_site.name.isEmpty() && m_site.item(GEOGRAPHIC_COORDINATES_LATITUDE_ITEM_NAME) != nullptr);
 	double longitude = m_site.number(GEOGRAPHIC_COORDINATES_LONGITUDE_ITEM_NAME);
 	m_plan->setProperty("latitude", m_site.number(GEOGRAPHIC_COORDINATES_LATITUDE_ITEM_NAME));
-	m_plan->setProperty("longitude", longitude > 180 ? longitude - 360 : longitude);
-	m_plan->viewport()->update();
+	// the lists tell tonight from other nights by the longitude of the site
+	for (QTreeWidget *list : { m_tasks, m_plan, m_history }) {
+		list->setProperty("longitude", longitude > 180 ? longitude - 360 : longitude);
+		list->viewport()->update();
+	}
 
 	QStringList highlighted;
 	// the task selected in the task list or in the night plan, the lists select the same task
@@ -2082,7 +2162,12 @@ void SchedulerWidget::updateState() {
 	QString next;
 	for (const QStringList& row : m_rows.value(P_PLAN)) {
 		if (row[R_STATE] == "PLANNED") {
-			next = QString("Next: <b>%1</b> %2").arg(row[R_NAME].toHtmlEscaped(), run_when(row[R_START], row[R_END]).toHtmlEscaped());
+			// "Next: Jellyfish Nebula at 23:07 UTC, 2h 00m", the date only when it is not tonight
+			qint64 start = iso_time(row[R_START]), end = iso_time(row[R_END]);
+			double longitude = m_plan->property("longitude").toDouble();
+			next = QString("Next: <b>%1</b>").arg(row[R_NAME].toHtmlEscaped());
+			if (start > 0) next += " " + start_text(start, longitude);
+			if (start > 0 && end > start) next += ", " + duration_text(end - start);
 			break;
 		}
 	}
@@ -2164,7 +2249,39 @@ void SchedulerWidget::updateTasks() {
 	} else {
 		fillList(m_tasks, rows, T_ID, T_NAME, task_light);
 	}
+	updateTaskTimes();
 	updateHookChoices();
+}
+
+/* the run each task card shows in its time column: its running or first planned run of the night plan,
+   for a finished task its last run of the history, else the next start the task list has */
+void SchedulerWidget::updateTaskTimes() {
+	if (!m_tasks) return;
+	QMap<QString, QPair<qint64, qint64>> planned, ran;
+	QSet<QString> running;
+	for (const QStringList& row : m_rows.value(P_PLAN)) {
+		QString task = task_of(row[R_ID]);
+		qint64 start = iso_time(row[R_START]);
+		if (task.isEmpty() || start == 0 || running.contains(task)) continue;
+		if (row[R_STATE] == "RUNNING") running.insert(task);
+		if (row[R_STATE] == "RUNNING" || !planned.contains(task) || start < planned[task].first) planned[task] = qMakePair(start, iso_time(row[R_END]));
+	}
+	for (const QStringList& row : m_rows.value(P_HISTORY)) {
+		QString task = task_of(row[R_ID]);
+		qint64 start = iso_time(row[R_START]);
+		if (!task.isEmpty() && start > 0) ran[task] = qMakePair(start, iso_time(row[R_END]));
+	}
+	static const QSet<QString> finished = { "DONE", "FAILED", "EXPIRED", "ABORTED" };
+	for (int i = 0; i < m_tasks->topLevelItemCount(); i++) {
+		QTreeWidgetItem *item = m_tasks->topLevelItem(i);
+		if (item->data(0, ROLE_HEADER).toBool()) continue;
+		QString task = item->data(0, ROLE_KEY).toString();
+		QPair<qint64, qint64> when = planned.value(task);
+		if (when.first == 0 && finished.contains(item->text(T_STATE))) when = ran.value(task);
+		if (when.first == 0) when = qMakePair(iso_time(item->text(T_NEXT)), qint64(0));
+		item->setData(0, ROLE_START, when.first);
+		item->setData(0, ROLE_END, when.second);
+	}
 }
 
 void SchedulerWidget::updateHookChoices() {
@@ -2186,6 +2303,7 @@ void SchedulerWidget::updateHookChoices() {
 
 void SchedulerWidget::updatePlan() {
 	fillList(m_plan, m_rows.value(P_PLAN), R_ID, R_NAME, row_light);
+	updateTaskTimes();
 }
 
 void SchedulerWidget::updateHistory() {
@@ -2194,6 +2312,7 @@ void SchedulerWidget::updateHistory() {
 	bool at_end = m_history->topLevelItemCount() == 0 || bar->value() == bar->maximum();
 	fillList(m_history, m_rows.value(P_HISTORY), R_ID, R_NAME, row_light);
 	filterHistory();
+	updateTaskTimes();
 	if (at_end) m_history->scrollToBottom();
 }
 
