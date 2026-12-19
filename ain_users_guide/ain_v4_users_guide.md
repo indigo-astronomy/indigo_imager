@@ -533,7 +533,7 @@ The drop-down menu at the top lists all available *Scheduler Agents*.
   | Stopped, see the log | red | The scheduler was aborted or stopped because of a problem. |
 - **Running** - the name and the run ID of the running task. The run ID consists of the task ID and the run number, e.g. "#3.2" is the second run of task #3.
 - **Waiting** - the reason why no task is running, for example the darkness or the altitude of the targets.
-- **Next** - the next run in the night plan with its start and end time in UTC.
+- **Next** - the next run in the night plan with its start time in UTC and its duration, for example "Next: **M31** at 23:07 UTC, 2h 00m". The date, with the year, is added when the run is not tonight.
 - **Done / Failed / Tasks** - the number of finished and failed runs and the number of tasks.
 
 ##### Task Progress
@@ -544,7 +544,7 @@ The chart at the bottom, titled **Tonight**, shows the night from one hour befor
 
 ![](images_v4/scheduler_chart.png)
 
-- The shaded background shows the daylight and the civil, nautical and astronomical twilight.
+- The background is shaded in sky blue for the daylight and the civil, nautical and astronomical twilight, darker towards the night.
 - The dotted horizontal lines are the global minimum and maximum altitude from the **Settings** tab.
 - The dashed curve is the Moon.
 - The thin curves are the targets of the tasks that run tonight, and the thick parts of the curves are their runs: planned runs in the color of the target, finished runs in green (succeeded) or red (failed). The strip below the time axis shows all runs.
@@ -559,24 +559,26 @@ If the site is not known, the chart shows a message that the *Mount Agent* of th
 
 ![](images_v4/scheduler_tasks.png)
 
-The tasks are listed as cards, in the order chosen with **Order by** below the list. By **ID** they are in the order they were added. By **State** they are grouped, each group under a header with the number of its tasks: **Running & planned** (the running task first, then the planned ones by their start), **Queued**, **Unplanned**, **Held back** (disabled, failing or unreachable tasks), **Hooks** and **Finished**. A click on a group header folds the group and hides its tasks, another click unfolds it; a folded group stays folded as the list is updated. Each card shows the state LED, the name, the task ID and the state of the task. The second line shows the priority, the number of done and requested runs, the retries left, the expected duration and the time of the next run. The third line, in italics, shows why the task can not run now, if this is the case. The tool-tip of a card shows all the details.
+The tasks are listed as cards, in the order chosen with **Order by** below the list. By **ID** they are in the order they were added. By **State** they are grouped, each group under a header with the number of its tasks: **Running & planned** (the running task first, then the planned ones by their start), **Queued**, **Unplanned**, **Held back** (disabled, failing or unreachable tasks), **Hooks** and **Finished**. A click on a group header folds the group and hides its tasks, another click unfolds it; a folded group stays folded as the list is updated. Each card has a time column on the left: the state LED, the start time and, in grey, the end time of the run of the task, for example "23:07 – 01:07" in UTC. For a planned or running task it is its run in the night plan, for a finished task its last run in the history, and a dash (–) when the task has no run. When the run is not tonight, its date with the year is shown below the times. Right of the time column are the name, the task ID and, on the right, the state of the task. The second line shows the priority, the number of done and requested runs, the retries left and the expected duration. The third line, in italics, shows why the task can not run now, if this is the case. The tool-tip of a card shows all the details.
 
 The state LED is **yellow** for the running task, **green** for a finished task, **red** for a failed, expired or aborted task or for a task that can never run, and **grey** otherwise. A task aborted with **Abort task** is not run again until it is reset or edited.
 
-Selecting a task selects its run in the **Night plan** and highlights its target in the chart. **Escape**, a click below the cards or **Control + Click** clears the selection. **Double-Click** on a task opens it in the task editor.
+The selected card has a pale blue frame. Selecting a task selects its run in the **Night plan** and highlights its target in the chart. **Escape**, a click below the cards or **Control + Click** clears the selection. **Double-Click** on a task opens it in the task editor.
 
-The buttons below the list:
-- **New** - writes a new task in the task editor.
-- **Edit** - opens the selected task in the task editor.
+The buttons below the list, with the icons of the INDIGO web UI:
+- **New** (plus icon) - writes a new task in the task editor.
+- **Edit** (pencil icon) - opens the selected task in the task editor.
+- **Duplicate** - opens a copy of the selected task in the task editor, named after it with " copy" added, for example "M31 copy". The copy is not in the scheduler until it is submitted.
 - **Reset** - queues the task again with its run and retry counters cleared.
 - **Delete** (trash icon) - deletes the selected task; a running task is aborted first.
-- **Import** (folder icon) - loads tasks from ".task" files into the scheduler. The answer of the agent for each task is shown in the log.
-- **Export** (disk icon) - saves all tasks as ".task" files to a folder.
-- **Reset all** - resets the counters of every task, except the running one.
-- **All** (trash icon) - deletes every task except the hook tasks. It is available only when the scheduler is stopped.
+- **All tasks** - a menu for all the tasks at once:
+  - **Import from files...** - loads tasks from ".task" files into the scheduler. The answer of the agent for each task is shown in the log.
+  - **Export to folder...** - saves all tasks as ".task" files to a folder.
+  - **Reset all...** - resets the counters of every task, except the running one.
+  - **Delete all...** - deletes every task except the hook tasks. It is available only when the scheduler is stopped.
 - **Order by** - lists the tasks grouped by **State** (the default) or by **ID**, as described above. The choice is saved.
 
-**Right-Click** on a task opens a menu with **Edit**, **Save to file...**, **Reset**, **Use as hook** and **Delete**. For the running task it also has **Abort**, the same as the **Abort task** button:
+**Right-Click** on a task opens a menu with **Edit**, **Duplicate**, **Save to file...**, **Reset**, **Use as hook** and **Delete**. For the running task it also has **Abort**, the same as the **Abort task** button:
 
 ![](images_v4/scheduler_task_menu.png)
 
@@ -588,7 +590,7 @@ The task editor opens in place of the task list with **New**, **Edit** or a **Do
 ![](images_v4/scheduler_editor_steps.png)
 
 The top line of the editor shows whether the edited task is the same as the one in the scheduler ("Same as in the scheduler"), changed ("Modified, not submitted"), new ("Not in the scheduler") or running ("Running, read only"). The buttons on the right are:
-- **New** - starts a new task.
+- **New** (plus icon) - starts a new task.
 - **Open** (folder icon) - opens a task file for editing.
 - **Save** (disk icon) - saves the task to a file.
 - **Submit** - stores the task in the scheduler. If the task was opened from the scheduler, or a task with the same name exists, it is updated and keeps its state and counters; otherwise it is added as a new task.
@@ -598,7 +600,7 @@ The second line shows the name of the task and the result of the last operation,
 
 The running task can be viewed but not edited: the steps show their progress as in the **Sequence** tab. All other tasks can be edited and submitted while the scheduler runs.
 
-If the editor is left with changes that are not submitted, a bar above the task list reminds of them. **Edit** returns to the editor and **Discard** discards the changes:
+If the editor is left with changes that are not submitted, a bar above the task list reminds of them. **Edit** (pencil icon) returns to the editor and **Discard** (trash icon) discards the changes:
 
 ![](images_v4/scheduler_unsaved.png)
 
@@ -658,7 +660,7 @@ Task files written by hand or by other programs can be opened in the editor too.
 
 ![](images_v4/scheduler_plan.png)
 
-The forecast of the rest of the night: the planned runs of the tasks and their order. The plan assumes that every run succeeds and takes its expected duration, and it is updated as the night goes on. Each card shows the task name, the run ID, the start and end time (UTC), the priority, the run number, the quality of the slot, and the reason for the planning, if any (e.g. a meridian flip). The bar under each card shows the night with the run and the current time.
+The forecast of the rest of the night: the planned runs of the tasks and their order. The plan assumes that every run succeeds and takes its expected duration, and it is updated as the night goes on. Each card shows in its time column the state LED and the start and end time (UTC) of the run, with the date below when the run is not tonight, then the task name, the run ID and on the right the state of the run (**PLANNED** or **RUNNING**). The second line shows the priority, the run number, the quality of the slot, and the reason for the planning, if any (e.g. a meridian flip). The bar under each card shows the night, with the twilight in sky blue, the run and the current time.
 
 Selecting a run selects its task in the **Tasks** tab and highlights it in the chart. **Double-Click** on a run opens its task in the editor.
 
@@ -666,7 +668,7 @@ Selecting a run selects its task in the **Tasks** tab and highlights it in the c
 
 ![](images_v4/scheduler_history.png)
 
-The finished runs, oldest first, with their result: **green** for succeeded, **red** for failed, aborted or preempted runs. The unsafe holds and the stops of the scheduler are listed too. The list follows the newest entry, like a log. **Double-Click** on a run opens its task in the editor.
+The finished runs, oldest first. Each card shows in its time column the state LED and the start and end time (UTC) of the run, with the date below when it was not tonight, then the task name, the run ID and on the right the result of the run: **green** for succeeded, **red** for failed, aborted or preempted runs. The second line shows the priority, the run number and the quality. The unsafe holds and the stops of the scheduler are listed too, with their reason in italics. The list follows the newest entry, like a log. **Double-Click** on a run opens its task in the editor.
 
 The field at the bottom left filters the history as you type. Text shows only the runs of the tasks whose name contains it, ignoring case, for example "jelly" shows the runs of "Jellyfish Nebula". A task ID shows every run of that task: "#15" or "#15." shows the runs of the task #15 (not of #150), and a run ID like "#15.1" shows only that run. The (✕) button clears the filter.
 
