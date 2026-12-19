@@ -242,9 +242,9 @@ static QString clock_time(qint64 time) {
 	return QDateTime::fromSecsSinceEpoch(time, Qt::UTC).toString("HH:mm");
 }
 
-/* "18 Dec", the UTC date of a time that is not tonight */
+/* "18 Dec 2026", the UTC date of a time that is not tonight */
 static QString short_date(qint64 time) {
-	return QLocale::c().toString(QDateTime::fromSecsSinceEpoch(time, Qt::UTC).date(), "d MMM");
+	return QLocale::c().toString(QDateTime::fromSecsSinceEpoch(time, Qt::UTC).date(), "d MMM yyyy");
 }
 
 /* "2h 01m", or "12m" under an hour */
@@ -254,7 +254,7 @@ static QString duration_text(qint64 seconds) {
 	return QString("%1h %2m").arg(minutes / 60).arg(minutes % 60, 2, 10, QChar('0'));
 }
 
-/* "at 23:07 UTC", "at 18 Dec 23:07 UTC" when it is not tonight */
+/* "at 23:07 UTC", "at 18 Dec 2026 23:07 UTC" when it is not tonight */
 static QString start_text(qint64 start, double longitude) {
 	return QString("at %1%2 UTC").arg(is_tonight(start, longitude) ? QString() : short_date(start) + " ", clock_time(start));
 }
@@ -309,9 +309,9 @@ static QList<QStringList> table_rows(const QString& header, const QStringList& l
 }
 
 /* The rows of the task list, the night plan and the history drawn as cards like the properties of
-   the INDIGO Control Panel: a panel tinted by the state light, on the left a column with the start
-   of the run in bold, its end below it and its date when it is not tonight, then the light, the name
-   in bold and of a task its state on the right, the other columns below it and the reason on a line
+   the INDIGO Control Panel: a panel tinted by the state light, on the left a column with the light,
+   the start and the end of the run on one line, its date below when it is not tonight, then
+   the name in bold and the state on the right, the other columns below it and the reason on a line
    of its own.
    The columns stay in the model, hidden, so the lists keep their selection, their activation and
    their context menu. */
@@ -332,8 +332,6 @@ public:
 		// below the bar as much room as on the right of the card
 		int bar = hasRun(index) ? BAR_GAP + BAR_HEIGHT + PADDING_X - PADDING_Y : 0;
 		int height = lines * metrics.height() + (lines - 1) * LINE_GAP + bar;
-		// the time column has the date of a run that is not tonight on a third line, beside the bar of a run
-		if (needsDate(index)) height = qMax(height, 3 * metrics.height() + 2 * LINE_GAP);
 		return QSize(200, 2 * MARGIN_Y + 2 * PADDING_Y + height);
 	}
 
@@ -371,21 +369,26 @@ public:
 		bold.setBold(true);
 		QFontMetrics bold_metrics(bold);
 
-		// the time column: the start in bold, the end and the date of a run that is not tonight below it, a dash for none
+		// the time column: the light, the start in the text color, the dash and the end in grey, "10:53 – 10:54",
+		// the date of a run that is not tonight below them in grey, a dash for no time
+		QIcon icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
+		int led_size = 10;
+		icon.paint(painter, QRect(content.left(), content.top() + metrics.height() / 2 - led_size / 2 + 1, led_size, led_size));
+		content.setLeft(content.left() + led_size + 6);
 		QPair<qint64, qint64> when = times(index);
 		int time_width = timeWidth(option.font);
 		QRect time_rect(content.left(), content.top(), time_width, metrics.height());
 		if (when.first > 0) {
-			painter->setFont(bold);
 			painter->setPen(text);
-			painter->drawText(time_rect, Qt::AlignLeft | Qt::AlignVCenter, clock_time(when.first));
-			painter->setFont(option.font);
-			painter->setPen(dim);
+			QString start = clock_time(when.first);
+			painter->drawText(time_rect, Qt::AlignLeft | Qt::AlignVCenter, start);
 			if (when.second > when.first) {
-				painter->drawText(time_rect.translated(0, line), Qt::AlignLeft | Qt::AlignVCenter, clock_time(when.second));
+				painter->setPen(dim);
+				painter->drawText(time_rect.adjusted(metrics.horizontalAdvance(start), 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, QString::fromUtf8(" \u2013 ") + clock_time(when.second));
 			}
+			painter->setPen(dim);
 			if (needsDate(index)) {
-				painter->drawText(time_rect.translated(0, 2 * line), Qt::AlignLeft | Qt::AlignVCenter, short_date(when.first));
+				painter->drawText(time_rect.translated(0, line), Qt::AlignLeft | Qt::AlignVCenter, short_date(when.first));
 			}
 		} else {
 			painter->setPen(dim);
@@ -398,12 +401,8 @@ public:
 		painter->drawLine(QPointF(rule_x + 0.5, content.top() + 1), QPointF(rule_x + 0.5, content.bottom()));
 		content.setLeft(content.left() + time_width + TIME_GAP);
 
-		// first line: the light, the name and its ID, on the right the state
+		// first line: the name and its ID, on the right the state
 		QRect first(content.left(), content.top(), content.width(), metrics.height());
-		QIcon icon = qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
-		int led_size = 10;
-		icon.paint(painter, QRect(first.left(), first.center().y() - led_size / 2 + 1, led_size, led_size));
-		first.setLeft(first.left() + led_size + 6);
 		// the state of the task or of the run on the right; an event that ended has none
 		QString right = column(index, m_kind == TaskCard ? int(T_STATE) : int(R_STATE));
 		if (right == "ENDED") right.clear();
@@ -424,7 +423,7 @@ public:
 		}
 
 		// second line: the other columns, a label only where the value does not say what it is
-		QRect second(content.left() + led_size + 6, content.top() + line, content.width() - led_size - 6, metrics.height());
+		QRect second(content.left(), content.top() + line, content.width(), metrics.height());
 		int x = second.left();
 		bool first_part = true;
 		for (const auto& part : details(index)) {
@@ -538,9 +537,8 @@ private:
 
 	/* the width of the time column, the same in every card so the times line up */
 	static int timeWidth(const QFont& font) {
-		QFont bold = font;
-		bold.setBold(true);
-		return qMax(QFontMetrics(bold).horizontalAdvance("00:00"), QFontMetrics(font).horizontalAdvance("30 Dec")) + 2;
+		QFontMetrics metrics(font);
+		return qMax(metrics.horizontalAdvance(QString::fromUtf8("00:00 \u2013 00:00")), metrics.horizontalAdvance("30 Dec 2026")) + 2;
 	}
 
 	/* the run of a card: of a task the one the task list found for it, else its start and end */
