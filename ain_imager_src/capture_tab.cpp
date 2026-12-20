@@ -35,6 +35,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 
 	int row = 0;
 	m_agent_imager_select = new QComboBox();
+	m_agent_imager_select->setObjectName("CaptureAgentSelect");
 	capture_frame_layout->addWidget(m_agent_imager_select, row, 0, 1, 6);
 	//connect(m_agent_imager_select, QOverload<int>::of(&QComboBox::activated), this, &ImagerWindow::on_agent_selected);
 	connect(m_agent_imager_select, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ImagerWindow::on_agent_selected);
@@ -45,6 +46,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label->setStyleSheet(QString("QLabel { font-weight: bold; }"));
 	capture_frame_layout->addWidget(label, row, 0);
 	m_camera_select = new QComboBox();
+	m_camera_select->setObjectName("CaptureCameraSelect");
 	capture_frame_layout->addWidget(m_camera_select, row, 1, 1, 5);
 	connect(m_camera_select, QOverload<int>::of(&QComboBox::activated), this, &ImagerWindow::on_camera_selected);
 
@@ -54,6 +56,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label->setStyleSheet(QString("QLabel { font-weight: bold; }"));
 	capture_frame_layout->addWidget(label, row, 0);
 	m_wheel_select = new QComboBox();
+	m_wheel_select->setObjectName("CaptureWheelSelect");
 	capture_frame_layout->addWidget(m_wheel_select, row, 1, 1, 5);
 	connect(m_wheel_select, QOverload<int>::of(&QComboBox::activated), this, &ImagerWindow::on_wheel_selected);
 
@@ -66,10 +69,12 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("Frame:");
 	capture_frame_layout->addWidget(label, row, 0);
 	m_frame_size_select = new QComboBox();
+	m_frame_size_select->setObjectName("CaptureFrameSizeSelect");
 	capture_frame_layout->addWidget(m_frame_size_select, row, 1, 1, 3);
 	connect(m_frame_size_select, QOverload<int>::of(&QComboBox::activated), this, &ImagerWindow::on_ccd_mode_selected);
 
 	m_frame_type_select = new QComboBox();
+	m_frame_type_select->setObjectName("CaptureFrameTypeSelect");
 	capture_frame_layout->addWidget(m_frame_type_select, row, 4, 1, 2);
 	connect(m_frame_type_select, QOverload<int>::of(&QComboBox::activated), this, &ImagerWindow::on_frame_type_selected);
 
@@ -89,6 +94,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("Delay (s):");
 	capture_frame_layout->addWidget(label, row, 3);
 	m_exposure_delay = new QDoubleSpinBox();
+	m_exposure_delay->setObjectName("CaptureDelay");
 	m_exposure_delay->setDecimals(3);
 	m_exposure_delay->setMaximum(10000);
 	m_exposure_delay->setMinimum(0);
@@ -111,6 +117,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("Filter:");
 	capture_frame_layout->addWidget(label, row, 3);
 	m_filter_select = new QComboBox();
+	m_filter_select->setObjectName("CaptureFilterSelect");
 	capture_frame_layout->addWidget(m_filter_select, row, 4, 1, 2);
 	connect(m_filter_select, QOverload<int>::of(&QComboBox::activated), this, &ImagerWindow::on_filter_selected);
 
@@ -171,6 +178,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 
 	row++;
 	m_exposure_progress = new QProgressBar();
+	m_exposure_progress->setObjectName("CaptureExposureProgress");
 	capture_frame_layout->addWidget(m_exposure_progress, row, 0, 1, 5);
 	m_exposure_progress->setFormat("Exposure: Idle");
 	m_exposure_progress->setMaximum(1);
@@ -191,6 +199,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 
 	row++;
 	m_process_progress = new QProgressBar();
+	m_process_progress->setObjectName("CaptureProcessProgress");
 	capture_frame_layout->addWidget(m_process_progress, row, 0, 1, 5);
 	m_process_progress->setMaximum(1);
 	m_process_progress->setValue(0);
@@ -214,6 +223,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	cooler_box->addWidget(label);
 
 	m_current_temp = new QLineEdit();
+	m_current_temp->setObjectName("CaptureCurrentTemp");
 	m_current_temp->setToolTip("Current CCD Temperture");
 	cooler_box->addWidget(m_current_temp);
 	m_current_temp->setStyleSheet("width: 30px");
@@ -224,6 +234,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	cooler_box->addWidget(label);
 
 	m_cooler_pwr = new QLineEdit();
+	m_cooler_pwr->setObjectName("CaptureCoolerPower");
 	m_cooler_pwr->setToolTip("Current CCD Cooler Power");
 	cooler_box->addWidget(m_cooler_pwr);
 	m_cooler_pwr->setStyleSheet("width: 30px");
@@ -231,12 +242,14 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	m_cooler_pwr->setReadOnly(true);
 
 	m_cooler_onoff = new QCheckBox();
+	m_cooler_onoff->setObjectName("CaptureCoolerOnOff");
 	m_cooler_onoff->setToolTip("Turn CCD Cooler ON/OFF");
 	cooler_box->addWidget(m_cooler_onoff);
 	m_cooler_onoff->setEnabled(false);
 	connect(m_cooler_onoff, &QCheckBox::toggled, this, &ImagerWindow::on_cooler_onoff);
 
 	m_set_temp = new QDoubleSpinBox();
+	m_set_temp->setObjectName("CaptureSetTemp");
 	m_set_temp->setToolTip("Cooler Target Temperature (°C)");
 	m_set_temp->setMaximum(60);
 	m_set_temp->setMinimum(-120);
@@ -269,6 +282,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("Preview exposure (s):");
 	image_frame_layout->addWidget(label, image_row, 0, 1, 3);
 	m_preview_exposure_time = new QDoubleSpinBox();
+	m_preview_exposure_time->setObjectName("CapturePreviewExposure");
 	m_preview_exposure_time->setDecimals(3);
 	m_preview_exposure_time->setMaximum(10000);
 	m_preview_exposure_time->setMinimum(0);
@@ -283,6 +297,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("Image format:");
 	image_frame_layout->addWidget(label, image_row, 0, 1, 2);
 	m_frame_format_select = new QComboBox();
+	m_frame_format_select->setObjectName("CaptureImageFormatSelect");
 	image_frame_layout->addWidget(m_frame_format_select, image_row, 2, 1, 2);
 	connect(m_frame_format_select, QOverload<int>::of(&QComboBox::activated), this, &ImagerWindow::on_ccd_image_format_selected);
 
@@ -295,6 +310,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("ROI X:");
 	image_frame_layout->addWidget(label, image_row, 0);
 	m_roi_x = new QSpinBox();
+	m_roi_x->setObjectName("CaptureRoiX");
 	m_roi_x->setMaximum(100000);
 	m_roi_x->setMinimum(0);
 	m_roi_x->setValue(0);
@@ -304,6 +320,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("Width:");
 	image_frame_layout->addWidget(label, image_row, 2);
 	m_roi_w = new QSpinBox();
+	m_roi_w->setObjectName("CaptureRoiWidth");
 	m_roi_w->setMaximum(100000);
 	m_roi_w->setMinimum(0);
 	m_roi_w->setValue(0);
@@ -315,6 +332,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("ROI Y:");
 	image_frame_layout->addWidget(label, image_row, 0);
 	m_roi_y = new QSpinBox();
+	m_roi_y->setObjectName("CaptureRoiY");
 	m_roi_y->setMaximum(100000);
 	m_roi_y->setMinimum(0);
 	m_roi_y->setValue(0);
@@ -324,6 +342,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("Height:");
 	image_frame_layout->addWidget(label, image_row, 2);
 	m_roi_h = new QSpinBox();
+	m_roi_h->setObjectName("CaptureRoiHeight");
 	m_roi_h->setMaximum(100000);
 	m_roi_h->setMinimum(0);
 	m_roi_h->setValue(0);
@@ -343,12 +362,14 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	int dither_row = 0;
 
 	m_imager_dither_cbox = new QCheckBox("Enable Dithering");
+	m_imager_dither_cbox->setObjectName("CaptureDitherEnable");
 	m_imager_dither_cbox->setEnabled(false);
 	set_ok(m_imager_dither_cbox);
 	dither_frame_layout->addWidget(m_imager_dither_cbox , dither_row, 0);
 	connect(m_imager_dither_cbox , &QPushButton::clicked, this, &ImagerWindow::on_imager_dithering_enable);
 
 	m_dither_strategy_select = new QComboBox();
+	m_dither_strategy_select->setObjectName("CaptureDitherStrategySelect");
 	dither_frame_layout->addWidget(m_dither_strategy_select, dither_row, 1, 1, 3);
 	connect(m_dither_strategy_select, QOverload<int>::of(&QComboBox::activated), this, &ImagerWindow::on_dither_strategy_selected);
 
@@ -356,6 +377,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("Ammount (px):");
 	dither_frame_layout->addWidget(label, dither_row, 0, 1, 3);
 	m_dither_aggr = new QSpinBox();
+	m_dither_aggr->setObjectName("CaptureDitherAmount");
 	m_dither_aggr->setMaximum(100);
 	m_dither_aggr->setMinimum(0);
 	m_dither_aggr->setValue(0);
@@ -367,6 +389,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("Settle timeout (s):");
 	dither_frame_layout->addWidget(label, dither_row, 0, 1, 3);
 	m_dither_to = new QSpinBox();
+	m_dither_to->setObjectName("CaptureDitherTimeout");
 	m_dither_to->setMaximum(100);
 	m_dither_to->setMinimum(0);
 	m_dither_to->setValue(0);
@@ -378,6 +401,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("Skip frames:");
 	dither_frame_layout->addWidget(label, dither_row, 0, 1, 3);
 	m_dither_skip = new QSpinBox();
+	m_dither_skip->setObjectName("CaptureDitherSkip");
 	m_dither_skip->setMaximum(100);
 	m_dither_skip->setMinimum(0);
 	m_dither_skip->setValue(0);
@@ -399,6 +423,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("Gain:");
 	camera_frame_layout->addWidget(label, camera_row, 0, 1, 3);
 	m_imager_gain = new QSpinBox();
+	m_imager_gain->setObjectName("CaptureGain");
 	m_imager_gain->setEnabled(false);
 	camera_frame_layout->addWidget(m_imager_gain, camera_row, 3);
 	connect(m_imager_gain, QOverload<int>::of(&QSpinBox::valueChanged), this, &ImagerWindow::on_agent_imager_gain_changed);
@@ -407,6 +432,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("Offset:");
 	camera_frame_layout->addWidget(label, camera_row, 0, 1, 3);
 	m_imager_offset = new QSpinBox();
+	m_imager_offset->setObjectName("CaptureOffset");
 	m_imager_offset->setEnabled(false);
 	camera_frame_layout->addWidget(m_imager_offset, camera_row, 3);
 	connect(m_imager_offset, QOverload<int>::of(&QSpinBox::valueChanged), this, &ImagerWindow::on_agent_imager_offset_changed);
@@ -419,11 +445,13 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	label = new QLabel("X Binning:");
 	camera_frame_layout->addWidget(label, camera_row, 0);
 	m_imager_bin_x = new QSpinBox();
+	m_imager_bin_x->setObjectName("CaptureBinX");
 	m_imager_bin_x->setEnabled(false);
 	camera_frame_layout->addWidget(m_imager_bin_x, camera_row, 1);
 	label = new QLabel("Y Binning:");
 	camera_frame_layout->addWidget(label, camera_row, 2);
 	m_imager_bin_y = new QSpinBox();
+	m_imager_bin_y->setObjectName("CaptureBinY");
 	m_imager_bin_y->setEnabled(false);
 	camera_frame_layout->addWidget(m_imager_bin_y, camera_row, 3);
 	connect(m_imager_bin_x, QOverload<int>::of(&QSpinBox::valueChanged), this, &ImagerWindow::on_agent_imager_binning_changed);
@@ -441,6 +469,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 
 	int remote_files_row = 0;
 	m_save_image_on_server_cbox = new QCheckBox("Save image copies on the server");
+	m_save_image_on_server_cbox->setObjectName("CaptureSaveOnServer");
 	m_save_image_on_server_cbox->setToolTip("Save images copies on server");
 	m_save_image_on_server_cbox->setEnabled(true);
 	m_save_image_on_server_cbox->setChecked(conf.save_images_on_server);
@@ -449,6 +478,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 
 	remote_files_row++;
 	m_keep_image_on_server_cbox = new QCheckBox("Keep downloaded images on server");
+	m_keep_image_on_server_cbox->setObjectName("CaptureKeepOnServer");
 	m_keep_image_on_server_cbox->setToolTip("Do not remove downloaded image copies from server");
 	m_keep_image_on_server_cbox->setEnabled(true);
 	m_keep_image_on_server_cbox->setChecked(conf.keep_images_on_server);
@@ -461,6 +491,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 
 	remote_files_row++;
 	m_sync_files_button = new QPushButton("Download images");
+	m_sync_files_button->setObjectName("CaptureDownload");
 	m_sync_files_button->setToolTip("Download available remote images");
 	m_sync_files_button->setStyleSheet("min-width: 30px");
 //	m_check_files_button->setIcon(QIcon(":resource/play.png"));
@@ -468,6 +499,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 	connect(m_sync_files_button, &QPushButton::clicked, this, &ImagerWindow::on_sync_remote_files);
 
 	m_remove_synced_files_button = new QPushButton("Server cleanup");
+	m_remove_synced_files_button->setObjectName("CaptureServerCleanup");
 	m_remove_synced_files_button->setToolTip("Remove downloaded image copies from server");
 	m_remove_synced_files_button->setStyleSheet("min-width: 30px");
 //	m_check_files_button->setIcon(QIcon(":resource/play.png"));
