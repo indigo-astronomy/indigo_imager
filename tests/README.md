@@ -35,6 +35,7 @@ run, which also happens if a real session solves at the same time.
 | `30_switch_failures` | refused unload, failed load, lost connection, two servers (fake server) | |
 | `40_sequencer_script` | Sequencer.js picks the loaded agent, `select_solver_agent()` overrides it, `set_subdirectory()` is a step | |
 | `45_image_save` | the dots of where a captured image is kept; downloads kept on or removed from the server, also from the subfolders of the Imager Agent into the same subfolders of the date folder; a paused batch keeps its buttons and ends with all its frames after Resume | |
+| `46_batch_last_frame` | the last frame of a batch is saved when its image comes after the batch ended, a frame in the middle when its image comes after the next exposure started, also in a sequence; a preview after a batch is not saved; a proxy (`fake/late_image_proxy.py`) delivers the images late every time | |
 | `50_solve_platesolver` | a real solve matches the WCS in the image header | image, solver indexes |
 | `60_solver_busy` | no switch during a real solve, it works after aborting | image, 421x indexes |
 | `65_guider` | Guide tab: the camera, the guider and every setting of the tab reach the Guider Agent, the changes of the agent reach the tab, the settings of each correction mode, preview, calibration and guiding with the buttons and the plots | |
@@ -46,6 +47,7 @@ run, which also happens if a real session solves at the same time.
 | `90_flip_failure` | a failed flip sets the sequence state to Alert only during a sequence | 421x indexes |
 | `85_scheduler` | Scheduler tab: the state of the scheduler as the agent gives it, also waiting for a task, tasks added from the editor, the line where a step picked from the context menu lands, as in the Sequence tab, rejected uploads, text mode, a run, Reset of one task from the button and the context menu, Reset all next to a running task, Abort task from the button and the context menu with the scheduler going on, Delete all keeping the hook tasks and refused while the scheduler runs, edits, the base subfolder and the folder of a task on the server (Scheduler Agent) | |
 | `87_scheduler_mode` | Load Scheduler Agent in Settings: it loads the agent on the connected servers and at the connection and never unloads it; the Scheduler tab is shown while the agent is loaded, also by another client | |
+| `88_scheduler_agents` | the agents AIN loads at the connection with the Scheduler Agent and either solver agent, also on a server started with drivers on its command line; switching the solver agent keeps the scheduler loaded and selected, also while it runs a task; the relations AIN sets between the imager, guider, mount and solver agents, after a switch and for a running scheduler task | |
 | `95_platesolver_save_wcs` | Save WCS of `ain_platesolver` writes a .wcs file matching the WCS in the image header, also for a mirrored copy; replacing the file and a failed save | image, solver indexes |
 
 A case without what it needs is skipped, not failed. `95_platesolver_save_wcs` needs `AIN_TEST_IMAGE` with
