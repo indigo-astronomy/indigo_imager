@@ -170,9 +170,10 @@ sequence.wait(1);
 sequence.start();
 EOF
 
+# near the pole as M31 above, the plan has its run at any time the case runs
 cat > "$CASE_DIR/sky.task" <<'EOF'
 // @task         Sky
-// @target       00:42:44 41:16:09
+// @target       00:42:44 +85:00:00
 // @transparency cirrus
 // @sky          > 19.5
 // @seeing       < 1.8
