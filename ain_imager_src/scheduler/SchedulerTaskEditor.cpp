@@ -522,7 +522,7 @@ void SchedulerTaskEditor::applyMotionToSteps(bool followMotion) {
 		return;
 	}
 	QVector<FunctionCall> calls = m_body->functionCallsFromView();
-	const QStringList rates = { TASK_MOTION_RA, TASK_MOTION_DEC, QString("\"%1\"").arg(TASK_MOTION_UNIT) };
+	const QStringList rates = { TASK_MOTION_RA, TASK_MOTION_DEC, TASK_MOTION_UNIT };
 	if (FunctionCall *call = first_motion(calls)) {
 		if (!followMotion || call->parameters == rates) {
 			return;

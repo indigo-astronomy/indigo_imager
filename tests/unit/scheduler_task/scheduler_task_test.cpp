@@ -439,7 +439,7 @@ static void testMotion() {
 		"var sequence = new Sequence(scheduler_task.name);\n"
 		"sequence.slew(scheduler_task.ra, scheduler_task.dec);\n"
 		"sequence.set_track_rate(\"SIDEREAL\");\n"
-		"sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, \"s\");\n"
+		"sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);\n"
 		"sequence.repeat(2, function() {\n"
 		"\tsequence.set_object_motion(45.2, -12.80001234, \"min\");\n"
 		"});\n"
@@ -504,13 +504,23 @@ static void testMotion() {
 	CHECK(motion && motion->isTargetBound(), "the step follows the motion of the task");
 	if (!motion) return;
 	motion->setTargetBound(false);
-	CHECK(motion->scriptParameters() == QStringList({ "0", "0", "\"s\"" }), "released it has its own rates: %s", u(motion->scriptParameters().join(",")).constData());
+	CHECK(motion->scriptParameters() == QStringList({ "0", "0", "\"h\"" }), "released it has its own rates: %s", u(motion->scriptParameters().join(",")).constData());
 	motion->setTargetBound(true);
 	CHECK(editor.taskText() == comet, "bound again it is as loaded");
 	IndigoSequenceItem added(SC_SET_OBJECT_MOTION, steps);
-	CHECK(added.scriptParameters() == QStringList({ TASK_MOTION_RA, TASK_MOTION_DEC, "\"s\"" }), "a new step of a task follows its motion: %s", u(added.scriptParameters().join(",")).constData());
+	CHECK(added.scriptParameters() == QStringList({ TASK_MOTION_RA, TASK_MOTION_DEC, TASK_MOTION_UNIT }), "a new step of a task follows its motion: %s", u(added.scriptParameters().join(",")).constData());
 	IndigoSequenceItem plain(SC_SET_OBJECT_MOTION);
 	CHECK(plain.scriptParameters() == QStringList({ "0", "0", "\"h\"" }), "a step of a sequence has its own rates: %s", u(plain.scriptParameters().join(",")).constData());
+
+	// the unit goes with the rates: a fixed one, as before scheduler_task.rate_unit, is not the motion of the task
+	for (const char *unit_text : { "scheduler_task.dec_rate, \"s\"", "scheduler_task.dec_rate, \"h\"" }) {
+		QString fixed_unit = QString(comet).replace("scheduler_task.dec_rate, scheduler_task.rate_unit", unit_text);
+		editor.loadTask(fixed_unit, "C2025A1");
+		CHECK(!editor.isVisualMode() && editor.taskText() == fixed_unit, "set_object_motion(scheduler_task.ra_rate, %s) is edited as text", unit_text);
+	}
+	QString task_unit = QString(comet).replace("45.2, -12.80001234, \"min\"", "45.2, -12.80001234, scheduler_task.rate_unit");
+	editor.loadTask(task_unit, "C2025A1");
+	CHECK(!editor.isVisualMode() && editor.taskText() == task_unit, "numbers with the unit of the task are edited as text");
 
 	// one rate of the task and one number, or the rates swapped, can not be shown
 	for (const char *rates : { "scheduler_task.ra_rate, 5", "5, scheduler_task.dec_rate", "scheduler_task.dec_rate, scheduler_task.ra_rate" }) {
@@ -522,7 +532,7 @@ static void testMotion() {
 
 /* the motion of the Scheduling page and its step */
 static void testMotionStep() {
-	const QString step = "sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, \"s\");\n";
+	const QString step = "sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);\n";
 	const QString head = "// @task A\n// @target 10:00:00.00 +20:00:00.00\n\nvar sequence = new Sequence(scheduler_task.name);\n";
 	SchedulerTaskEditor editor;
 	SchedulerTaskForm *form = editor.findChild<SchedulerTaskForm*>();

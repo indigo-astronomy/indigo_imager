@@ -206,7 +206,7 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 	};
 	connect(motion_unit, QOverload<int>::of(&QComboBox::currentIndexChanged), this, motion_range);
 	motion_range();
-	addField("motion", "Motion", "The motion of a comet or an asteroid from an ephemeris (JPL Horizons, MPC): the RA rate on the sky,\ndRA*cos(dec), and the Dec rate, at most 3600 arcsec/s. It needs the target.\nThe step Set Object Motion applies it: it is added after the first goto of the steps and removed when the motion is unchecked.\nThe body uses the rates as scheduler_task.ra_rate and scheduler_task.dec_rate.", { motion_ra, motion_dec, nullptr, new QLabel("unit"), motion_unit },
+	addField("motion", "Motion", "The motion of a comet or an asteroid from an ephemeris (JPL Horizons, MPC): the RA rate on the sky,\ndRA*cos(dec), and the Dec rate, at most 3600 arcsec/s. It needs the target.\nThe step Set Object Motion applies it: it is added after the first goto of the steps and removed when the motion is unchecked.\nThe body uses them as scheduler_task.ra_rate, scheduler_task.dec_rate and scheduler_task.rate_unit.", { motion_ra, motion_dec, nullptr, new QLabel("unit"), motion_unit },
 		[motion_ra, motion_dec, motion_unit]() {
 			// without an exponent, the agent does not read it
 			return QString::number(motion_ra->value(), 'f', QLocale::FloatingPointShortest) + " " +

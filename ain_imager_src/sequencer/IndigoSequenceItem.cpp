@@ -390,7 +390,7 @@ void IndigoSequenceItem::addInputWidget(const QString &paramName, const ParamWid
 
 		// the button follows the last parameter
 		if (m_taskMode && type == SC_SET_OBJECT_MOTION && key == parameters.lastKey()) {
-			addTargetButton("Use the @motion of the task (scheduler_task.ra_rate, scheduler_task.dec_rate)");
+			addTargetButton("Use the @motion of the task (scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit)");
 		}
 	}
 }
@@ -424,13 +424,19 @@ void IndigoSequenceItem::setTimeOfDay(bool timeOfDay) {
 
 void IndigoSequenceItem::setTargetBound(bool bound) {
 	if (type == SC_SET_OBJECT_MOTION && bound != m_targetBound) {
-		// a bound rate shows a text in place of its value, the rates of the task are per second
+		// a bound rate shows a text in place of its value, the unit is the one of the task
 		for (QWidget *widget : parameterWidgets) {
 			if (QDoubleSpinBox *spin = qobject_cast<QDoubleSpinBox*>(widget)) {
 				spin->setSpecialValueText(bound ? "task motion" : "");
 				spin->setValue(bound ? spin->minimum() : 0);
 			} else if (QComboBox *unit = qobject_cast<QComboBox*>(widget)) {
-				if (bound) unit->setCurrentText(TASK_MOTION_UNIT);
+				if (bound) {
+					unit->addItem("task");
+					unit->setCurrentIndex(unit->count() - 1);
+				} else {
+					unit->removeItem(unit->count() - 1);
+					unit->setCurrentIndex(0);
+				}
 			}
 		}
 	}
@@ -471,6 +477,9 @@ QStringList IndigoSequenceItem::scriptParameters() const {
 		const auto& info = paramIt.value();
 		if (value.type() == QVariant::Bool) {
 			parameters.append(value.toBool() ? "true" : "false");
+		} else if (type == SC_SET_OBJECT_MOTION && m_targetBound) {
+			// expressions, the unit as well
+			parameters.append(value.toString());
 		} else if (info.paramWidget == LineEdit || info.paramWidget == ComboBox || info.paramWidget == DateTimeEdit) {
 			QString escapedValue = value.toString().replace("\"", "\\\"");
 			escapedValue.replace("'", "\\'");
@@ -547,6 +556,11 @@ void IndigoSequenceItem::setParameter(int paramName, const QVariant &value) {
 		}
 		doubleSpinBox->setValue(value.toDouble());
 	} else if (QComboBox *comboBox = qobject_cast<QComboBox*>(widget)) {
+		if (type == SC_SET_OBJECT_MOTION) {
+			// the rates and the unit of the task go together, one without the other can not be shown
+			if (value.toString() == TASK_MOTION_UNIT) return;
+			if (m_targetBound) setTargetBound(false);
+		}
 		comboBox->setCurrentText(value.toString());
 	} else if (QCheckBox *checkBox = qobject_cast<QCheckBox*>(widget)) {
 		checkBox->setChecked(value.toBool());
@@ -600,6 +614,9 @@ QVariant IndigoSequenceItem::getParameter(const int paramID) const {
 		}
 		return doubleSpinBox->value();
 	} else if (QComboBox *comboBox = qobject_cast<QComboBox *>(widget)) {
+		if (type == SC_SET_OBJECT_MOTION && m_targetBound) {
+			return QString(TASK_MOTION_UNIT);
+		}
 		return comboBox->currentText().trimmed();
 	} else if (QCheckBox *checkBox = qobject_cast<QCheckBox *>(widget)) {
 		return checkBox->isChecked();

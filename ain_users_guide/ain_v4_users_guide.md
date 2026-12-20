@@ -646,7 +646,7 @@ When the priority class is **hook**, the constraints are disabled, as a hook tas
 #### Steps Page
 The steps of the task are edited the same way as a sequence in the **Sequence** tab (see [Sequences](#sequences)). The card at the top shows the task name and its scheduling; a **Double-Click** on it opens the **Scheduling** page.
 
-Steps with coordinates, such as **Slew** or **Precise Goto**, have a **Task** button. When it is checked, the step uses the target of the task. When the target is set on the **Scheduling** page, the first slew or precise goto is updated to use it, or one is added. The **Task** button of **Set Object Motion** makes the step use the **Motion** of the task instead of its own rates, and is checked by default. Time based steps such as **Wait Until** have a **Date** button; in tasks it is unchecked by default, so that the step uses the time of day of any night.
+Steps with coordinates, such as **Slew** or **Precise Goto**, have a **Task** button. When it is checked, the step uses the target of the task. When the target is set on the **Scheduling** page, the first slew or precise goto is updated to use it, or one is added. The **Task** button of **Set Object Motion** makes the step use the **Motion** of the task, its rates and their unit, instead of its own, and is checked by default. Time based steps such as **Wait Until** have a **Date** button; in tasks it is unchecked by default, so that the step uses the time of day of any night.
 
 #### Extra Page
 

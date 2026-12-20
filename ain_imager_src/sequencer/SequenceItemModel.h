@@ -120,10 +120,10 @@
    bound to the task target are written as these expressions instead of numbers. */
 #define TASK_TARGET_RA              cs("scheduler_task.ra")
 #define TASK_TARGET_DEC             cs("scheduler_task.dec")
-/* the rates of the task @motion, in arcsec per second */
+/* the rates of the task @motion as its header has them, and their unit as set_object_motion() takes it */
 #define TASK_MOTION_RA              cs("scheduler_task.ra_rate")
 #define TASK_MOTION_DEC             cs("scheduler_task.dec_rate")
-#define TASK_MOTION_UNIT            cs("s")
+#define TASK_MOTION_UNIT            cs("scheduler_task.rate_unit")
 #define TASK_SEQUENCE_NAME          cs("scheduler_task.name")
 
 #define CC_CAPTURE                  cs("Capture")
