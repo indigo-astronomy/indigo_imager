@@ -231,18 +231,18 @@ ImagerWindow::ImagerWindow(QWidget *parent) : QMainWindow(parent) {
 
 	menu->addSeparator();
 
-	sub_menu = menu->addMenu("Plate &Solver");
+	sub_menu = menu->addMenu("Plate &Solver Agent");
 	sub_menu->setToolTipsVisible(true);
 
 	QActionGroup *solver_agent_group = new QActionGroup(this);
 	solver_agent_group->setExclusive(true);
 
-	m_solver_astrometry_act = sub_menu->addAction("&Astrometry Agent");
+	m_solver_astrometry_act = sub_menu->addAction("&Astrometry");
 	m_solver_astrometry_act->setCheckable(true);
 	connect(m_solver_astrometry_act, &QAction::triggered, this, &ImagerWindow::on_solver_agent_astrometry);
 	solver_agent_group->addAction(m_solver_astrometry_act);
 
-	m_solver_platesolver_act = sub_menu->addAction("&Platesolver Agent");
+	m_solver_platesolver_act = sub_menu->addAction("&INDIGO Solver");
 	m_solver_platesolver_act->setCheckable(true);
 	m_solver_platesolver_act->setToolTip("Needs its indexes installed and selected: Platesolver Agent > Index management in INDIGO Control Panel");
 	connect(m_solver_platesolver_act, &QAction::triggered, this, &ImagerWindow::on_solver_agent_platesolver);
@@ -254,6 +254,12 @@ ImagerWindow::ImagerWindow(QWidget *parent) : QMainWindow(parent) {
 	m_solver_switch_timer->setSingleShot(true);
 	m_solver_switch_timer->setInterval(15000);
 	connect(m_solver_switch_timer, &QTimer::timeout, this, &ImagerWindow::solver_switch_timeout);
+
+	act = menu->addAction(tr("Load Sc&heduler Agent"));
+	act->setCheckable(true);
+	act->setChecked(conf.scheduler_enabled);
+	act->setToolTip(tr("Load the Scheduler Agent on the connected servers and on each server when it connects;\nthe Scheduler tab is shown while the agent is loaded, turning this off does not unload it"));
+	connect(act, &QAction::toggled, this, &ImagerWindow::on_scheduler_enabled_changed);
 
 	/*
 	act = menu->addAction(tr("Enable &BLOBs"));
@@ -278,12 +284,6 @@ ImagerWindow::ImagerWindow(QWidget *parent) : QMainWindow(parent) {
 	act->setCheckable(true);
 	act->setChecked(conf.compact_window_layout);
 	connect(act, &QAction::toggled, this, &ImagerWindow::on_compact_window_layout_changed);
-
-	act = menu->addAction(tr("Enable sc&heduler"));
-	act->setCheckable(true);
-	act->setChecked(conf.scheduler_enabled);
-	act->setToolTip(tr("Show the Scheduler tab and load the Scheduler Agent on the servers that have it;\nturned off, the tab is hidden and the agent stays loaded"));
-	connect(act, &QAction::toggled, this, &ImagerWindow::on_scheduler_enabled_changed);
 
 	act = menu->addAction(tr("Require user &confirmation"));
 	act->setCheckable(true);
@@ -515,7 +515,7 @@ ImagerWindow::ImagerWindow(QWidget *parent) : QMainWindow(parent) {
 	QFrame *scheduler_frame = new QFrame;
 	m_tools_tabbar->addTab(scheduler_frame,  "Sc&heduler");
 	create_scheduler_tab(scheduler_frame);
-	show_scheduler_tab(conf.scheduler_enabled);
+	update_scheduler_tab();
 
 	QFrame *focuser_frame = new QFrame;
 	m_tools_tabbar->addTab(focuser_frame, "F&ocus");
@@ -1050,6 +1050,7 @@ void ImagerWindow::show_selected_preview_in_solver_tab(QString &solver_source) {
 }
 
 void ImagerWindow::on_tab_changed(int index) {
+	update_scheduler_tab();
 	bool showPolarOverlay = false;
 
 	if (index == CAPTURE_TAB || index == FOCUSER_TAB || index == TELESCOPE_TAB) {

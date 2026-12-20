@@ -30,39 +30,39 @@ services local:$PORT
 make_config
 
 scenario "refused unload" refuse 0
-ain_do click Platesolver Agent
+ain_do click INDIGO Solver
 sleep $SWITCH_TIMEOUT
 check "unload was requested" server_saw "DRIVERS indigo_agent_astrometry=Off"
 check "load was not requested" server_saw_not_platesolver
 check "server reason is logged" log_has "is in use"
 check "failure is logged" log_has "Failed to switch to Platesolver Agent"
-check "menu is reset" equals "$(menu_agent)" "Astrometry Agent"
+check "menu is reset" equals "$(menu_agent)" "Astrometry"
 check "choice is not saved" equals "$(saved_agent)" 0
 end_scenario
 
 scenario "failed load restores the old agent" noload 0
-ain_do click Platesolver Agent
+ain_do click INDIGO Solver
 sleep $SWITCH_TIMEOUT
 check "old agent is restored" grep -q "DRIVERS indigo_agent_astrometry=On" fake.log
 check "failure is logged" log_has "Failed to switch to Platesolver Agent"
-check "menu is reset" equals "$(menu_agent)" "Astrometry Agent"
+check "menu is reset" equals "$(menu_agent)" "Astrometry"
 check "choice is not saved" equals "$(saved_agent)" 0
 end_scenario
 
 scenario "load by name fails on a server that does not list the driver" unlisted_noload 0
-ain_do click Platesolver Agent
+ain_do click INDIGO Solver
 sleep $SWITCH_TIMEOUT
 check "load by name was requested" server_saw "LOAD indigo_agent_platesolver"
 check "old agent is restored" grep -q "DRIVERS indigo_agent_astrometry=On" fake.log
-check "menu is reset" equals "$(menu_agent)" "Astrometry Agent"
+check "menu is reset" equals "$(menu_agent)" "Astrometry"
 check "choice is not saved" equals "$(saved_agent)" 0
 end_scenario
 
 scenario "load by name succeeds on a server that does not list the driver" unlisted 0
-ain_do click Platesolver Agent
+ain_do click INDIGO Solver
 sleep 3
 check "load by name was requested" server_saw "LOAD indigo_agent_platesolver"
-check "menu shows Platesolver" equals "$(menu_agent)" "Platesolver Agent"
+check "menu shows Platesolver" equals "$(menu_agent)" "INDIGO Solver"
 check "choice is saved" equals "$(saved_agent)" 1
 check "Solver tab lists Platesolver" combo_has SOLVER_AGENT "Platesolver Agent @ local"
 end_scenario
@@ -74,7 +74,7 @@ check "choice stays saved" equals "$(saved_agent)" 1
 end_scenario
 
 scenario "connection lost during a switch" disconnect 0
-ain_do click Platesolver Agent
+ain_do click INDIGO Solver
 sleep 3
 check "AIN still responds" ain_do sync
 check "choice is saved for the next connection" equals "$(saved_agent)" 1
@@ -88,13 +88,13 @@ services a:$PORT b:$((PORT + 1))
 set_saved_agent 0
 start_ain
 sleep 3
-ain_do click Platesolver Agent
-ain_do click Astrometry Agent
+ain_do click INDIGO Solver
+ain_do click Astrometry
 check "second click is refused" log_has "already in progress"
 sleep $SWITCH_TIMEOUT
 check "working server switched" grep -q "$((PORT + 1)) DRIVERS indigo_agent_platesolver=On" fake.log
 check "refusing server is reported" log_has "Failed to switch to Platesolver Agent on 'Server @ a'"
-check "menu shows Platesolver" equals "$(menu_agent)" "Platesolver Agent"
+check "menu shows Platesolver" equals "$(menu_agent)" "INDIGO Solver"
 check "choice is saved" equals "$(saved_agent)" 1
 end_scenario
 

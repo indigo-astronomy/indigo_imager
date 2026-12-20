@@ -30,18 +30,18 @@ ain_do upload "$AIN_TEST_IMAGE"
 wait_for 20 wcs_is BUSY || skip_case "solve-field did not stay busy on this image"
 
 section "while solving"
-ain_do click Platesolver Agent
+ain_do click INDIGO Solver
 check "switch is refused" wait_for 5 log_has "Can not switch the solver agent, 'Astrometry Agent @ local' is busy"
 check "Astrometry stays loaded" driver_is astrometry ON
 check "Platesolver is not loaded" driver_is platesolver OFF
 check "solve is still running" wcs_is BUSY
-check "menu is reset" equals "$(menu_agent)" "Astrometry Agent"
+check "menu is reset" equals "$(menu_agent)" "Astrometry"
 check "choice is not saved" equals "$(saved_agent)" 0
 
 section "after aborting"
 ain_do button Solve
 check "solve stops" wait_for 20 wcs_not_busy
-ain_do click Platesolver Agent
+ain_do click INDIGO Solver
 check "Platesolver is loaded" wait_for 15 driver_is platesolver ON
 check "choice is saved" wait_for 5 equals_saved 1
 

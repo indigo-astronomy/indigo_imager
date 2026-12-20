@@ -1243,7 +1243,7 @@ private:
 	QString m_last_remote_image_file;
 
 	void window_log(const char *message, int state = INDIGO_OK_STATE);
-	void show_scheduler_tab(bool show);
+	void update_scheduler_tab();
 	void load_scheduler_agent(const QString &server) const;
 
 	void change_jpeg_settings_property(

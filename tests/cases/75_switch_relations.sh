@@ -24,7 +24,7 @@ section "startup"
 check_relations "Astrometry Agent" "Imager Agent"
 
 section "menu switch"
-ain_do click Platesolver Agent
+ain_do click INDIGO Solver
 check "Platesolver is loaded" wait_for 15 driver_is platesolver ON
 check_relations "Platesolver Agent" "Imager Agent"
 
@@ -34,7 +34,7 @@ wait_for 15 driver_is platesolver OFF
 prop set -t 1 "Server.LOAD.DRIVER=indigo_agent_astrometry" >/dev/null
 check "Astrometry is loaded" wait_for 15 driver_is astrometry ON
 check_relations "Astrometry Agent" "Imager Agent"
-ain_do click Astrometry Agent
+ain_do click Astrometry
 prop_set "Astrometry Agent.AGENT_PLATESOLVER_USE_INDEX.$ASTROMETRY_INDEXES"
 
 section "switch during a sequence"
@@ -55,7 +55,7 @@ sleep 2
 ain_do button Run
 wait_for 15 equals_busy
 check "batch starts" wait_for 30 log_has "Imager Agent @ local: Batch started"
-ain_do click Platesolver Agent
+ain_do click INDIGO Solver
 check "Platesolver is loaded" wait_for 15 driver_is platesolver ON
 prop_set "Platesolver Agent.AGENT_PLATESOLVER_USE_INDEX.$PLATESOLVER_INDEXES"
 check_relations "Platesolver Agent" "Imager Agent"

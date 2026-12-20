@@ -1662,7 +1662,9 @@ void SchedulerWidget::updateProperty(const SchedulerProperty& property) {
 	}
 }
 
-void SchedulerWidget::deleteProperty(const QString& device, const QString& name) {
+void SchedulerWidget::deleteProperty(const QString& device, const QString& property) {
+	// the properties of a device that goes away are deleted one by one, INFO only then
+	QString name = property == INFO_PROPERTY_NAME ? QString() : property;
 	if (device == selectedAgent()) {
 		// the task of the editor is deleted, or its agent is gone; a renamed task is defined
 		// again under its new name right after

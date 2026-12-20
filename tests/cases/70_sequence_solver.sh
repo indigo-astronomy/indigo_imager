@@ -35,7 +35,7 @@ need_astrometry
 rm -rf "$HOME"
 start_rig 0
 check "filter combo lists the wheel" wait_for 15 combo_has FILTER "Filter #2"
-ain_do click Platesolver Agent
+ain_do click INDIGO Solver
 check "Platesolver is loaded" wait_for 15 driver_is platesolver ON
 check "Solver tab lists Platesolver" wait_for 15 combo_has SOLVER_AGENT "Platesolver Agent @ local"
 check "source is kept" combo_has SOURCE "current='Imager Agent'"

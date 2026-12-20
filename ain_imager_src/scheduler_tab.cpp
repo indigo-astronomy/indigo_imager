@@ -99,13 +99,14 @@ void ImagerWindow::on_scheduler_agent_selected(const QString& agent) {
 	});
 }
 
-/* The scheduler and the Sequence tab share the Scripting Agent, and few setups run the
-   Scheduler Agent, so the Scheduler tab is shown only when it is enabled in Settings.
-   Hidden, the tab is also disabled, which turns its shortcut off; the SchedulerWidget
-   still follows the agent, so the Sequence tab can tell a running scheduler task. */
-void ImagerWindow::show_scheduler_tab(bool show) {
-	if (!show && m_tools_tabbar->currentIndex() == SCHEDULER_TAB) {
-		m_tools_tabbar->setCurrentIndex(SEQUENCE_TAB);
+/* Few setups run the Scheduler Agent, so the Scheduler tab is shown only while it is loaded on
+   a connected server, whoever loaded it. If the agent goes away while its tab is selected, as
+   with a lost connection, the tab stays until another one is selected: a task may be edited there.
+   Hidden, the tab is also disabled, which turns its shortcut off. */
+void ImagerWindow::update_scheduler_tab() {
+	bool show = !m_scheduler->selectedAgent().isEmpty() || m_tools_tabbar->currentIndex() == SCHEDULER_TAB;
+	if (show == m_tools_tabbar->isTabEnabled(SCHEDULER_TAB)) {
+		return;
 	}
 	m_tools_tabbar->setTabEnabled(SCHEDULER_TAB, show);
 #if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
@@ -128,14 +129,12 @@ void ImagerWindow::load_scheduler_agent(const QString &server) const {
 void ImagerWindow::on_scheduler_enabled_changed(bool enabled) {
 	conf.scheduler_enabled = enabled;
 	write_conf();
-	show_scheduler_tab(enabled);
 	if (enabled) {
 		for (const QString &server : m_solver_servers) {
 			load_scheduler_agent(server);
 		}
-	} else if (m_scheduler->isRunning()) {
-		QString message = QString("The scheduler keeps running on '%1', only its tab is hidden").arg(m_scheduler->selectedAgent());
-		window_log(message.toUtf8().constData(), INDIGO_BUSY_STATE);
+	} else if (!m_scheduler->selectedAgent().isEmpty()) {
+		window_log("The Scheduler Agent stays loaded, it will not be loaded at the next connection");
 	}
 	indigo_debug("%s\n", __FUNCTION__);
 }
@@ -191,6 +190,7 @@ void ImagerWindow::on_scheduler_send_requests(const QList<SchedulerRequest>& req
 
 void ImagerWindow::scheduler_property_define(indigo_property *property) {
 	m_scheduler->defineProperty(scheduler_property(property));
+	update_scheduler_tab();
 }
 
 void ImagerWindow::scheduler_property_change(indigo_property *property) {
@@ -199,4 +199,5 @@ void ImagerWindow::scheduler_property_change(indigo_property *property) {
 
 void ImagerWindow::scheduler_property_delete(indigo_property *property) {
 	m_scheduler->deleteProperty(QString::fromUtf8(property->device), QString::fromUtf8(property->name));
+	update_scheduler_tab();
 }

@@ -3601,7 +3601,7 @@ void ImagerWindow::property_define(indigo_property* property, char *message) {
 			bool mount_not_loaded = true;
 			bool config_not_loaded = true;
 			bool scripting_not_loaded = true;
-			bool scheduler_not_loaded = conf.scheduler_enabled;	// only while the scheduler is enabled in Settings
+			bool scheduler_not_loaded = conf.scheduler_enabled;	// only with Load Scheduler Agent on in Settings
 
 			indigo_property *p = properties.get(property->device, "DRIVERS");
 			if (p) {

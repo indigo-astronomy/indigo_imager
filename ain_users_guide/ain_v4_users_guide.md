@@ -125,10 +125,10 @@ The log area is the bottom part of the main window. In this area, all messages f
 
 * **Save noname images** - save images even if no object name is given (see [Object](#object)).
 * **Preview Mode** - see [Preview Mode](#preview-mode).
-* **Plate Solver** - **Astrometry Agent** or **Platesolver Agent**, see [Plate Solving](#plate-solving).
+* **Plate Solver Agent** - **Astrometry** (*Astrometry Agent*) or **INDIGO Solver** (*Platesolver Agent*), see [Plate Solving](#plate-solving).
+* **Load Scheduler Agent** - load the *Scheduler Agent* on the connected services, which shows the **Scheduler** tab, see [Scheduler](#scheduler).
 * **Auto connect new services** - connect to the newly discovered services automatically.
 * **Restore window size at start** and **Compact window layout**.
-* **Enable scheduler** - shows the **Scheduler** tab, see [Scheduler](#scheduler).
 * **Require user confirmation** - ask before operations like calibration or abort.
 * **Use host suffix** - show the service name after the agent name (takes effect after reconnect).
 * **Use locale specific decimal separator**.
@@ -497,8 +497,8 @@ A task is an ordinary sequence (the same as in the **Sequence** tab) with a few 
 
 This chapter describes the user interface. The concepts, such as constraints, priorities, strategies, hooks and the night plan, are explained in detail in the [INDIGO Scheduler Agent - User Guide](https://github.com/indigo-astronomy/indigo/blob/master/indigo_docs/INDIGO_SCHEDULER_GUIDE.md).
 
-### Enabling the Scheduler
-The **Scheduler** tab is hidden by default. It is shown with **Settings -> Enable scheduler**. This will also load the *Scheduler Agent* on the connected services that have it. Turning it off only hides the tab; the agent stays loaded, and if the scheduler is running, it keeps running.
+### Loading the Scheduler Agent
+The **Scheduler** tab is shown when the *Scheduler Agent* is loaded on a connected service. If it is not, turn on **Settings -> Load Scheduler Agent**: *Ain* will load the agent on the connected services that have it, and on every service it connects to later. Turning it off does not unload the agent: the tab stays, and if the scheduler is running, it keeps running. The agent is just not loaded at the next connection.
 
 The scheduler uses the *Scripting Agent*, the *Imager Agent* and the *Mount Agent* of the same service. The *Mount Agent* provides the geographic location of the site, which is needed for the altitude chart and for the planning, so it must be set correctly (see [Site Tab](#site-geographic-location-tab)).
 
@@ -985,9 +985,9 @@ The marker shows the position of the pole relative to the target in the center. 
 Performing the telescope polar alignment procedure is described in detail in [INDIGO Astrometry Agent - Polar Alignment Guide](https://github.com/indigo-astronomy/indigo/blob/master/indigo_docs/POLAR_ALIGNMENT.md).
 
 ## Plate Solving
-*Ain* can use one of two plate solving agents, selected in **Settings -> Plate Solver**:
-- **Astrometry Agent** - uses the Astrometry.net solver and its index files.
-- **Platesolver Agent** - the INDIGO plate solver. Its index files must be installed and selected in **Platesolver Agent > Index management** in *INDIGO Control Panel* (or with [Ain Platesolver](#ain-platesolver)).
+*Ain* can use one of two plate solving agents, selected in **Settings -> Plate Solver Agent**:
+- **Astrometry** (*Astrometry Agent*) - uses the Astrometry.net solver and its index files.
+- **INDIGO Solver** (*Platesolver Agent*) - the INDIGO plate solver. Its index files must be installed and selected in **Platesolver Agent > Index management** in *INDIGO Control Panel* (or with [Ain Platesolver](#ain-platesolver)).
 
 Changing the selection unloads one agent and loads the other on all connected services. The choice is remembered and applied when *Ain* connects. The agent can not be changed while it is solving.
 

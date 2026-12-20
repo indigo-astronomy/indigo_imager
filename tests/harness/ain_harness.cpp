@@ -145,11 +145,11 @@ static void dump() {
 		if (widget->objectName() == "SchedulerView") view = widget;
 	}
 	out(QString("VIEWER scheduler=%1").arg(view && view->isVisible() ? 1 : 0));
-	for (const char *name : {"Enable scheduler"}) {
+	for (const char *name : {"Load Scheduler Agent"}) {
 		QAction *action = find_action(name);
 		out(QString("MENU %1 checked=%2").arg(name).arg(action && action->isChecked() ? 1 : 0));
 	}
-	for (const char *name : {"Astrometry Agent", "Platesolver Agent"}) {
+	for (const char *name : {"Astrometry", "INDIGO Solver"}) {
 		QAction *action = find_action(name);
 		out(QString("MENU %1 checked=%2").arg(name).arg(action && action->isChecked() ? 1 : 0));
 	}
@@ -925,6 +925,21 @@ static void run(const QString &line) {
 			if (QFrame *shown = qobject_cast<QFrame *>(action->defaultWidget())) frame = shown->frameWidth();
 		}
 		out(QString("POPUP frame %1").arg(frame));
+	} else if (cmd == "menu_shot") {
+		// menu_shot TITLE FILE: a menu of the menu bar by its title, open as the user opens it
+		QString title = arg.section(' ', 0, -2);
+		QString file = arg.section(' ', -1);
+		for (QWidget *widget : QApplication::allWidgets()) {
+			QMenu *menu = qobject_cast<QMenu *>(widget);
+			if (menu && bare(menu->title()) == title && !menu->parentWidget()) {
+				menu->popup(QPoint(0, 0));
+				QApplication::processEvents();
+				menu->grab().save(file);
+				menu->close();
+				return;
+			}
+		}
+		out("ERROR no menu " + title);
 	} else if (cmd == "popup_close") {
 		if (QWidget *popup = open_popup()) popup->close();
 	} else if (cmd == "answer") {

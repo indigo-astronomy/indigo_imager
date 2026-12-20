@@ -247,6 +247,7 @@ make_config
 set_saved_scheduler 1
 start_server indigo_agent_scripting indigo_agent_imager indigo_agent_mount indigo_agent_scheduler indigo_ccd_simulator
 start_ain
+check "the Scheduler tab is shown" wait_for 20 scheduler_tab_shown
 ain_do tab Scheduler
 
 section "the agent is found"

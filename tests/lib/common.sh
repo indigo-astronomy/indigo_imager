@@ -191,7 +191,12 @@ ain_do() {
 	wait_for 20 grep -qx "SYNC $id" "$CASE_DIR/ain.out" || { echo "AIN does not respond to: $*"; return 1; }
 }
 
-menu_agent() {	# the checked Plate Solver item
+scheduler_tab_shown() {	# it is hidden until the Scheduler Agent is loaded
+	ain_do dump
+	tac "$CASE_DIR/ain.out" | grep -m1 '^TABS ' | grep -q ' Scheduler:on '
+}
+
+menu_agent() {	# the checked Plate Solver Agent item
 	ain_do dump
 	tac "$CASE_DIR/ain.out" | grep -m2 '^MENU' | grep 'checked=1' | sed 's/MENU \(.*\) checked=1/\1/'
 }

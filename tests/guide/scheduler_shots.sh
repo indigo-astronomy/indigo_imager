@@ -86,6 +86,7 @@ set_saved_scheduler 1
 start_server indigo_agent_scripting indigo_agent_imager indigo_agent_mount indigo_agent_scheduler indigo_ccd_simulator
 start_ain
 ain_do resize 1316 805
+check "the Scheduler tab is shown" wait_for 20 scheduler_tab_shown
 ain_do tab Scheduler
 check "the scheduler is found" wait_for 20 sched_has "SCHED SchedulerState Not started"
 prop_set "Mount Agent.GEOGRAPHIC_COORDINATES.LATITUDE=$SITE_LATITUDE;LONGITUDE=$SITE_LONGITUDE"
