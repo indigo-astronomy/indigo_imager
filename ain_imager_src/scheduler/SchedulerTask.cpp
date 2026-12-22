@@ -24,7 +24,7 @@ const QStringList& SchedulerTask::knownKeys() {
 	static const QStringList keys = {
 		"task", "priority", "target", "motion", "altitude", "airmass", "ha", "moon", "illumination",
 		"twilight", "transparency", "sky", "seeing", "conditions", "window", "duration",
-		"repeat", "retry", "preempted", "enabled",
+		"repeat", "retry", "preempted", "enabled", "defaults",
 		"folder", "observer", "pi", "project"
 	};
 	return keys;

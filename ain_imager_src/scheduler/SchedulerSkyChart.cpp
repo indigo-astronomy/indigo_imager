@@ -228,10 +228,26 @@ QString SchedulerSkyChart::describe() const {
 	}
 	for (const Run& run : m_runs) runs << run.name;
 	for (const Run& run : m_history_runs) ran << QString("%1:%2").arg(run.name, stateName(run.state));
-	return QString("site %1 %2 | targets %3 | runs %4 | highlighted %5 | ran %6 | colors %7 | limits %8-%9")
+	// where each run of the plan, then of the history, is drawn: at its own position, at the target of its
+	// task, or only as its bar
+	QStringList positions;
+	for (const QList<Run> *list : { &m_runs, &m_history_runs }) {
+		for (const Run& run : *list) {
+			positions << QString("%1:%2").arg(run.name, run.ownTarget ? "run" : run.hasTarget ? "task" : "bar");
+		}
+	}
+	return QString("site %1 %2 | targets %3 | runs %4 | highlighted %5 | ran %6 | colors %7 | limits %8-%9 | positions %10")
 		.arg(m_latitude, 0, 'f', 1).arg(m_longitude, 0, 'f', 1)
 		.arg(targets.join(",")).arg(runs.join(",")).arg(m_highlighted.join(",")).arg(ran.join(",")).arg(colors.join(","))
-		.arg(m_min_altitude, 0, 'f', 0).arg(m_max_altitude, 0, 'f', 0);
+		.arg(m_min_altitude, 0, 'f', 0).arg(m_max_altitude, 0, 'f', 0).arg(positions.join(","));
+}
+
+bool SchedulerSkyChart::hasOwnCurve(const Run& run) const {
+	if (!run.hasTarget) return false;
+	for (const Target& target : m_targets) {
+		if (target.name == run.name) return false;
+	}
+	return true;
 }
 
 qint64 SchedulerSkyChart::now() const {
@@ -366,6 +382,11 @@ void SchedulerSkyChart::paintEvent(QPaintEvent *event) {
 	for (const Target& target : m_targets) if (m_highlighted.contains(target.name)) order.append(&target);
 	QColor other = text;
 	other.setAlpha(150);
+	// a run is drawn where it observes, its own position if it has one, the curve of its task otherwise
+	auto run_altitude = [&](const Run& run) -> std::function<double(qint64)> {
+		double ra = run.ra, dec = run.dec;
+		return [=](qint64 t) { return SchedulerSky::targetAltitude(ra, dec, t, m_latitude, m_longitude); };
+	};
 	for (const Target *target : order) {
 		bool marked = m_highlighted.contains(target->name);
 		bool busy = running(*target);
@@ -385,12 +406,12 @@ void SchedulerSkyChart::paintEvent(QPaintEvent *event) {
 		for (const Run& run : m_history_runs) {
 			if (run.name != target->name || run.end < window.first || run.start > window.second) continue;
 			p.setPen(QPen(stateColor(run.state, color), marked ? 5.0 : 4.0, Qt::SolidLine, Qt::RoundCap));
-			p.drawPath(curve(altitude_at, qMax(run.start, window.first), qMin(run.end, window.second)));
+			p.drawPath(curve(run.hasTarget ? run_altitude(run) : std::function<double(qint64)>(altitude_at), qMax(run.start, window.first), qMin(run.end, window.second)));
 		}
 		for (const Run& run : m_runs) {
 			if (run.name != target->name || run.end < window.first || run.start > window.second) continue;
 			p.setPen(QPen(run_color, marked ? 5.0 : 4.0, Qt::SolidLine, Qt::RoundCap));
-			p.drawPath(curve(altitude_at, qMax(run.start, window.first), qMin(run.end, window.second)));
+			p.drawPath(curve(run.hasTarget ? run_altitude(run) : std::function<double(qint64)>(altitude_at), qMax(run.start, window.first), qMin(run.end, window.second)));
 		}
 		// the name at the highest point
 		qint64 best = window.first;
@@ -412,6 +433,43 @@ void SchedulerSkyChart::paintEvent(QPaintEvent *event) {
 			p.drawText(QPointF(x, y), name);
 		}
 	}
+
+	// the runs of the tasks without a target curve that have a position of their own, like the runs of @orbit
+	// at the position of the orbit at each run: only the runs, the running and the selected task last, named
+	auto own_curves = [&](bool marked, bool busy) {
+		auto draw = [&](const Run& run, const QColor& color) {
+			if (!hasOwnCurve(run) || run.end < window.first || run.start > window.second) return;
+			if (m_highlighted.contains(run.name) != marked) return;
+			if (!marked && (m_task_states.value(run.name, SCHEDULER_IDLE) == SCHEDULER_BUSY) != busy) return;
+			qint64 from = qMax(run.start, window.first), to = qMin(run.end, window.second);
+			auto altitude_at = run_altitude(run);
+			p.setPen(QPen(color, marked ? 5.0 : 4.0, Qt::SolidLine, Qt::RoundCap));
+			p.drawPath(curve(altitude_at, from, to));
+			if (!marked && !busy) return;
+			qint64 best = from;
+			double best_altitude = -90;
+			for (qint64 t = from; t <= to; t += 60) {
+				double altitude = altitude_at(t);
+				if (altitude > best_altitude) {
+					best_altitude = altitude;
+					best = t;
+				}
+			}
+			if (best_altitude <= 0) return;
+			QString name = metrics.elidedText(run.name, Qt::ElideRight, r.width() / 3);
+			double width = metrics.horizontalAdvance(name);
+			double x = qBound(double(r.left() + 2), x_of(best) - width / 2, r.right() - width - 2);
+			double y = qMax(double(r.top() + metrics.ascent() + 1), y_of(best_altitude) - 6);
+			p.setPen(marked ? highlight : other);
+			p.drawText(QPointF(x, y), name);
+		};
+		QColor color = marked ? highlight : other;
+		for (const Run& run : m_history_runs) draw(run, stateColor(run.state, color));
+		for (const Run& run : m_runs) draw(run, stateColor(m_task_states.value(run.name, SCHEDULER_IDLE), color));
+	};
+	own_curves(false, false);
+	own_curves(false, true);
+	own_curves(true, false);
 	p.restore();
 
 	// the finished and the planned runs of all tasks, under the time axis: a finished run in the color
@@ -466,6 +524,14 @@ void SchedulerSkyChart::showInfo(const QPoint& pos, const QPoint& global) {
 	for (const Target& target : m_targets) {
 		double altitude = SchedulerSky::targetAltitude(target.ra, target.dec, t, m_latitude, m_longitude);
 		if (altitude > 0) lines << QString("%1: %2°").arg(target.name).arg(altitude, 0, 'f', 0);
+	}
+	// a run of a task without a target curve at its own position, like one of @orbit
+	for (const QList<Run> *runs : { &m_history_runs, &m_runs }) {
+		for (const Run& run : *runs) {
+			if (!hasOwnCurve(run) || t < run.start || t > run.end) continue;
+			double altitude = SchedulerSky::targetAltitude(run.ra, run.dec, t, m_latitude, m_longitude);
+			lines << QString("%1: %2°").arg(run.name).arg(altitude, 0, 'f', 0);
+		}
 	}
 	double moon = SchedulerSky::moonAltitude(t, m_latitude, m_longitude);
 	lines << QString("Moon: %1").arg(moon > 0 ? QString("%1°").arg(moon, 0, 'f', 0) : QString("below the horizon"));

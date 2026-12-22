@@ -510,6 +510,14 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 		[enabled]() { enabled->setCurrentText("no"); }
 	);
 
+	// @defaults
+	QComboBox *defaults = combo({ "yes", "no" });
+	addField("defaults", "Restore defaults", "Whether a run starts with the steps of the restore defaults task (Hooks tab); without the key it does.\nHooks and the restore defaults task itself never get them.", { defaults },
+		[defaults]() { return defaults->currentText(); },
+		[defaults](const QString& value) { return setCombo(defaults, value.trimmed().toLower()); },
+		[defaults]() { defaults->setCurrentText("no"); }
+	);
+
 	// free text keys
 	struct TextKey { const char *key; const char *label; const char *tooltip; int length; };
 	static const TextKey text_keys[] = {
@@ -875,7 +883,7 @@ bool SchedulerTaskForm::isHook() const {
 const QStringList& SchedulerTaskForm::hookRejectedKeys() {
 	static const QStringList keys = {
 		"repeat", "retry", "enabled", "window", "altitude", "airmass", "ha", "moon", "illumination", "twilight", "preempted",
-		"transparency", "sky", "seeing", "conditions"
+		"transparency", "sky", "seeing", "conditions", "defaults"
 	};
 	return keys;
 }

@@ -258,7 +258,7 @@ static void sched_dump() {
 	QLineEdit *data_dir = qobject_cast<QLineEdit *>(named("SchedulerDataDir"));
 	if (data_dir_label && data_dir) out(QString("SCHED SchedulerDataDir %1 %2 | %3").arg(data_dir_label->text(), data_dir->text(), data_dir->placeholderText()));
 	// the hooks of the Hooks page as they show them
-	for (const char *hook : { "STARTUP", "SHUTDOWN", "NIGHT_START", "NIGHT_END", "IDLE", "RESUME", "UNSAFE", "SAFE" }) {
+	for (const char *hook : { "STARTUP", "SHUTDOWN", "NIGHT_START", "NIGHT_END", "IDLE", "RESUME", "UNSAFE", "SAFE", "DEFAULTS" }) {
 		QComboBox *combo = qobject_cast<QComboBox *>(named(QString("SchedulerHook_") + hook));
 		if (combo && !combo->isHidden()) out(QString("SCHED Hook %1 %2").arg(hook, combo->currentText()));
 	}
@@ -542,8 +542,24 @@ static void run(const QString &line) {
 			out("ERROR no popup");
 			return;
 		}
+		// "Use as hook > Idle" picks from a submenu
+		QString text = arg;
+		while (text.contains(" > ")) {
+			QString parent = text.section(" > ", 0, 0);
+			text = text.section(" > ", 1);
+			QMenu *sub = nullptr;
+			for (QAction *action : menu->actions()) {
+				if (action->menu() && bare(action->text()) == parent) sub = action->menu();
+			}
+			if (!sub) {
+				out("ERROR no submenu " + parent);
+				return;
+			}
+			menu->close();
+			menu = sub;
+		}
 		for (QAction *action : menu->actions()) {
-			if (bare(action->text()) == arg) {
+			if (bare(action->text()) == text) {
 				if (!action->isEnabled()) {
 					out("DISABLED " + arg);
 					return;

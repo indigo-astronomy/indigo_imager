@@ -368,7 +368,7 @@ Sequence.prototype.set_subdirectory = function(template) {
 };
 
 Sequence.prototype.set_file_template = function(template) {
-	this.sequence.push({ execute: 'set_local_mode(null,' + sequencer_string(template) + ',null)', step: this.step++, progress: this.progress++, exposure: this.exposure });
+	this.sequence.push({ execute: 'set_file_template(' + sequencer_string(template) + ')', step: this.step++, progress: this.progress++, exposure: this.exposure });
 };
 
 Sequence.prototype.set_object_name = function(name) {
@@ -672,6 +672,70 @@ Sequence.prototype.estimate = function() {
 		slow[type] = this.slow[type];
 	}
 	return { exposure: this.exposure, frames: this.frames, operations: this.operations, slow: slow, waits: this.waits, unknown: this.unknown_duration };
+};
+
+// MARK: Task defaults
+
+// the steps task defaults may build, by the name of the function of indigo_sequencer they execute: the device selections and the setters of the agents,
+// with the internal steps of enable_dithering(), disable_dithering(), enable_filter_offsets() and disable_filter_offsets(), and send_message() and set_verbose(), which change no equipment; select_filter() and the cooler are left out, both are slow,
+// so are the folders and the object name, which the Scheduler Agent sets for every run, the agent selections, which it overrides, and tracking and the track rate offset, which belong to the slew of the task
+Sequence.defaults_allowed = [ "select_imager_camera", "select_filter_wheel", "select_focuser", "select_rotator", "select_mount", "select_dome", "select_gps", "select_guider_camera", "select_guider", "select_camera_mode", "select_frame_type", "select_image_format", "set_frame", "reset_frame", "set_gain", "set_offset", "set_gamma", "select_program", "select_aperture", "select_shutter", "select_iso", "set_imager_feature", "set_imager_dithering", "set_guider_dithering", "set_file_template", "set_track_rate", "set_solver_filter", "set_fits_header", "remove_fits_header", "send_message", "set_verbose" ];
+
+// null when the sequence can serve as task defaults, otherwise the reason; a step is named by the last of its internal steps, a loop by repeat
+Sequence.prototype.check_defaults = function() {
+	for (var i = 0; i < this.sequence.length; i++) {
+		var execute = this.sequence[i].execute;
+		var name = execute.substring(0, execute.indexOf("("));
+		if (Sequence.defaults_allowed.indexOf(name) < 0) {
+			var j = i;
+			while (j + 1 < this.sequence.length && this.sequence[j + 1].step == this.sequence[i].step) {
+				j++;
+			}
+			var last = this.sequence[j].execute;
+			last = last.substring(0, last.indexOf("("));
+			if (name == "enter_loop" || last == "reset_loop_content" || last == "exit_loop" || last.startsWith("increment_loop")) {
+				last = "repeat";
+			}
+			return "step '" + last + "' is not allowed";
+		}
+	}
+	if (this.frames != 0 || this.exposure != 0) {
+		return "the defaults capture frames";
+	}
+	for (var type in this.slow) {
+		if (this.slow[type] != 0) {
+			return "the defaults have a slow step";
+		}
+	}
+	return null;
+};
+
+// puts the steps of the defaults, a sequence that check_defaults() accepts, in front of the steps of this sequence as hidden steps of step 0, so that the step numbers stay those of this sequence;
+// the progress of the steps of this sequence and its total move by the count of the default steps, the counts of estimate() include the defaults; a second call does nothing
+Sequence.prototype.prepend_defaults = function(defaults) {
+	if (this.defaults_merged) {
+		return;
+	}
+	var reason = defaults.check_defaults();
+	if (reason != null) {
+		throw "Defaults: " + reason;
+	}
+	var count = defaults.sequence.length;
+	var items = [];
+	for (var i = 0; i < count; i++) {
+		items.push({ execute: defaults.sequence[i].execute, step: 0, progress: i, exposure: 0, defaults: true });
+	}
+	for (var i = 0; i < this.sequence.length; i++) {
+		this.sequence[i].progress += count;
+	}
+	this.sequence = items.concat(this.sequence);
+	this.progress += count;
+	this.operations += defaults.operations;
+	for (var type in defaults.slow) {
+		this.slow[type] = (this.slow[type] || 0) + defaults.slow[type];
+	}
+	this.waits += defaults.waits;
+	this.defaults_merged = true;
 };
 
 // with an owner the agents of the owner are used, the requested ones are ignored with one warning; a running sequence keeps its agents
@@ -979,7 +1043,8 @@ var indigo_sequencer = {
 	paused: false,
 	capturing_batch: false,
 	batch_exposure: 0,
-	verbose: true,
+	// off by default; set_verbose() changes it for this and every later sequence, until another set_verbose() or a new load of the library
+	verbose: false,
 	altitude_poll: null,
 
 	update_step_state: function(step, state) {
@@ -1403,6 +1468,18 @@ var indigo_sequencer = {
 		}
 	},
 
+	// the current step is one of the task defaults prepend_defaults() put in front of the sequence
+	defaults_step: function() {
+		var current = this.sequence != null && this.index >= 0 ? this.sequence[this.index] : null;
+		return current != null && current.defaults === true;
+	},
+
+	// a default step whose property or switch item the equipment does not have is skipped
+	skip_defaults_step: function(what, device) {
+		indigo_send_message("Defaults: " + what + " is not present on '" + device + "', skipped");
+		indigo_sequencer_set_step_timer(indigo_sequencer_next_ok_handler, 0.1);
+	},
+
 	set_switch: function(device, property_name, item, value, state) {
 		var peer = indigo_devices[device];
 		var property = peer == null ? null : peer[property_name];
@@ -1418,6 +1495,10 @@ var indigo_sequencer = {
 		if (property == null) {
 			if (allow_missing_property) {
 				indigo_sequencer_set_step_timer(indigo_sequencer_next_ok_handler, 0.1);
+				return;
+			}
+			if (this.defaults_step()) {
+				this.skip_defaults_step("'" + property_name + "'", device);
 				return;
 			}
 			this.failure("Failed to set '" + property_name + "' on '" + device + "'");
@@ -1441,6 +1522,10 @@ var indigo_sequencer = {
 				}
 			}
 			if (!found) {
+				if (this.defaults_step()) {
+					this.skip_defaults_step("'" + item + "' of '" + property_name + "'", device);
+					return;
+				}
 				this.failure("Failed to set non-existent option '" +item + "' for '" + device + " -> " + property.label + "'");
 				return;
 			}
@@ -1485,6 +1570,10 @@ var indigo_sequencer = {
 				indigo_sequencer_set_step_timer(indigo_sequencer_next_ok_handler, 0.1);
 				return;
 			}
+			if (this.defaults_step()) {
+				this.skip_defaults_step("'" + property_name + "'", device);
+				return;
+			}
 			this.failure("There is no " + property_name + " on " + device);
 			return;
 		}
@@ -1525,6 +1614,10 @@ var indigo_sequencer = {
 		if (property == null) {
 			if (allow_missing_property) {
 				indigo_sequencer_set_step_timer(indigo_sequencer_next_ok_handler, 0.1);
+				return;
+			}
+			if (this.defaults_step()) {
+				this.skip_defaults_step("'" + property_name + "'", device);
 				return;
 			}
 			this.failure("There is no " + property_name + " on " + device);
@@ -1581,6 +1674,10 @@ var indigo_sequencer = {
 		if (this.flip_failure != null) {
 			message = this.flip_failure;
 			this.flip_failure = null;
+		}
+		// a failure of a default step says so, see prepend_defaults()
+		if (this.defaults_step()) {
+			message = "Defaults: " + message;
 		}
 		indigo_send_message(message);
 		if (this.ignore_failure || this.failure_handling == 2) {
@@ -2084,6 +2181,11 @@ var indigo_sequencer = {
 		this.change_numbers(this.devices[MOUNT_AGENT], "AGENT_MOUNT_EQUATORIAL_COORDINATES", { RA: ra, DEC: dec});
 	},
 
+	// the file name template only, a step of its own because the task defaults may set it but not the folders and the object name
+	set_file_template: function(template) {
+		this.set_local_mode(null, template, null);
+	},
+
 	start_mount_process: function(name) {
 		this.select_switch(this.devices[MOUNT_AGENT], "AGENT_START_PROCESS", name);
 	},
@@ -2255,7 +2357,11 @@ function indigo_sequencer_next_handler() {
 
 function indigo_sequencer_next_ok_handler() {
 	indigo_sequencer.wait_for_timer = null;
-	indigo_sequencer.update_step_state(indigo_sequencer.step, "Ok");
+	// the light of a default step stays Busy when the next item has its step, another default step or the first step of the sequence, see prepend_defaults()
+	var next = indigo_sequencer.sequence != null ? indigo_sequencer.sequence[indigo_sequencer.index + 1] : null;
+	if (!indigo_sequencer.defaults_step() || next == null || next.step != indigo_sequencer.step) {
+		indigo_sequencer.update_step_state(indigo_sequencer.step, "Ok");
+	}
 	indigo_sequencer.execute_next();
 }
 

@@ -102,6 +102,12 @@
 #endif
 #define P_SAFETY_MISSING   AGENT_SCHEDULER_SAFETY_MISSING_PROPERTY_NAME
 
+/* the restore defaults task acts as a hook that runs in front of every scheduled task: its setter steps start
+   each task from the same equipment state; not in the INDIGO SDK of Ain yet */
+#ifndef AGENT_SCHEDULER_HOOKS_DEFAULTS_ITEM_NAME
+#define AGENT_SCHEDULER_HOOKS_DEFAULTS_ITEM_NAME "DEFAULTS"
+#endif
+
 static const char *hook_items[][2] = {
 	{ AGENT_SCHEDULER_HOOKS_STARTUP_ITEM_NAME, "Startup" },
 	{ AGENT_SCHEDULER_HOOKS_SHUTDOWN_ITEM_NAME, "Shutdown" },
@@ -111,6 +117,7 @@ static const char *hook_items[][2] = {
 	{ AGENT_SCHEDULER_HOOKS_RESUME_ITEM_NAME, "Resume" },
 	{ AGENT_SCHEDULER_HOOKS_UNSAFE_ITEM_NAME, "Unsafe" },
 	{ AGENT_SCHEDULER_HOOKS_SAFE_ITEM_NAME, "Safe" },
+	{ AGENT_SCHEDULER_HOOKS_DEFAULTS_ITEM_NAME, "Restore defaults" },
 };
 
 /* a hook the agent has, all of them before its hooks arrive; an older agent has fewer */
@@ -187,8 +194,8 @@ static void setComboItems(QComboBox *combo, const SchedulerProperty& property) {
    they are found by name in the HEADER the agent sends, so columns it adds later are left out. */
 static const QStringList task_columns = { "ID", "NAME", "STATE", "FLAGS", "PRIORITY", "RUNS", "RETRIES", "DURATION", "NEXT", "LAST", "REASON" };
 enum TaskColumn { T_ID, T_NAME, T_STATE, T_FLAGS, T_PRIORITY, T_RUNS, T_RETRIES, T_DURATION, T_NEXT, T_LAST, T_REASON };
-static const QStringList row_columns = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "REASON" };
-enum RowColumn { R_NIGHT, R_START, R_END, R_ID, R_NAME, R_KIND, R_PRIORITY, R_STATE, R_REPEAT, R_QUALITY, R_REASON };
+static const QStringList row_columns = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "TARGET", "REASON" };
+enum RowColumn { R_NIGHT, R_START, R_END, R_ID, R_NAME, R_KIND, R_PRIORITY, R_STATE, R_REPEAT, R_QUALITY, R_TARGET, R_REASON };
 
 /* the data of a row of a list besides its columns */
 enum SchedulerRole {
@@ -220,6 +227,19 @@ static QPair<QString, QString> current_run(const QString& current) {
 	static const QRegularExpression run(R"(^(#\d+\.\d+)\s+(.*)$)");
 	QRegularExpressionMatch match = run.match(current);
 	return match.hasMatch() ? qMakePair(match.captured(1), match.captured(2)) : qMakePair(QString(), current);
+}
+
+/* "07:32:24 +28:19:30", a J2000 position in the @target notation, RA in hours and declination in degrees */
+static bool parse_target(const QString& text, double *ra, double *dec) {
+	QStringList coordinates = text.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+	if (coordinates.size() != 2) return false;
+	bool ok_ra, ok_dec;
+	double r = SexagesimalConverter::stringToDouble(coordinates[0], &ok_ra);
+	double d = SexagesimalConverter::stringToDouble(coordinates[1], &ok_dec);
+	if (!ok_ra || !ok_dec) return false;
+	*ra = r;
+	*dec = d;
+	return true;
 }
 
 static qint64 iso_time(const QString& text) {
@@ -1378,7 +1398,13 @@ QWidget *SchedulerWidget::buildHooksPage() {
 		QComboBox *box = new QComboBox();
 		box->setEditable(true);
 		box->setInsertPolicy(QComboBox::NoInsert);
-		box->setToolTip("The stored task that runs at this moment; a hook task is never scheduled as an ordinary task");
+		if (strcmp(hook[0], AGENT_SCHEDULER_HOOKS_DEFAULTS_ITEM_NAME) == 0) {
+			box->setToolTip("The stored task whose setter steps run in front of every scheduled task, so that each task starts\n"
+				"from the same equipment state; a task with @defaults no and the hooks run without them.\n"
+				"Only setters are allowed: no captures, waits, slews or focusing");
+		} else {
+			box->setToolTip("The stored task that runs at this moment; a hook task is never scheduled as an ordinary task");
+		}
 		connect(box, QOverload<int>::of(&QComboBox::activated), this, &SchedulerWidget::sendHooks);
 		connect(box->lineEdit(), &QLineEdit::editingFinished, this, &SchedulerWidget::sendHooks);
 		box->setObjectName(QString("SchedulerHook_") + hook[0]);
@@ -1533,14 +1559,16 @@ void SchedulerWidget::sendHooks() {
 	QObject *source = sender();
 	QStringList items, values;
 	bool changed = false;
-	for (const auto& hook : hook_items) {
-		if (!hasHook(hooks, hook[0])) continue;
-		QComboBox *box = m_hooks[hook[0]];
-		QString value = hooks.text(hook[0]);
+	// the event hooks and the restore defaults task
+	for (auto it = m_hooks.cbegin(); it != m_hooks.cend(); ++it) {
+		const QByteArray name = it.key().toUtf8();
+		if (!hasHook(hooks, name.constData())) continue;
+		QComboBox *box = it.value();
+		QString value = hooks.text(it.key());
 		bool edited = source ? (source == box || source == box->lineEdit()) : box->currentText().trimmed() != hookDisplay(value);
 		if (edited) value = hookValue(box->currentText());
-		changed |= value != hooks.text(hook[0]);
-		items.append(hook[0]);
+		changed |= value != hooks.text(it.key());
+		items.append(it.key());
 		values.append(value);
 	}
 	if (changed) {
@@ -1859,8 +1887,15 @@ void SchedulerWidget::updateChart() {
 	}
 
 
-	// the runs of the plan and the history, an event has no target
-	auto runs = [this](const char *property) {
+	// the @target of the stored tasks by name, J2000 "HH:MM:SS +DD:MM:SS"
+	QMap<QString, QString> task_targets;
+	for (const QString& name : storedTaskNames()) {
+		task_targets[name] = SchedulerTask::fromText(taskText(name)).value("target");
+	}
+	// the runs of the plan and the history, an event has no target; a run is drawn where it observes: at the target
+	// of the run the agent gives, which for @orbit is the position of the orbit at the run and differs from run to
+	// run for a near Earth object, else at the @target of its task, else it has only its bar
+	auto runs = [this, &task_targets](const char *property) {
 		QList<SchedulerSkyChart::Run> runs;
 		for (const QStringList& row : m_rows.value(property)) {
 			if (row[R_KIND] == "hold" || row[R_KIND] == "stopped") continue;
@@ -1869,6 +1904,11 @@ void SchedulerWidget::updateChart() {
 			run.start = iso_time(row[R_START]);
 			run.end = iso_time(row[R_END]);
 			run.state = row_light(row);
+			if (parse_target(row[R_TARGET], &run.ra, &run.dec)) {
+				run.hasTarget = run.ownTarget = true;
+			} else {
+				run.hasTarget = parse_target(task_targets.value(run.name), &run.ra, &run.dec);
+			}
 			if (run.start > 0 && run.end > 0) runs.append(run);
 		}
 		return runs;
@@ -1893,14 +1933,9 @@ void SchedulerWidget::updateChart() {
 	for (const QString& name : storedTaskNames()) {
 		if (!tonight.contains(name)) continue;
 		SchedulerTask task = SchedulerTask::fromText(taskText(name));
-		QStringList coordinates = task.value("target").split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
-		if (coordinates.size() != 2) continue;
-		bool ok_ra, ok_dec;
 		SchedulerSkyChart::Target target;
 		target.name = name;
-		target.ra = SexagesimalConverter::stringToDouble(coordinates[0], &ok_ra);
-		target.dec = SexagesimalConverter::stringToDouble(coordinates[1], &ok_dec);
-		if (!ok_ra || !ok_dec) continue;
+		if (!parse_target(task.value("target"), &target.ra, &target.dec)) continue;
 		QString altitude = task.value("altitude");
 		altitude.remove(QRegularExpression("[<>=\\s]"));
 		bool ok_altitude;
@@ -2697,48 +2732,7 @@ void SchedulerWidget::onTasksContextMenu(const QPoint& pos) {
 		QString item_name = hook[0];
 		bool is_hook = hookDisplay(hook_property.text(item_name)).compare(name, Qt::CaseInsensitive) == 0;
 		QAction *action = hooks->addAction(hook[1], this, [this, id, name, property, item_name, is_hook]() {
-			QList<SchedulerRequest> requests;
-			SchedulerTask task = SchedulerTask::fromText(m_properties.value(property).text(AGENT_SCHEDULER_TASK_TASK_ITEM_NAME));
-			if (!is_hook && task.value("priority").trimmed() != "hook") {
-				// @priority hook first, so that a running scheduler does not pick the task as an ordinary one
-				QStringList dropped;
-				for (const auto& entry : task.header()) {
-					if (SchedulerTaskForm::hookRejectedKeys().contains(entry.first)) dropped.append("@" + entry.first);
-				}
-				QString question = QString("Mark '%1' as a hook-only task with @priority hook?\n\n"
-					"It is then never scheduled as an ordinary task, also when no hook names it.").arg(name);
-				if (!dropped.isEmpty()) {
-					question += QString("\n\nA hook task has no scheduling keys: %1 will be removed.").arg(dropped.join(", "));
-				}
-				QMessageBox::StandardButton answer = QMessageBox::question(this, "Use as hook", question,
-					QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Yes);
-				if (answer == QMessageBox::Cancel) {
-					return;
-				}
-				if (answer == QMessageBox::Yes) {
-					QList<QPair<QString, QString>> header;
-					bool has_priority = false;
-					for (const auto& entry : task.header()) {
-						if (SchedulerTaskForm::hookRejectedKeys().contains(entry.first)) continue;
-						if (entry.first == "priority") {
-							header.append(qMakePair(entry.first, QString("hook")));
-							has_priority = true;
-						} else {
-							header.append(entry);
-						}
-					}
-					if (!has_priority) {
-						int at = 0;
-						while (at < header.size() && header[at].first != "task") at++;
-						header.insert(at < header.size() ? at + 1 : 0, qMakePair(QString("priority"), QString("hook")));
-					}
-					task.setHeader(header);
-					requests.append(SchedulerRequest::text(selectedAgent(), property, AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, task.toText()));
-				}
-			}
-			// by the task ID, a rename keeps the hook
-			requests.append(SchedulerRequest::text(selectedAgent(), P_HOOKS, item_name, is_hook ? QString() : id));
-			send(requests);
+			useAsHook(id, name, property, item_name, is_hook);
 		});
 		action->setCheckable(true);
 		action->setChecked(is_hook);
@@ -2746,6 +2740,51 @@ void SchedulerWidget::onTasksContextMenu(const QPoint& pos) {
 	menu.addSeparator();
 	menu.addAction("Delete", this, [this, id]() { deleteTask(id); });
 	menu.exec(m_tasks->viewport()->mapToGlobal(pos));
+}
+
+void SchedulerWidget::useAsHook(const QString& id, const QString& name, const QString& property, const QString& item_name, bool is_hook) {
+	QList<SchedulerRequest> requests;
+	SchedulerTask task = SchedulerTask::fromText(m_properties.value(property).text(AGENT_SCHEDULER_TASK_TASK_ITEM_NAME));
+	if (!is_hook && task.value("priority").trimmed() != "hook") {
+		// @priority hook first, so that a running scheduler does not pick the task as an ordinary one
+		QStringList dropped;
+		for (const auto& entry : task.header()) {
+			if (SchedulerTaskForm::hookRejectedKeys().contains(entry.first)) dropped.append("@" + entry.first);
+		}
+		QString question = QString("Mark '%1' as a hook-only task with @priority hook?\n\n"
+			"It is then never scheduled as an ordinary task, also when no hook names it.").arg(name);
+		if (!dropped.isEmpty()) {
+			question += QString("\n\nA hook task has no scheduling keys: %1 will be removed.").arg(dropped.join(", "));
+		}
+		QMessageBox::StandardButton answer = QMessageBox::question(this, "Use as hook", question,
+			QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Yes);
+		if (answer == QMessageBox::Cancel) {
+			return;
+		}
+		if (answer == QMessageBox::Yes) {
+			QList<QPair<QString, QString>> header;
+			bool has_priority = false;
+			for (const auto& entry : task.header()) {
+				if (SchedulerTaskForm::hookRejectedKeys().contains(entry.first)) continue;
+				if (entry.first == "priority") {
+					header.append(qMakePair(entry.first, QString("hook")));
+					has_priority = true;
+				} else {
+					header.append(entry);
+				}
+			}
+			if (!has_priority) {
+				int at = 0;
+				while (at < header.size() && header[at].first != "task") at++;
+				header.insert(at < header.size() ? at + 1 : 0, qMakePair(QString("priority"), QString("hook")));
+			}
+			task.setHeader(header);
+			requests.append(SchedulerRequest::text(selectedAgent(), property, AGENT_SCHEDULER_TASK_TASK_ITEM_NAME, task.toText()));
+		}
+	}
+	// by the task ID, a rename keeps the hook
+	requests.append(SchedulerRequest::text(selectedAgent(), P_HOOKS, item_name, is_hook ? QString() : id));
+	send(requests);
 }
 
 static QString fileNameFor(const QString& taskName) {

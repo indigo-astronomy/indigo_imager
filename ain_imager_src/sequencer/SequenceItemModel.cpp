@@ -72,6 +72,7 @@ void SequenceItemModel::initializeModel() {
 		{SC_SET_DIRECTORY, {"Set Storage Root (on server)", {{0, {"Directory", LineEdit}}}}},
 		{SC_SET_SUBDIRECTORY, {"Set Subdirectory (on server)", {{0, {"Subfolder", LineEdit}}}}},
 		{SC_SET_OBJECT_NAME, {"Set Object Name", {{0, {"Name", LineEdit}}}}},
+		{SC_SET_FILE_TEMPLATE, {"Set File Name Template", {{0, {"Template", LineEdit}}}}},
 		{SC_CAPTURE_BATCH, {"Capture Batch", {{0, {"Count", SpinBox}}, {1, {"Exposure (s)", DoubleSpinBox}}}}},
 		{SC_FOCUS, {"Focus", {{0, {"Exposure (s)", DoubleSpinBox}}}}},
 		{SC_FOCUS_IGNORE_FAILURE, {"Focus (continue on failure)", {{0, {"Exposure (s)", DoubleSpinBox}}}}},
@@ -149,7 +150,8 @@ void SequenceItemModel::initializeModel() {
 			SC_SET_OFFSET,
 			__SEPARATOR__,
 			SC_SET_DIRECTORY,
-			SC_SET_SUBDIRECTORY
+			SC_SET_SUBDIRECTORY,
+			SC_SET_FILE_TEMPLATE
 		}},
 		{CC_FILTER_WHEEL, {
 			SC_SELECT_FILTER,
@@ -350,6 +352,7 @@ void SequenceItemModel::initializeModel() {
 	// the images are saved in the subfolder of the storage root
 	setTooltip(SC_SET_DIRECTORY, 0, "CCD_LOCAL_MODE.DIR on the server, the storage root of the images;\nimages saved under an earlier storage root are no longer listed for download");
 	setTooltip(SC_SET_SUBDIRECTORY, 0, "Folder relative to the storage root, separated by '/', may use the placeholders\nof the file name, like targets/%o; empty saves into the storage root");
+	setTooltip(SC_SET_FILE_TEMPLATE, 0, "The name of the saved images without the extension, with the placeholders of the camera,\nlike %o_%F_%C_%E_%3S: object, frame type, filter, exposure and a sequence number");
 
 	// Track rates, at most 3600 arcsec/s in any unit
 	setTooltip(SC_SET_TRACK_RATE, 0, "The rates a mount offers depend on its driver.\nSelect the rate before the offset or the object motion, some mounts reset the offset with the rate");

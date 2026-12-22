@@ -95,6 +95,9 @@ private slots:
 	void onAgentSelected(int index);
 	void onTaskActivated(QTreeWidgetItem *item, int column);
 	void onTasksContextMenu(const QPoint& pos);
+	/* names a stored task in an item of AGENT_SCHEDULER_HOOKS, or clears the item when it names it already;
+	   a task that is not hook-only is offered @priority hook first */
+	void useAsHook(const QString& id, const QString& name, const QString& property, const QString& item, bool clear);
 	void onExportTasks();
 	void onImportTasks();
 

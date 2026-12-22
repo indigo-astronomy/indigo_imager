@@ -101,6 +101,7 @@
 #define SC_SET_ROTATOR_ANGLE        cs("set_rotator_angle")
 #define SC_REPEAT                   cs("repeat")
 #define SC_SET_FITS_HEADER          cs("set_fits_header")
+#define SC_SET_FILE_TEMPLATE        cs("set_file_template")
 #define SC_REMOVE_FITS_HEADER       cs("remove_fits_header")
 #define SC_CONTINUE_ON_FAILURE      cs("continue_on_failure")
 #define SC_ABORT_ON_FAILURE         cs("abort_on_failure")

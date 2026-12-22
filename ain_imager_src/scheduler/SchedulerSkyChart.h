@@ -68,6 +68,12 @@ public:
 		qint64 end = 0;
 		// the light of a finished run in the history, SchedulerState; a planned run has the color of its task
 		int state = 0;
+		// where the run observes, J2000: the target of the run the agent gives, for @orbit the position of
+		// the orbit at the run, else the @target of its task; a run without one has only its bar
+		bool hasTarget = false;
+		bool ownTarget = false;	// the position is the one of the run, not of its task
+		double ra = 0;
+		double dec = 0;
 	};
 
 	explicit SchedulerSkyChart(QWidget *parent = nullptr);
@@ -105,6 +111,8 @@ private:
 	QRect plotRect() const;
 	/* the time, the altitudes and the runs under the mouse */
 	void showInfo(const QPoint& pos, const QPoint& global);
+	/* a run of a task without a target curve that has a position of its own, like one of @orbit */
+	bool hasOwnCurve(const Run& run) const;
 
 	bool m_site_known = false;
 	double m_latitude = 0;

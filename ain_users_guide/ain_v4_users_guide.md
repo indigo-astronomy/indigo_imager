@@ -328,6 +328,7 @@ Actions marked with *(new)* were added in version 4.
   - **Set Camera Offset** - Sets the camera offset to the specified value.
   - **Set Storage Root (on server)** - Sets the folder on the server where the images are stored (formerly **Set Directory (on server)**). Images saved under an earlier storage root are no longer listed for download.
   - **Set Subdirectory (on server)** *(new)* - Sets a folder relative to the storage root, separated by "/". It can use the placeholders of the file name template, for example "targets/%o" saves the images of each object in its own folder. Empty saves into the storage root. The subfolders are kept when the images are downloaded.
+  - **Set File Name Template** *(new)* - Sets the name of the saved images, without the extension, with the placeholders of the camera, for example "%o_%F_%C_%E_%3S" for the object name, the frame type, the filter, the exposure time and a sequence number.
 
 - **Filter Wheel**
   - **Select Filter** - Selects a filter from the available options.
@@ -552,7 +553,7 @@ The chart at the bottom, titled **Tonight**, shows the night from one hour befor
 - The background is shaded in sky blue for the daylight and the civil, nautical and astronomical twilight, darker towards the night.
 - The dotted horizontal lines are the global minimum and maximum altitude from the **Settings** tab.
 - The dashed curve is the Moon.
-- The thin curves are the targets of the tasks that run tonight, and the thick parts of the curves are their runs: planned runs in the color of the target, finished runs in green (succeeded) or red (failed). The strip below the time axis shows all runs.
+- The thin curves are the targets of the tasks that run tonight, and the thick parts of the curves are their runs: planned runs in the color of the target, finished runs in green (succeeded) or red (failed). A run is drawn at the position the scheduler gives for it. For a task with `@orbit`, which has no curve of its own, this is the position of the orbit at that run, so each run of a fast moving object, like a near Earth asteroid, shows only its own thick part. A run without any position has only its mark in the strip below the time axis, which shows all runs.
 - The task selected in the **Tasks** list or in the **Night plan** is highlighted and labeled, with its own minimum altitude as a dotted line. The running task is labeled too.
 - The vertical line is the current time.
 
@@ -639,6 +640,7 @@ This page defines when and how the scheduler runs the task. Every field, except 
 | **Retry** | How many times a failed run is repeated and after what delay. |
 | **When preempted** | What happens to the task when an urgent task interrupts it: retry or fail. |
 | **Enabled** | A disabled task is kept but never selected. |
+| **Restore defaults** | **no** runs the task without the steps of the **Restore defaults** hook (see [Hooks Tab](#hooks-tab)). Without it the task gets them. |
 | **Folder** | The subfolder for the images of this task (see [Where the Data Goes](#where-the-data-goes)). |
 
 When the priority class is **hook**, the constraints are disabled, as a hook task has none.
@@ -693,6 +695,7 @@ Hooks are tasks that run at specific moments to prepare and to put away the equi
 - **Resume** - before the next task after the **Idle** or **Night end** hook.
 - **Unsafe** - when the conditions become unsafe (needs the *Auxiliary Agent* and a safety device such as a weather station).
 - **Safe** - when the conditions have been safe again for the **Safe delay**.
+- **Restore defaults** - at the start of every scheduled task, so that each task starts from the same equipment state, whatever the task before it changed. The steps of this task run as the first steps of the task, not as a sequence of their own, and they can only set things up: for example the camera mode, the frame type, the full frame, the gain and offset, dithering, the file name template, the track rate and FITS headers. Captures, waits, slews, focusing, the filter and the cooler are not allowed. The agent checks the task when it is selected or edited, and refuses to start while it is invalid; the reason is shown in the log. The other hooks and the tasks with **Restore defaults** set to **no** run without these steps. Older agents do not have this hook.
 
 The **Hook timing** section sets how dark it must be for the night hooks (**Night limit**), offsets of the night start and end in minutes, the **Idle hook delay** and the **Safe delay**.
 

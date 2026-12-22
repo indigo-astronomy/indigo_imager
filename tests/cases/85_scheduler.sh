@@ -129,6 +129,39 @@ sequence.wait(120);
 sequence.start();
 EOF
 
+# the restore defaults task: only setters, they go in front of every scheduled task
+cat > "$CASE_DIR/defaults.task" <<'EOF'
+// @task     Defaults
+// @priority hook
+
+var sequence = new Sequence(scheduler_task.name);
+sequence.select_frame_type("Light");
+sequence.set_file_template("%o_%F_%C_%E_%3S");
+sequence.start();
+EOF
+
+# defaults that capture are refused by the agent
+cat > "$CASE_DIR/baddefaults.task" <<'EOF'
+// @task     Bad defaults
+// @priority hook
+
+var sequence = new Sequence(scheduler_task.name);
+sequence.capture_batch(1, 1);
+sequence.start();
+EOF
+
+# an ordinary task without the defaults
+cat > "$CASE_DIR/nodefaults.task" <<'EOF'
+// @task     Raw
+// @defaults no
+// @duration 1
+// @window   2036-01-01 20:00 .. 2036-01-02 04:00
+
+var sequence = new Sequence(scheduler_task.name);
+sequence.wait(1);
+sequence.start();
+EOF
+
 cat > "$CASE_DIR/later.task" <<'EOF'
 // @task     Later
 // @duration 1
@@ -155,6 +188,16 @@ cat > "$CASE_DIR/m31.task" <<'EOF'
 // @task     M31
 // @target   00:42:44 +85:00:00
 // @altitude > 30
+
+var sequence = new Sequence(scheduler_task.name);
+sequence.wait(1);
+sequence.start();
+EOF
+
+# a far object at the north ecliptic pole (Dec +66.6): at the site of the chart it is up all night
+cat > "$CASE_DIR/orbit.task" <<'EOF'
+// @task     Orbit
+// @orbit    a 1000 e 0 i 90 node 0 peri 90 M 0 epoch 2026-12-01.0
 
 var sequence = new Sequence(scheduler_task.name);
 sequence.wait(1);
@@ -684,6 +727,61 @@ check "the task list shows the hook" wait_for 10 task_row Test "HOOK \\| hook \\
 check "the Hooks page shows the task by its name" sched_has "SCHED Hook IDLE Test"
 ain_do sched_hook IDLE ""
 check "the hook is cleared" wait_for 10 task_row Test "PLANNED \\|  \\| normal 50 \\|"
+
+section "the restore defaults task"
+defaults_named() {	# the DEFAULTS item names a task by its ID
+	[[ "$(item 'Scheduler Agent.AGENT_SCHEDULER_HOOKS' DEFAULTS)" =~ ^\"#[0-9]+\"$ ]]
+}
+ain_do tab Tasks
+ain_do sched_click New
+ain_do sched_open "$CASE_DIR/defaults.task"
+check "the editor shows the setters as steps, not as text" wait_for 10 sched_has "SCHED EditorMode visual"
+ain_do sched_click Submit
+check "the task of the defaults is stored" wait_for 10 task_row Defaults "HOOK \\| hook \\| hook \\|"
+ain_do tab Hooks
+check "the Hooks page has the restore defaults task" sched_has "SCHED Hook DEFAULTS "
+ain_do sched_hook DEFAULTS Defaults
+check "it is set by the task ID" wait_for 10 defaults_named
+check "the task list shows it" wait_for 10 task_row Defaults "HOOK \\| hook \\| hook defaults \\|"
+check "the Hooks page shows it by its name" wait_for 10 sched_has "SCHED Hook DEFAULTS Defaults"
+hooks_ok() {	# the defaults are valid and every hook names a task
+	equals "$(state_of 'Scheduler Agent.AGENT_SCHEDULER_HOOKS')" OK
+}
+check "the agent accepts the setters" wait_for 15 hooks_ok
+ain_do tab Tasks
+ain_do sched_menu Defaults
+ain_do popup_pick "Use as hook > Restore defaults"
+check "the context menu clears it" wait_for 10 hook_is DEFAULTS '""'
+ain_do sched_menu Defaults
+ain_do popup_pick "Use as hook > Restore defaults"
+check "and sets it again, a hook task needs no question" wait_for 10 defaults_named
+ain_do tab Hooks
+ain_do sched_hook DEFAULTS ""
+check "the Hooks page clears it" wait_for 10 hook_is DEFAULTS '""'
+ain_do tab Tasks
+ain_do sched_click New
+ain_do sched_open "$CASE_DIR/baddefaults.task"
+ain_do sched_click Submit
+check "a task that captures is stored" wait_for 10 task_row "Bad defaults" "HOOK \\|"
+ain_do tab Hooks
+ain_do sched_hook DEFAULTS "Bad defaults"
+hooks_alert() {
+	equals "$(state_of 'Scheduler Agent.AGENT_SCHEDULER_HOOKS')" ALERT
+}
+check "as the restore defaults task the agent refuses it" wait_for 15 hooks_alert
+ain_do sched_hook DEFAULTS ""
+check "cleared, the hooks are fine again" wait_for 10 hooks_ok
+ain_do tab Tasks
+ain_do sched_click New
+ain_do sched_open "$CASE_DIR/nodefaults.task"
+ain_do sched_click Submit
+check "a task with @defaults no has the flag" wait_for 10 task_row Raw "[A-Z]+ \\| [a-z, ]*no defaults"
+for name in Raw Defaults "Bad defaults"; do
+	ain_do answer Yes
+	ain_do sched_select "$name"
+	ain_do sched_click "Delete the task; a running task is aborted first"
+	check "$name is deleted" wait_for 10 task_lacks "$name"
+done
 ain_do tab History
 ain_do shot "$CASE_DIR/history.png"
 history_shown() {	# the IDs of the rows of the history the filter shows, separated by spaces
@@ -752,6 +850,7 @@ ain_do tab Tasks
 ain_do sched_select M31
 check "it shows the target of the task, the selected task over the others" wait_for 10 sched_has_all "| targets M31 |" "| highlighted M31"
 check "and its run in the night plan" wait_for 10 sched_has "| runs M31 |"
+check "the run is drawn at the target the agent gives for it" sched_match '\| positions M31:run(,|$)'
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/south.task"
 ain_do sched_click Submit
@@ -772,6 +871,15 @@ ain_do shot "$CASE_DIR/chart.png"
 ain_do answer Yes
 ain_do sched_click "Delete the task; a running task is aborted first"
 check "a deleted task is not shown" wait_for 10 sched_has "| targets  |"
+ain_do sched_click New
+ain_do sched_open "$CASE_DIR/orbit.task"
+ain_do sched_click Submit
+check "an @orbit task is stored" wait_for 10 task_row Orbit "PLANNED \\|"
+check "it has no curve of the task, its run is drawn at the position of the orbit the agent gives for the run" wait_for 10 sched_has_all "| targets  |" "| runs Orbit |" "| positions Orbit:run"
+ain_do answer Yes
+ain_do sched_select Orbit
+ain_do sched_click "Delete the task; a running task is aborted first"
+check "it is deleted" wait_for 10 task_lacks Orbit
 
 section "sky condition constraints"
 form() {	# key, the FORM line of a new look at the field

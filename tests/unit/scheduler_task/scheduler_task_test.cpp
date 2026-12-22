@@ -145,7 +145,7 @@ static void testForm() {
 		{ "altitude", ">= 30" }, { "airmass", "< 2.5" }, { "ha", "-2 .. 2" }, { "moon", "> 40 width 7" },
 		{ "illumination", "< 60" }, { "twilight", "nautical" }, { "window", "20:00 .. 04:00" },
 		{ "duration", "5" }, { "repeat", "10 every 30" }, { "retry", "3 after 5" }, { "preempted", "fail" },
-		{ "enabled", "no" }, { "folder", "SS Cyg" }, { "observer", "Jane Doe" }, { "pi", "Prof. Smith" }, { "project", "SURVEY-7" }
+		{ "enabled", "no" }, { "defaults", "no" }, { "folder", "SS Cyg" }, { "observer", "Jane Doe" }, { "pi", "Prof. Smith" }, { "project", "SURVEY-7" }
 	};
 	QString error;
 	CHECK(form.setHeader(header, &error), "all keys: %s", u(error).constData());
@@ -707,6 +707,23 @@ static void testHook() {
 	CHECK(!plain.setHeader({ { "task", "A" }, { "priority", "hook 50" } }, &error), "@priority hook takes no level");
 	CHECK(!plain.setHeader({ { "task", "A" }, { "priority", "hook" }, { "repeat", "2" } }, &error) && error.contains("@repeat"), "a hook with @repeat is refused: %s", u(error).constData());
 	CHECK(!plain.setHeader({ { "task", "A" }, { "hook", "" } }, &error), "@hook is not a key any more");
+	CHECK(!plain.setHeader({ { "task", "A" }, { "priority", "hook" }, { "defaults", "no" } }, &error) && error.contains("@defaults"), "a hook with @defaults is refused: %s", u(error).constData());
+
+	// @defaults of an ordinary task: shown, written as loaded, and dropped by a hook
+	const char *no_defaults =
+		"// @task     Sky flats\n"
+		"// @priority normal 50\n"
+		"// @defaults no\n\n"
+		"var sequence = new Sequence(scheduler_task.name);\n"
+		"sequence.start();\n";
+	editor.loadTask(no_defaults, "Sky flats");
+	CHECK(editor.isVisualMode() && checkBox(form, "Restore defaults") && checkBox(form, "Restore defaults")->isChecked(), "@defaults is shown");
+	CHECK(editor.taskText() == no_defaults, "and written as loaded:\n%s", u(editor.taskText()).constData());
+	CHECK(!plain.setHeader({ { "task", "A" }, { "defaults", "maybe" } }, &error), "@defaults is yes or no");
+	priority->setCurrentText("hook");
+	CHECK(!SchedulerTask::fromText(editor.taskText()).has("defaults") && !checkBox(form, "Restore defaults")->isEnabled(), "a hook has no @defaults:\n%s", u(editor.taskText()).constData());
+	priority->setCurrentText("normal");
+	CHECK(SchedulerTask::fromText(editor.taskText()).value("defaults") == "no", "another class gets it back:\n%s", u(editor.taskText()).constData());
 }
 
 /* the positions of the chart, against values of the precise routines of INDIGO */
