@@ -18,6 +18,9 @@
 
 #include "SequenceItemModel.h"
 
+#include <QCoreApplication>
+#include <QThread>
+
 //#include <QDebug>
 
 SequenceItemModel& SequenceItemModel::instance() {
@@ -435,6 +438,15 @@ const QMap<QString, QIcon>& SequenceItemModel::getCategoryIcons() const {
 }
 
 void SequenceItemModel::setComboOptions(const QString& type, int paramId, const QStringList& options) {
+	// the widgets read the options in the main thread: a change from another thread, such as the clearing of
+	// the controls when an agent is switched, is made there in its turn, not while they read them
+	QCoreApplication *app = QCoreApplication::instance();
+	if (app && QThread::currentThread() != app->thread()) {
+		QMetaObject::invokeMethod(app, [this, type, paramId, options]() {
+			setComboOptions(type, paramId, options);
+		}, Qt::QueuedConnection);
+		return;
+	}
 	if (widgetTypeMap.contains(type)) {
 		if (widgetTypeMap[type].parameters.contains(paramId)) {
 			widgetTypeMap[type].parameters[paramId].comboOptions = options;
