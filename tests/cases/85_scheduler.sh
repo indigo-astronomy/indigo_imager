@@ -52,6 +52,13 @@ task_row() {	# name, regex of the columns after the name: a row of the task list
 	sched_match "^SCHED SchedulerTasks #[0-9]+ \| $1 \| $2"
 }
 
+form() {	# key, the FORM line of a new look at the field
+	ain_do sched_form "$1"
+	grep "^FORM $1 " "$CASE_DIR/ain.out" | tail -1
+}
+form_has() {	# key, text
+	form "$1" | grep -qF "$2"
+}
 task_lacks() {	# name, the task list has no row of it
 	! task_row "$1" ""
 }
@@ -873,6 +880,8 @@ ain_do sched_click "Delete the task; a running task is aborted first"
 check "a deleted task is not shown" wait_for 10 sched_has "| targets  |"
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/orbit.task"
+check "the editor shows an @orbit task in the forms" sched_has "SCHED EditorMode visual"
+check "with its elements" form_has orbit "FORM orbit Orbit on enabled | a 1000 e 0 i 90 node 0 peri 90 M 0 epoch 2026-12-01.0"
 ain_do sched_click Submit
 check "an @orbit task is stored" wait_for 10 task_row Orbit "PLANNED \\|"
 check "it has no curve of the task, its run is drawn at the position of the orbit the agent gives for the run" wait_for 10 sched_has_all "| targets  |" "| runs Orbit |" "| positions Orbit:run"
@@ -882,13 +891,6 @@ ain_do sched_click "Delete the task; a running task is aborted first"
 check "it is deleted" wait_for 10 task_lacks Orbit
 
 section "sky condition constraints"
-form() {	# key, the FORM line of a new look at the field
-	ain_do sched_form "$1"
-	grep "^FORM $1 " "$CASE_DIR/ain.out" | tail -1
-}
-form_has() {	# key, text
-	form "$1" | grep -qF "$2"
-}
 editor_text() {	# the text of the task in the editor, its lines joined by \n
 	ain_do sched_page Text
 	ain_do sched_text

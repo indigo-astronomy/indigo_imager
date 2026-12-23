@@ -55,6 +55,7 @@ SOURCES += \
 	$$PWD/sequencer/SexagesimalConverter.cpp \
 	$$PWD/sequencer/QLineEditSG.cpp \
 	$$PWD/scheduler/SchedulerTask.cpp \
+	$$PWD/scheduler/SchedulerOrbit.cpp \
 	$$PWD/scheduler/SchedulerTaskForm.cpp \
 	$$PWD/scheduler/SchedulerTaskEditor.cpp \
 	$$PWD/scheduler/SchedulerWidget.cpp \
@@ -131,6 +132,7 @@ HEADERS += \
 	$$PWD/scheduler/SchedulerTaskEditor.h \
 	$$PWD/scheduler/SchedulerWidget.h \
 	$$PWD/scheduler/SchedulerSkyChart.h \
+	$$PWD/scheduler/SchedulerOrbit.h \
 	$$PWD/scheduler/SchedulerProperty.h \
 	$$PWD/PolarAlignmentWidget/PolarAlignmentWidget.h \
 	$$PWD/../external/DomeView/DomeView.h \

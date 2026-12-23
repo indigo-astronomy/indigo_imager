@@ -20,6 +20,7 @@
 #include "SchedulerTaskForm.h"
 #include "SchedulerTaskEditor.h"
 #include "SchedulerSkyChart.h"
+#include "SchedulerOrbit.h"
 #include "IndigoSequence.h"
 #include "IndigoSequenceItem.h"
 #include "IndigoSequenceParser.h"
@@ -530,6 +531,91 @@ static void testMotion() {
 	}
 }
 
+/* @orbit: the elements as the agent reads them, the field of the Scheduling page and its steps */
+static void testOrbit() {
+	const QString comet_line = "0012P         2024 04 21.2225  0.782051  0.954755  199.0392  255.8698   74.1364  20261221   5.0  6.0  12P/Pons-Brooks                                          MPEC 2026-TI5";
+	SchedulerOrbit comet = SchedulerOrbit::parse(comet_line);
+	CHECK(comet.kind == SchedulerOrbit::Comet && comet.designation == "0012P" && qAbs(comet.q - 0.782051) < 1e-9 && qAbs(comet.e - 0.954755) < 1e-9 && qAbs(comet.i - 74.1364) < 1e-9,
+		"a line of CometEls.txt: %s", u(comet.summary()).constData());
+	CHECK(SchedulerOrbit::dateText(comet.epoch) == "2026-12-21", "with its epoch: %s", u(SchedulerOrbit::dateText(comet.epoch)).constData());
+	const QString eros_line = "00433   10.38  0.46 K2555 310.55432  178.92979  304.27011   10.82847  0.2228359  0.55974514   1.4579744  0 E2025-C67  9475 120 1893-2025 0.38 M-v 3Eh MPCLINUX   4000      (433) Eros              20250209";
+	SchedulerOrbit eros = SchedulerOrbit::parse(eros_line);
+	CHECK(eros.kind == SchedulerOrbit::Asteroid && eros.designation == "00433" && qAbs(eros.q - 1.4579744 * (1 - 0.2228359)) < 1e-9 && SchedulerOrbit::dateText(eros.epoch) == "2025-05-05",
+		"a line of MPCORB.DAT, its packed epoch: %s", u(eros.summary()).constData());
+	SchedulerOrbit perihelion = SchedulerOrbit::parse("q 0.7820 e 0.9548 i 74.136 node 255.870 peri 199.039 T 2024-04-21.2225");
+	CHECK(perihelion.kind == SchedulerOrbit::Perihelion && perihelion.epoch == 0, "the elements by keyword from the perihelion, the epoch optional");
+	SchedulerOrbit mean = SchedulerOrbit::parse("A 1.458 E 0.2228 I 10.83 NODE 304.27 PERI 178.93 M 310.55 EPOCH 2460800.5");
+	CHECK(mean.kind == SchedulerOrbit::MeanAnomaly && mean.epoch == 2460800.5 && qAbs(mean.q - 1.458 * (1 - 0.2228)) < 1e-9, "from the mean anomaly, any case, a julian date");
+	CHECK(qAbs(SchedulerOrbit::julianDate(2000, 1, 1.5) - 2451545.0) < 1e-9, "J2000 is JD 2451545.0");
+	for (const char *bad : { "q 0.78 e 0.95 i 74 node 255", "q 0.78 e 0.95 i 74 node 255 peri 199 T 2024-04-21 M 3",
+			"a 1.4 e 1.2 i 10 node 300 peri 170 M 10 epoch 2460800.5", "a 1.4 e 0.2 i 10 node 300 peri 170 M 10", "q 0.78 e 0.95 i 190 node 255 peri 199 T 2024-04-21",
+			"q 0.78 e 0.95 i 74 node 255 peri 199 T 2024-13-21", "q 1e-1 e 0.95 i 74 node 255 peri 199 T 2024-04-21", "M31 Andromeda", "" }) {
+		SchedulerOrbit orbit = SchedulerOrbit::parse(bad);
+		CHECK(!orbit.valid() && !orbit.error.isEmpty(), "'%s' is not an orbit", bad);
+	}
+
+	// the task of the guide is shown with its steps, and written back unchanged
+	const QString task =
+		"// @task     12P/Pons-Brooks\n"
+		"// @orbit    " + comet_line + "\n"
+		"// @altitude > 30\n"
+		"// @duration 45\n\n"
+		"var sequence = new Sequence(scheduler_task.name);\n"
+		"sequence.unpark();\n"
+		"sequence.enable_tracking();\n"
+		"sequence.slew(scheduler_task.ra, scheduler_task.dec);\n"
+		"sequence.set_track_rate(\"SIDEREAL\");\n"
+		"sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);\n"
+		"sequence.capture_batch(30, 60);\n"
+		"sequence.reset_track_rate_offset();\n"
+		"sequence.start();\n";
+	SchedulerTaskEditor editor;
+	editor.loadTask(task, "12P/Pons-Brooks");
+	CHECK(editor.isVisualMode(), "a task with @orbit is shown with the steps");
+	CHECK(editor.taskText() == task, "and written back unchanged, the blanks of the line kept:\n%s", u(editor.taskText()).constData());
+	SchedulerTaskForm *form = editor.findChild<SchedulerTaskForm*>();
+	QLineEdit *elements = form->findChild<QLineEdit*>("TaskField_orbit_0");
+	QLabel *info = form->findChild<QLabel*>("TaskField_orbit_info");
+	CHECK(elements && info && checkBox(form, "Orbit")->isChecked() && form->hasOrbit() && form->hasPosition() && form->hasRates(), "the orbit is checked");
+	if (!elements || !info) return;
+	CHECK(!info->isHidden() && info->text().startsWith("comet 0012P: q 0.782051 AU, e 0.954755, i 74.1°, epoch 2026-12-21"), "what it is is shown: %s", u(info->text()).constData());
+	// SCHEDULER_ORBIT_STALE_DAYS
+	double days = SchedulerOrbit::julianDateOf(QDateTime::currentSecsSinceEpoch()) - comet.epoch;
+	CHECK(info->text().contains("update them") == (qAbs(days) > 120), "old elements are pointed out: %s", u(info->text()).constData());
+	elements->setText("q 0.78 e 0.95");
+	CHECK(info->text().startsWith("The scheduler will refuse it: expected q AU"), "elements that are not an orbit say why: %s", u(info->text()).constData());
+	elements->setText(comet_line);
+
+	// exclusive with the target and the motion
+	checkBox(form, "Target")->click();
+	CHECK(checkBox(form, "Target")->isChecked() && !checkBox(form, "Orbit")->isChecked() && info->isHidden(), "the target unchecks the orbit");
+	checkBox(form, "Orbit")->click();
+	CHECK(!checkBox(form, "Target")->isChecked() && !checkBox(form, "Motion")->isChecked() && checkBox(form, "Orbit")->isChecked(), "the orbit unchecks the target");
+	checkBox(form, "Motion")->click();
+	CHECK(!checkBox(form, "Orbit")->isChecked(), "and the motion unchecks the orbit");
+	QString error;
+	SchedulerTaskForm plain;
+	CHECK(!plain.setHeader({ { "task", "A" }, { "target", "1 2" }, { "orbit", comet_line } }, &error) && error == "@orbit and @target are exclusive", "a header with both is refused: %s", u(error).constData());
+	CHECK(!plain.setHeader({ { "task", "A" }, { "orbit", comet_line }, { "motion", "1 2 arcsec/h" } }, &error) && error.contains("@orbit and @motion are exclusive"), "also with the motion: %s", u(error).constData());
+
+	// a new orbit task gets the goto and the motion, unchecked the motion goes
+	editor.loadTask("// @task NEO\n\nvar sequence = new Sequence(scheduler_task.name);\nsequence.capture_batch(10, 30);\nsequence.start();\n", "NEO");
+	checkBox(form, "Orbit")->click();
+	QTest::keyClicks(elements, "a 1.458 e 0.2228 i 10.83 node 304.27 peri 178.93 M 310.55 epoch 2460800.5");
+	QTest::keyClick(elements, Qt::Key_Return);
+	QString body = SchedulerTask::fromText(editor.taskText()).body();
+	CHECK(body.contains("sequence.slew(scheduler_task.ra, scheduler_task.dec);\nsequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);\nsequence.capture_batch"),
+		"the orbit adds the goto and the motion:\n%s", u(editor.taskText()).constData());
+	CHECK(SchedulerTask::fromText(editor.taskText()).value("orbit") == "a 1.458 e 0.2228 i 10.83 node 304.27 peri 178.93 M 310.55 epoch 2460800.5", "the elements are written as typed");
+	QCheckBox *precise = form->findChild<QCheckBox*>("TaskField_orbit_1");
+	CHECK(precise && precise->isEnabled(), "the goto of the orbit can be precise");
+	if (precise) precise->click();
+	CHECK(SchedulerTask::fromText(editor.taskText()).body().contains("sequence.precise_goto(1, scheduler_task.ra, scheduler_task.dec);"), "and is then a precise goto:\n%s", u(editor.taskText()).constData());
+	checkBox(form, "Orbit")->click();
+	body = SchedulerTask::fromText(editor.taskText()).body();
+	CHECK(!body.contains("set_object_motion") && body.contains("precise_goto"), "unchecked the motion is removed, the goto stays:\n%s", u(editor.taskText()).constData());
+}
+
 /* the motion of the Scheduling page and its step */
 static void testMotionStep() {
 	const QString step = "sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);\n";
@@ -824,6 +910,7 @@ int main(int argc, char *argv[]) {
 	testBuild();
 	testTargetGoto();
 	testMotion();
+	testOrbit();
 	testMotionStep();
 	testHook();
 	testSky();

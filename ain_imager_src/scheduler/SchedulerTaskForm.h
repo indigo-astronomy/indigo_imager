@@ -59,6 +59,12 @@ public:
 	/* the target is checked and has both coordinates */
 	bool hasTargetCoordinates() const;
 	bool hasMotion() const;
+	/* @orbit is checked and has elements */
+	bool hasOrbit() const;
+	/* the body has scheduler_task.ra and dec: a target with coordinates or an orbit */
+	bool hasPosition() const;
+	/* the body has the rates: a motion or an orbit */
+	bool hasRates() const;
 	/* @priority hook: the task runs only as a hook */
 	bool isHook() const;
 	/* the keys a task with @priority hook can not have */
@@ -94,6 +100,8 @@ private:
 		std::function<QString()> format, std::function<bool(const QString&)> parse, std::function<void()> reset);
 	void updateEnabled();
 	void emitTargetChanged();
+	/* what the orbit is, or why the agent will refuse it */
+	void updateOrbitInfo();
 	void connectChanged(QWidget *widget);
 	Field *field(const QString& key);
 	const Field *field(const QString& key) const;
@@ -110,6 +118,7 @@ private:
 	bool m_readOnly = false;
 	bool m_loading = false;
 	bool m_target_edited = false;
+	bool m_orbit_edited = false;
 
 	// the loaded value of a key and how the form formats it, to write unchanged values back as loaded
 	QMap<QString, QPair<QString, QString>> m_loaded;
@@ -135,6 +144,10 @@ private:
 	QLineEditSG *m_target_dec;
 	QCheckBox *m_precise_goto;
 	QDoubleSpinBox *m_precise_exposure;
+	QLineEdit *m_orbit;
+	QCheckBox *m_orbit_precise;
+	QDoubleSpinBox *m_orbit_exposure;
+	QLabel *m_orbit_info;
 	QComboBox *m_window_kind;
 	QDateTimeEdit *m_window_start;
 	QDateTimeEdit *m_window_end;

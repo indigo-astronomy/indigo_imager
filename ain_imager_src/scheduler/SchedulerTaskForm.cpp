@@ -18,6 +18,7 @@
 
 #include "SchedulerTaskForm.h"
 #include "SchedulerTask.h"
+#include "SchedulerOrbit.h"
 #include "QLineEditSG.h"
 #include "RateSpinBox.h"
 #include "SexagesimalConverter.h"
@@ -25,6 +26,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDateTime>
 #include <QDateTimeEdit>
 #include <QDoubleSpinBox>
 #include <QGridLayout>
@@ -37,6 +39,8 @@
 #include <QSpinBox>
 #include <QToolButton>
 #include <QWidgetAction>
+
+#include <cmath>
 
 #define NUMBER "([+-]?\\d+(?:\\.\\d*)?|[+-]?\\.\\d+)"
 
@@ -228,6 +232,71 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 	connect(motion_ra, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, motion_edited);
 	connect(motion_dec, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, motion_edited);
 	connect(motion_unit, QOverload<int>::of(&QComboBox::currentIndexChanged), this, motion_edited);
+
+	// @orbit: the agent computes the position and the motion from the elements at every run, the body gets
+	// them as for @target and @motion; one line of the Minor Planet Center pasted as is, or the elements by keyword
+	m_orbit = new QLineEdit();
+	m_orbit->setMaxLength(500);
+	m_orbit->setPlaceholderText("MPCORB.DAT or CometEls.txt line, or q ... e ... i ... node ... peri ... T ...");
+	m_orbit_precise = new QCheckBox("precise");
+	m_orbit_precise->setToolTip(m_precise_goto->toolTip());
+	m_orbit_exposure = doubleSpin(0, 80, 1, 1, 1);
+	m_orbit_exposure->setSuffix(" s");
+	m_orbit_exposure->setToolTip(m_precise_exposure->toolTip());
+	// one goto for the target and the orbit, the two rows show the same choice
+	auto same_goto = [](QCheckBox *from, QDoubleSpinBox *from_exposure, QCheckBox *to, QDoubleSpinBox *to_exposure) {
+		to->blockSignals(true);
+		to_exposure->blockSignals(true);
+		to->setChecked(from->isChecked());
+		to_exposure->setValue(from_exposure->value());
+		to->blockSignals(false);
+		to_exposure->blockSignals(false);
+	};
+	connect(m_orbit_precise, &QCheckBox::toggled, this, [this, same_goto]() {
+		same_goto(m_orbit_precise, m_orbit_exposure, m_precise_goto, m_precise_exposure);
+		updateEnabled();
+		emitTargetChanged();
+	});
+	connect(m_orbit_exposure, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this, same_goto]() {
+		same_goto(m_orbit_precise, m_orbit_exposure, m_precise_goto, m_precise_exposure);
+		emitTargetChanged();
+	});
+	connect(m_precise_goto, &QCheckBox::toggled, this, [this, same_goto]() { same_goto(m_precise_goto, m_precise_exposure, m_orbit_precise, m_orbit_exposure); });
+	connect(m_precise_exposure, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, [this, same_goto]() { same_goto(m_precise_goto, m_precise_exposure, m_orbit_precise, m_orbit_exposure); });
+	connect(m_orbit, &QLineEdit::textChanged, this, &SchedulerTaskForm::updateOrbitInfo);
+	connect(m_orbit, &QLineEdit::textEdited, this, [this]() { m_orbit_edited = true; });
+	connect(m_orbit, &QLineEdit::editingFinished, this, [this]() {
+		if (m_orbit_edited) {
+			m_orbit_edited = false;
+			emitTargetChanged();
+		}
+	});
+	addField("orbit", "Orbit", "The orbital elements of a comet or an asteroid: one line of MPCORB.DAT or CometEls.txt of the Minor Planet Center\n"
+		"pasted as is, or the elements by keyword, 'q AU e ecc i deg node deg peri deg T date [epoch date]' or\n"
+		"'a AU e ecc i deg node deg peri deg M deg epoch date', dates YYYY-MM-DD.ddd TT or JD.\n"
+		"The scheduler computes the position and the motion at every run, the body uses them as scheduler_task.ra,\n"
+		"scheduler_task.dec and the rates: the first goto of the steps goes there and Set Object Motion follows it.\n"
+		"It replaces the target and the motion.", { m_orbit, nullptr, m_orbit_precise, m_orbit_exposure },
+		[this]() { return m_orbit->text().trimmed(); },
+		[this](const QString& value) { m_orbit->setText(value.trimmed()); return !value.trimmed().isEmpty(); },
+		[this]() { m_orbit->clear(); }
+	);
+	// what Ain reads from the elements, or why it can not
+	m_orbit_info = new QLabel();
+	m_orbit_info->setObjectName("TaskField_orbit_info");
+	m_orbit_info->setWordWrap(true);
+	m_orbit_info->setVisible(false);
+	m_layout->addWidget(m_orbit_info, m_row++, 1);
+	// @target and @motion are exclusive with @orbit
+	auto exclusive = [this](const QString& key, const QStringList& others) {
+		connect(field(key)->enable, &QCheckBox::toggled, this, [this, others](bool checked) {
+			if (!checked || m_loading) return;
+			for (const QString& other : others) field(other)->enable->setChecked(false);
+		});
+	};
+	exclusive("orbit", { "target", "motion" });
+	exclusive("target", { "orbit" });
+	exclusive("motion", { "orbit" });
 
 	// @priority
 	m_priority_class = combo({ "urgent", "high", "normal", "low", "hook" });
@@ -625,6 +694,12 @@ void SchedulerTaskForm::addField(const QString& key, const QString& label, const
 			if (!m_loading) emit changed();
 			if (key == "target") emitTargetChanged();
 			if (key == "motion" && !m_loading) emit motionChanged();
+			if (key == "orbit") {
+				updateOrbitInfo();
+				emitTargetChanged();
+				// the rates of the orbit, or none without it
+				if (!m_loading) emit motionChanged();
+			}
 		});
 		m_layout->addWidget(field.enable, m_row, 0);
 	}
@@ -767,6 +842,11 @@ bool SchedulerTaskForm::setHeader(const QList<QPair<QString, QString>>& header, 
 		m_order.append(entry.first);
 	}
 	m_loading = false;
+	// as the agent says it
+	if (problem.isEmpty() && m_order.contains("orbit")) {
+		if (m_order.contains("target")) problem = "@orbit and @target are exclusive";
+		else if (m_order.contains("motion")) problem = "@orbit and @motion are exclusive: the scheduler computes the motion from the orbit";
+	}
 	if (problem.isEmpty() && isHook()) {
 		for (const QString& key : hookRejectedKeys()) {
 			const Field *f = field(key);
@@ -839,7 +919,7 @@ void SchedulerTaskForm::setTaskName(const QString& name) {
 }
 
 void SchedulerTaskForm::emitTargetChanged() {
-	if (!m_loading && hasTargetCoordinates()) {
+	if (!m_loading && hasPosition()) {
 		emit targetChanged();
 	}
 }
@@ -873,6 +953,46 @@ bool SchedulerTaskForm::hasTargetCoordinates() const {
 bool SchedulerTaskForm::hasMotion() const {
 	const Field *f = field("motion");
 	return f && f->enable->isChecked();
+}
+
+bool SchedulerTaskForm::hasOrbit() const {
+	const Field *f = field("orbit");
+	return f && f->enable->isChecked() && !m_orbit->text().trimmed().isEmpty();
+}
+
+bool SchedulerTaskForm::hasPosition() const {
+	return hasTargetCoordinates() || hasOrbit();
+}
+
+bool SchedulerTaskForm::hasRates() const {
+	return hasMotion() || hasOrbit();
+}
+
+void SchedulerTaskForm::updateOrbitInfo() {
+	const Field *f = field("orbit");
+	QString text = m_orbit->text().trimmed();
+	if (!f || !f->enable->isChecked() || text.isEmpty()) {
+		m_orbit_info->setVisible(false);
+		return;
+	}
+	SchedulerOrbit orbit = SchedulerOrbit::parse(text);
+	QString info;
+	bool warning = !orbit.valid();
+	if (!orbit.valid()) {
+		info = "The scheduler will refuse it: " + orbit.error;
+	} else {
+		info = orbit.summary();
+		double days = orbit.daysFromEpoch(SchedulerOrbit::julianDateOf(QDateTime::currentSecsSinceEpoch()));
+		// SCHEDULER_ORBIT_STALE_DAYS of the agent
+		if (std::fabs(days) > 120) {
+			info += QString("\nThe elements are for %1 days %2: the positions may be off, update them")
+				.arg(qRound(std::fabs(days))).arg(days > 0 ? "ago" : "from now");
+			warning = true;
+		}
+	}
+	m_orbit_info->setText(info);
+	m_orbit_info->setStyleSheet(warning ? "color: #E0A030;" : "color: gray;");
+	m_orbit_info->setVisible(true);
 }
 
 bool SchedulerTaskForm::isHook() const {

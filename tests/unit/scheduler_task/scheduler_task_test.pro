@@ -13,6 +13,7 @@ SOURCES += \
 	scheduler_task_test.cpp \
 	select_object_stub.cpp \
 	$$SRC/scheduler/SchedulerTask.cpp \
+	$$SRC/scheduler/SchedulerOrbit.cpp \
 	$$SRC/scheduler/SchedulerTaskForm.cpp \
 	$$SRC/scheduler/SchedulerTaskEditor.cpp \
 	$$SRC/scheduler/SchedulerSkyChart.cpp \
@@ -28,6 +29,7 @@ HEADERS += \
 	$$SRC/scheduler/SchedulerTaskForm.h \
 	$$SRC/scheduler/SchedulerTaskEditor.h \
 	$$SRC/scheduler/SchedulerSkyChart.h \
+	$$SRC/scheduler/SchedulerOrbit.h \
 	$$SRC/sequencer/IndigoSequence.h \
 	$$SRC/sequencer/IndigoSequenceItem.h \
 	$$SRC/sequencer/IndigoSequenceParser.h \

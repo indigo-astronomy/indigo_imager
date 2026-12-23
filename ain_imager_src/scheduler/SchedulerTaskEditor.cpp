@@ -262,8 +262,8 @@ SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 	m_body->setTaskMode(true);
 	connect(m_form, &SchedulerTaskForm::targetChanged, this, [this]() {
 		applyTargetToSteps();
-		// a motion set before the target waits for the goto
-		if (m_form->hasMotion()) applyMotionToSteps(false);
+		// a motion set before the target waits for the goto, an orbit has its motion
+		if (m_form->hasRates()) applyMotionToSteps(false);
 	});
 	connect(m_form, &SchedulerTaskForm::motionChanged, this, [this]() { applyMotionToSteps(true); });
 	// the steps show the header of the task in a card, a double click on it edits the header
@@ -508,8 +508,8 @@ static bool remove_task_motion(QVector<FunctionCall>& calls) {
 }
 
 void SchedulerTaskEditor::applyMotionToSteps(bool followMotion) {
-	if (!m_form->hasMotion()) {
-		// without @motion the rates of the task are not defined and the step would fail
+	if (!m_form->hasRates()) {
+		// without @motion or @orbit the rates of the task are not defined and the step would fail
 		QVector<FunctionCall> calls = m_body->functionCallsFromView();
 		if (remove_task_motion(calls)) {
 			m_body->viewFromFunctionCalls(calls);
@@ -518,7 +518,7 @@ void SchedulerTaskEditor::applyMotionToSteps(bool followMotion) {
 		}
 		return;
 	}
-	if (!m_form->hasTargetCoordinates()) {
+	if (!m_form->hasPosition()) {
 		return;
 	}
 	QVector<FunctionCall> calls = m_body->functionCallsFromView();
