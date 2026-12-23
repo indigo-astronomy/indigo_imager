@@ -1,6 +1,6 @@
 # Unit test of the scheduler task editor: header parsing, the header form and
 # loading tasks into the visual editor. Runs without a display (offscreen).
-QT += core gui widgets testlib
+QT += core gui widgets testlib network concurrent
 CONFIG += c++11 console
 CONFIG -= app_bundle
 TARGET = scheduler_task_test
@@ -14,6 +14,8 @@ SOURCES += \
 	select_object_stub.cpp \
 	$$SRC/scheduler/SchedulerTask.cpp \
 	$$SRC/scheduler/SchedulerOrbit.cpp \
+	$$SRC/scheduler/SchedulerOrbitSearch.cpp \
+	$$SRC/scheduler/SchedulerOrbitEditor.cpp \
 	$$SRC/scheduler/SchedulerTaskForm.cpp \
 	$$SRC/scheduler/SchedulerTaskEditor.cpp \
 	$$SRC/scheduler/SchedulerSkyChart.cpp \
@@ -30,6 +32,8 @@ HEADERS += \
 	$$SRC/scheduler/SchedulerTaskEditor.h \
 	$$SRC/scheduler/SchedulerSkyChart.h \
 	$$SRC/scheduler/SchedulerOrbit.h \
+	$$SRC/scheduler/SchedulerOrbitSearch.h \
+	$$SRC/scheduler/SchedulerOrbitEditor.h \
 	$$SRC/sequencer/IndigoSequence.h \
 	$$SRC/sequencer/IndigoSequenceItem.h \
 	$$SRC/sequencer/IndigoSequenceParser.h \

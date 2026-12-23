@@ -56,6 +56,8 @@ SOURCES += \
 	$$PWD/sequencer/QLineEditSG.cpp \
 	$$PWD/scheduler/SchedulerTask.cpp \
 	$$PWD/scheduler/SchedulerOrbit.cpp \
+	$$PWD/scheduler/SchedulerOrbitSearch.cpp \
+	$$PWD/scheduler/SchedulerOrbitEditor.cpp \
 	$$PWD/scheduler/SchedulerTaskForm.cpp \
 	$$PWD/scheduler/SchedulerTaskEditor.cpp \
 	$$PWD/scheduler/SchedulerWidget.cpp \
@@ -128,6 +130,8 @@ HEADERS += \
 	$$PWD/sequencer/QLineEditSG.h \
 	$$PWD/sequencer/RateSpinBox.h \
 	$$PWD/scheduler/SchedulerTask.h \
+	$$PWD/scheduler/SchedulerOrbitSearch.h \
+	$$PWD/scheduler/SchedulerOrbitEditor.h \
 	$$PWD/scheduler/SchedulerTaskForm.h \
 	$$PWD/scheduler/SchedulerTaskEditor.h \
 	$$PWD/scheduler/SchedulerWidget.h \

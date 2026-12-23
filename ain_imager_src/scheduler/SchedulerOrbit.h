@@ -32,16 +32,24 @@ struct SchedulerOrbit {
 
 	Kind kind = Invalid;
 	QString designation;	// the first columns of an MPC line, empty for the keyword forms
+	QString name;			// the name columns of an MPC line, "(433) Eros" or "12P/Pons-Brooks", empty without
 	double q = 0;			// perihelion distance, AU
 	double e = 0;
 	double i = 0;			// degrees
+	double node = 0;		// longitude of the ascending node, degrees
+	double peri = 0;		// argument of the perihelion, degrees
+	double a = 0;			// semi-major axis, AU, with the mean anomaly: MPCORB.DAT and the a form
+	double m = 0;			// mean anomaly at the epoch, degrees, with a
+	double tp = 0;			// julian date of the perihelion: CometEls.txt and the q form
 	double epoch = 0;		// julian date of the elements, 0 without
-	QString error;			// why it is not an orbit
+	QString error;			// why it is not an orbit, the part and what it should be
 
 	static SchedulerOrbit parse(const QString& value);
 	bool valid() const { return kind != Invalid; }
-	/* "comet 0012P: q 0.782 AU, e 0.955, i 74.1°, epoch 2026-12-21" */
+	/* "comet 12P/Pons-Brooks: q 0.782 AU, e 0.955, i 74.1°, epoch 2026-12-21" */
 	QString summary() const;
+	/* the elements in the form of the kind: perihelionText() of a comet and the q form, meanAnomalyText() of the others */
+	QString keywordText() const;
 	/* the days from the epoch to the julian date, 0 without an epoch */
 	double daysFromEpoch(double jd) const;
 
@@ -50,6 +58,11 @@ struct SchedulerOrbit {
 	static double julianDateOf(qint64 secondsSinceEpoch);
 	/* "2026-12-21" */
 	static QString dateText(double jd);
+	/* "2024-04-21.13116", the day with its fraction */
+	static QString dateText(double jd, int decimals);
+	/* the elements by keyword as the agent reads them, the dates YYYY-MM-DD.dddddd TT, without an epoch of 0 */
+	static QString perihelionText(double q, double e, double i, double node, double peri, double tp, double epoch);
+	static QString meanAnomalyText(double a, double e, double i, double node, double peri, double m, double epoch);
 };
 
 #endif // __SCHEDULERORBIT_H

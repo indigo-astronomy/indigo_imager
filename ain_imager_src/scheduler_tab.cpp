@@ -24,6 +24,7 @@
 #include "indigoclient.h"
 #include "propertycache.h"
 #include <conf.h>
+#include "scheduler/SchedulerOrbitSearch.h"
 
 void write_conf();
 
@@ -74,6 +75,8 @@ void ImagerWindow::create_scheduler_tab(QFrame *scheduler_frame) {
 	scheduler_frame->setMinimumWidth(TOOLBAR_MIN_WIDTH);
 	scheduler_frame->setContentsMargins(0, 0, 0, 0);
 
+	// the element files of the Minor Planet Center the orbit search looks in
+	SchedulerOrbitSearch::setFilesConfig(QString("%1/%2").arg(config_path, ORBIT_FILES_FILENAME));
 	m_scheduler = new SchedulerWidget();
 	m_scheduler->setVisible(false);
 	m_scheduler->setTasksByState(conf.scheduler_tasks_by_state);

@@ -211,6 +211,16 @@ sequence.wait(1);
 sequence.start();
 EOF
 
+# the perihelion form the orbit search writes from JPL, dates with the fraction of the day, a hyperbolic comet
+cat > "$CASE_DIR/comet.task" <<'EOF'
+// @task     Comet
+// @orbit    q 0.391174618 e 1.00019147 i 139.095375 node 21.698021 peri 308.597063 T 2024-09-27.865392 epoch 2026-12-23.0
+
+var sequence = new Sequence(scheduler_task.name);
+sequence.wait(1);
+sequence.start();
+EOF
+
 cat > "$CASE_DIR/south.task" <<'EOF'
 // @task     South
 // @target   12:30:00 -80:00:00
@@ -889,6 +899,15 @@ ain_do answer Yes
 ain_do sched_select Orbit
 ain_do sched_click "Delete the task; a running task is aborted first"
 check "it is deleted" wait_for 10 task_lacks Orbit
+ain_do sched_click New
+ain_do sched_open "$CASE_DIR/comet.task"
+check "the elements the orbit search writes are shown" form_has orbit "FORM orbit Orbit on enabled | q 0.391174618 e 1.00019147"
+ain_do sched_click Submit
+check "and the agent takes them" wait_for 10 added Comet
+ain_do answer Yes
+ain_do sched_select Comet
+ain_do sched_click "Delete the task; a running task is aborted first"
+check "it is deleted" wait_for 10 task_lacks Comet
 
 section "sky condition constraints"
 editor_text() {	# the text of the task in the editor, its lines joined by \n

@@ -19,6 +19,8 @@
 #include "SchedulerTaskForm.h"
 #include "SchedulerTask.h"
 #include "SchedulerOrbit.h"
+#include "SchedulerOrbitEditor.h"
+#include "widget_state.h"
 #include "QLineEditSG.h"
 #include "RateSpinBox.h"
 #include "SexagesimalConverter.h"
@@ -241,7 +243,27 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 	// them as for @target and @motion; one line of the Minor Planet Center pasted as is, or the elements by keyword
 	m_orbit = new QLineEdit();
 	m_orbit->setMaxLength(500);
-	m_orbit->setPlaceholderText("MPCORB.DAT or CometEls.txt line, or q ... e ... i ... node ... peri ... T ...");
+	m_orbit->setPlaceholderText("edit with the button, paste an MPC line, or e.g. q 0.782 e 0.955 i 74.14 node 255.87 peri 199.04 T 2024-04-21.2");
+	QToolButton *edit_orbit = new QToolButton();
+	edit_orbit->setObjectName("TaskField_orbit_edit");
+	edit_orbit->setIcon(QIcon(":resource/edit.png"));
+	edit_orbit->setToolTip("Edit the orbital elements element by element or find them by name;\nan empty task name is set to the object name");
+	connect(edit_orbit, &QToolButton::clicked, this, [this]() {
+		SchedulerOrbitEditor editor(window());
+		editor.setValue(m_orbit->text());
+		if (editor.exec() != QDialog::Accepted) {
+			return;
+		}
+		if (editor.value() != m_orbit->text().trimmed()) {
+			m_orbit->setText(editor.value());
+			emit changed();
+			emitTargetChanged();
+		}
+		if (m_name->text().trimmed().isEmpty() && !editor.foundName().isEmpty()) {
+			m_name->setText(editor.foundName().remove('|').left(40).trimmed());
+			emit changed();
+		}
+	});
 	m_orbit_precise = new QCheckBox("precise");
 	m_orbit_precise->setToolTip(m_precise_goto->toolTip());
 	m_orbit_exposure = doubleSpin(0, 80, 1, 1, 1);
@@ -275,12 +297,12 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 			emitTargetChanged();
 		}
 	});
-	addField("orbit", "Orbit", "The orbital elements of a comet or an asteroid: one line of MPCORB.DAT or CometEls.txt of the Minor Planet Center\n"
-		"pasted as is, or the elements by keyword, 'q AU e ecc i deg node deg peri deg T date [epoch date]' or\n"
+	addField("orbit", "Orbit", "The orbital elements of a comet or an asteroid: edited element by element with the button, one line of MPCORB.DAT or CometEls.txt\n"
+		"of the Minor Planet Center pasted as is, or the elements by keyword, 'q AU e ecc i deg node deg peri deg T date [epoch date]' or\n"
 		"'a AU e ecc i deg node deg peri deg M deg epoch date', dates YYYY-MM-DD.ddd TT or JD.\n"
 		"The scheduler computes the position and the motion at every run, the body uses them as scheduler_task.ra,\n"
 		"scheduler_task.dec and the rates: the first goto of the steps goes there and Set Object Motion follows it.\n"
-		"It replaces the target and the motion.", { m_orbit, nullptr, m_orbit_precise, m_orbit_exposure },
+		"It replaces the target and the motion.", { m_orbit, edit_orbit, nullptr, m_orbit_precise, m_orbit_exposure },
 		[this]() { return m_orbit->text().trimmed(); },
 		[this](const QString& value) { m_orbit->setText(value.trimmed()); return !value.trimmed().isEmpty(); },
 		[this]() { m_orbit->clear(); }
@@ -1046,21 +1068,22 @@ void SchedulerTaskForm::updateOrbitInfo() {
 	}
 	SchedulerOrbit orbit = SchedulerOrbit::parse(text);
 	QString info;
-	bool warning = !orbit.valid();
+	QColor color;
 	if (!orbit.valid()) {
 		info = "The scheduler will refuse it: " + orbit.error;
+		color = STATE_ALERT_TEXT;
 	} else {
 		info = orbit.summary();
 		double days = orbit.daysFromEpoch(SchedulerOrbit::julianDateOf(QDateTime::currentSecsSinceEpoch()));
 		// SCHEDULER_ORBIT_STALE_DAYS of the agent
 		if (std::fabs(days) > 120) {
-			info += QString("\nThe elements are for %1 days %2: the positions may be off, update them")
-				.arg(qRound(std::fabs(days))).arg(days > 0 ? "ago" : "from now");
-			warning = true;
+			info += QString("\nThe elements are for %1, %2 days %3: the positions may be off, get newer ones with the button")
+				.arg(SchedulerOrbit::dateText(orbit.epoch)).arg(qRound(std::fabs(days))).arg(days > 0 ? "ago" : "from now");
+			color = STATE_BUSY_TEXT;
 		}
 	}
 	m_orbit_info->setText(info);
-	m_orbit_info->setStyleSheet(warning ? "color: #E0A030;" : "color: gray;");
+	m_orbit_info->setStyleSheet(color.isValid() ? QString("color: %1;").arg(color.name()) : QString());
 	m_orbit_info->setVisible(true);
 	alignOrbitInfo();
 }

@@ -36,6 +36,7 @@
 
 #define CONFIG_FILENAME "indigo_imager.conf"
 #define SERVICE_FILENAME "indigo_imager.services"
+#define ORBIT_FILES_FILENAME "indigo_imager.orbit_files"
 
 #define AIN_GUIDER_LOG_NAME_FORMAT "ain_guiding_%s.log"
 #define AIN_INDIGO_LOG_NAME_FORMAT "ain_indigo_%s.log"

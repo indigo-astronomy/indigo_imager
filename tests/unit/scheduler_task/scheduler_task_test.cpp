@@ -21,6 +21,12 @@
 #include "SchedulerTaskEditor.h"
 #include "SchedulerSkyChart.h"
 #include "SchedulerOrbit.h"
+#include "SchedulerOrbitSearch.h"
+#include "SchedulerOrbitEditor.h"
+#include <QDateTimeEdit>
+#include <QDialogButtonBox>
+#include "widget_state.h"
+#include <QTemporaryDir>
 #include "IndigoSequence.h"
 #include "IndigoSequenceItem.h"
 #include "IndigoSequenceParser.h"
@@ -31,6 +37,9 @@
 #include <QDoubleSpinBox>
 #include <QLineEdit>
 #include <QTest>
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <QToolButton>
 
 static int failures = 0;
 static int checks = 0;
@@ -547,12 +556,95 @@ static void testOrbit() {
 	SchedulerOrbit mean = SchedulerOrbit::parse("A 1.458 E 0.2228 I 10.83 NODE 304.27 PERI 178.93 M 310.55 EPOCH 2460800.5");
 	CHECK(mean.kind == SchedulerOrbit::MeanAnomaly && mean.epoch == 2460800.5 && qAbs(mean.q - 1.458 * (1 - 0.2228)) < 1e-9, "from the mean anomaly, any case, a julian date");
 	CHECK(qAbs(SchedulerOrbit::julianDate(2000, 1, 1.5) - 2451545.0) < 1e-9, "J2000 is JD 2451545.0");
-	for (const char *bad : { "q 0.78 e 0.95 i 74 node 255", "q 0.78 e 0.95 i 74 node 255 peri 199 T 2024-04-21 M 3",
-			"a 1.4 e 1.2 i 10 node 300 peri 170 M 10 epoch 2460800.5", "a 1.4 e 0.2 i 10 node 300 peri 170 M 10", "q 0.78 e 0.95 i 190 node 255 peri 199 T 2024-04-21",
-			"q 0.78 e 0.95 i 74 node 255 peri 199 T 2024-13-21", "q 1e-1 e 0.95 i 74 node 255 peri 199 T 2024-04-21", "M31 Andromeda", "" }) {
-		SchedulerOrbit orbit = SchedulerOrbit::parse(bad);
-		CHECK(!orbit.valid() && !orbit.error.isEmpty(), "'%s' is not an orbit", bad);
+	CHECK(comet.name == "12P/Pons-Brooks" && eros.name == "(433) Eros", "the names of the lines: '%s' '%s'", u(comet.name).constData(), u(eros.name).constData());
+	CHECK(comet.summary().startsWith("comet 12P/Pons-Brooks: q 0.782051 AU") && eros.summary().startsWith("asteroid (433) Eros: q "), "the summary has the name: %s", u(comet.summary()).constData());
+	CHECK(SchedulerOrbit::parse(comet_line.mid(0, 4) + comet_line.mid(4).trimmed().prepend(' ')).valid(), "a line with fewer blanks is read");
+
+	// what is wrong is said, and what it should be
+	const QList<QPair<QString, QString>> bad = {
+		{ "q 0.78 e 0.95 i 74 node 255", "peri and T are missing, the perihelion form 'q e i node peri T [epoch]'" },
+		{ "q 0.78 e 0.95", "i, node, peri, T are missing" },
+		{ "q 0.78 e 0.95 i 74 node 255 peri 199 T 2024-04-21 M 3", "M is not an element of the perihelion form" },
+		{ "a 1.4 e 1.2 i 10 node 300 peri 170 M 10 epoch 2460800.5", "e 1.2 is not an ellipse: the mean anomaly form needs e below 1, give q and T instead" },
+		{ "a 1.4 e 0.2 i 10 node 300 peri 170 M 10", "epoch is missing, the mean anomaly form" },
+		{ "q 0.78 e 0.95 i 190 node 255 peri 199 T 2024-04-21", "i '190' must be 0 to 180°" },
+		{ "q 0.78 e 0.95 i 74 node 255 peri 199 T 2024-13-21", "T '2024-13-21' is not a date, YYYY-MM-DD.ddd TT or a julian date" },
+		{ "q 1e-1 e 0.95 i 74 node 255 peri 199 T 2024-04-21", "q '1e-1' must be a distance in AU, a plain decimal number without an exponent" },
+		{ "q 0 e 0.95 i 74 node 255 peri 199 T 2024-04-21", "the perihelion distance must be above 0 AU" },
+		{ "q 0.78 e 0.95 x 74", "'x' is not an element, they are q a e i node peri T M epoch" },
+		{ "q 0.78 e", "e has no value" },
+		{ "q 0.78 e 0.9 e 0.9", "e is given twice" },
+		{ "e 0.95 q 0.78 i 74 node 255 peri 199 T 2024-04-21", "the elements by keyword start with q" },
+		{ "M31 Andromeda", "too short for a line of MPCORB.DAT or CometEls.txt" },
+		{ "this is a sentence that is long but not any line of elements", "not a line of MPCORB.DAT, it has no packed epoch like K2555" },
+		{ comet_line.left(62), "a line of CometEls.txt with the perihelion 2024 04 21.2225, but only 4 of the 5 elements after it" },
+		{ QString(comet_line).replace("0.954755", "0.95x"), "but e '0.95x' is not a number" },
+		{ eros_line.left(70), "a line of MPCORB.DAT with the epoch K2555, but only 4 of the 7 elements after it" },
+		{ QString(eros_line).replace("0.2228359", "1.2228359"), "a line of MPCORB.DAT, but e 1.22284 must be 0 to below 1" },
+		{ "", "no elements" }
+	};
+	for (const auto& one : bad) {
+		SchedulerOrbit orbit = SchedulerOrbit::parse(one.first);
+		CHECK(!orbit.valid() && orbit.error.contains(one.second), "'%s' is refused: %s", u(one.first.left(50)).constData(), u(orbit.error).constData());
 	}
+
+	// the elements by keyword written as the agent reads them
+	CHECK(SchedulerOrbit::dateText(2451545.0, 2) == "2000-01-01.50" && SchedulerOrbit::dateText(2460421.722081712, 6) == "2024-04-21.222082", "a date with its fraction: %s", u(SchedulerOrbit::dateText(2460421.722081712, 6)).constData());
+	CHECK(SchedulerOrbit::dateText(2451545.4999999, 3) == "2000-01-02.000", "rounded up to the next day: %s", u(SchedulerOrbit::dateText(2451545.4999999, 3)).constData());
+	QString written = SchedulerOrbit::perihelionText(0.78209999200694, 0.95479690261862, 74.135877120803, 255.86969271562, 199.04276854926, 2460421.722081712, 2461397.5);
+	CHECK(written == "q 0.782099992 e 0.954796903 i 74.135877 node 255.869693 peri 199.042769 T 2024-04-21.222082 epoch 2026-12-23.0", "the perihelion form: %s", u(written).constData());
+	CHECK(SchedulerOrbit::parse(written).kind == SchedulerOrbit::Perihelion && qAbs(SchedulerOrbit::parse(written).epoch - 2461397.5) < 1e-9, "is read back");
+	written = SchedulerOrbit::meanAnomalyText(1.4582898389320, 0.22284167981071, 10.828588209899, 304.26784759248, 178.93005500109, 172.75876478526, 2461397.5);
+	CHECK(written == "a 1.458289839 e 0.22284168 i 10.828588 node 304.267848 peri 178.930055 M 172.758765 epoch 2026-12-23.0", "the mean anomaly form: %s", u(written).constData());
+	CHECK(SchedulerOrbit::parse(written).kind == SchedulerOrbit::MeanAnomaly, "is read back");
+
+	// the element files of the Minor Planet Center: the name or the designation, not the numbers
+	QTemporaryDir dir;
+	QString path = dir.filePath("CometEls.txt");
+	QFile file(path);
+	if (file.open(QIODevice::WriteOnly)) {
+		file.write("Header line of the file 2026\n");
+		file.write(comet_line.toLatin1() + "  \r\n");
+		file.write(eros_line.toLatin1() + "\n");
+		file.close();
+	}
+	QList<SchedulerOrbitFound> found = SchedulerOrbitSearch::searchFile(path, "pons");
+	CHECK(found.size() == 1 && found[0].name == "12P/Pons-Brooks" && found[0].elements == comet_line && found[0].source == "CometEls.txt", "a comet is found by its name in a file: %d", int(found.size()));
+	found = SchedulerOrbitSearch::searchFile(path, "433");
+	CHECK(found.size() == 1 && found[0].name == "(433) Eros" && found[0].elements == eros_line, "an asteroid by its number: %d", int(found.size()));
+	CHECK(SchedulerOrbitSearch::searchFile(path, "0012p").size() == 1, "and by the designation of the line, any case");
+	CHECK(SchedulerOrbitSearch::searchFile(path, "2026").isEmpty() && SchedulerOrbitSearch::searchFile(path, "Header").isEmpty(), "not by the numbers or other lines");
+	SchedulerOrbitSearch::setFilesConfig(dir.filePath("orbit_files"));
+	SchedulerOrbitSearch::setFiles({ path });
+	QFile kept(dir.filePath("orbit_files"));
+	CHECK(kept.open(QIODevice::ReadOnly) && kept.readAll() == (path + "\n").toUtf8(), "the files are kept");
+	SchedulerOrbitSearch::setFiles({});
+	CHECK(!QFile::exists(dir.filePath("orbit_files")) && SchedulerOrbitSearch::files().isEmpty(), "and forgotten");
+
+	// the answers of JPL
+	QString message, spkid;
+	bool is_comet;
+	const QByteArray sbdb_comet = R"js({"object":{"des":"12P","spkid":"1000068","prefix":"P","fullname":"12P/Pons-Brooks","kind":"cn"},"orbit":{"epoch":"2460211.5","elements":[{"name":"e","value":".954561244241766"},{"name":"a","value":"17.18491452391846"},{"name":"q","value":".7808611337784586"},{"name":"i","value":"74.19091025149504"},{"name":"om","value":"255.8553515784109"},{"name":"w","value":"198.9879991135792"},{"name":"ma","value":"357.0928096847352"},{"name":"tp","value":"2460421.631157980603"},{"name":"per","value":null}]}})js";
+	found = SchedulerOrbitSearch::fromSbdb(sbdb_comet, &message, &spkid, &is_comet);
+	CHECK(found.size() == 1 && found[0].name == "12P/Pons-Brooks" && is_comet && spkid == "1000068" && message.isEmpty(), "a comet of the Small-Body Database");
+	CHECK(!found.isEmpty() && found[0].elements == "q 0.780861134 e 0.954561244 i 74.19091 node 255.855352 peri 198.987999 T 2024-04-21.131158 epoch 2023-09-24.0", "in the perihelion form: %s", found.isEmpty() ? "" : u(found[0].elements).constData());
+	const QByteArray sbdb_asteroid = R"js({"object":{"spkid":"20000433","shortname":"433 Eros","fullname":"433 Eros (A898 PA)","kind":"an","des":"433"},"orbit":{"epoch":"2461200.5","elements":[{"name":"e","value":".2228"},{"name":"a","value":"1.458"},{"name":"q","value":"1.133"},{"name":"i","value":"10.83"},{"name":"om","value":"304.27"},{"name":"w","value":"178.93"},{"name":"ma","value":"62.5"},{"name":"tp","value":"2461088.813"}]}})js";
+	found = SchedulerOrbitSearch::fromSbdb(sbdb_asteroid, &message, &spkid, &is_comet);
+	CHECK(found.size() == 1 && found[0].name == "433 Eros" && !is_comet && found[0].elements == "a 1.458 e 0.2228 i 10.83 node 304.27 peri 178.93 M 62.5 epoch 2026-06-09.0", "an asteroid in the mean anomaly form: %s", found.isEmpty() ? "" : u(found[0].elements).constData());
+	found = SchedulerOrbitSearch::fromSbdb(R"js({"list":[{"name":"7645 Pons (1989 AC2)","pdes":"7645"},{"name":"C/1801 N1 (Pons)","pdes":"1801 N1"}],"count":2,"code":"300"})js", &message, &spkid, &is_comet);
+	CHECK(found.size() == 2 && found[1].name == "C/1801 N1 (Pons)" && found[1].lookup == "1801 N1" && found[1].elements.isEmpty(), "the objects a name matches, to be looked up");
+	found = SchedulerOrbitSearch::fromSbdb(R"js({"code":"200","message":"specified object was not found"})js", &message, &spkid, &is_comet);
+	CHECK(found.isEmpty() && message == "specified object was not found", "or why there is none: %s", u(message).constData());
+	const QByteArray horizons = QJsonDocument(QJsonObject({ { "result",
+		"Target body name: 12P/Pons-Brooks\n"
+		"            JDTDB,            Calendar Date (TDB),                     EC,                     QR,                     IN,                     OM,                      W,                     Tp,                      N,                     MA,                     TA,                      A,                     AD,                     PR,\n"
+		"**************\n"
+		"$$SOE\n"
+		"2461397.500000000, A.D. 2026-Dec-23 00:00:00.0000,  9.547969026186176E-01,  7.820999920069439E-01,  7.413587712080331E+01,  2.558696927156162E+02,  1.990427685492639E+02,  2.460421722081712E+06,  1.369502858880129E-02,  1.336330648726859E+01,  1.512636487286349E+02,  1.730191153513882E+01,  3.382172307827070E+01,  2.628691117113690E+04,\n"
+		"$$EOE\n" } })).toJson();
+	CHECK(SchedulerOrbitSearch::fromHorizons(horizons, true) == "q 0.782099992 e 0.954796903 i 74.135877 node 255.869693 peri 199.042769 T 2024-04-21.222082 epoch 2026-12-23.0", "the osculating elements of Horizons: %s", u(SchedulerOrbitSearch::fromHorizons(horizons, true)).constData());
+	CHECK(SchedulerOrbitSearch::fromHorizons(horizons, false).startsWith("a 17.301911535 e 0.954796903"), "an asteroid in the mean anomaly form: %s", u(SchedulerOrbitSearch::fromHorizons(horizons, false)).constData());
+	CHECK(SchedulerOrbitSearch::fromHorizons(R"js({"result":"No matches found."})js", true).isEmpty(), "and none without the data");
 
 	// the task of the guide is shown with its steps, and written back unchanged
 	const QString task =
@@ -578,12 +670,15 @@ static void testOrbit() {
 	QLabel *info = form->findChild<QLabel*>("TaskField_orbit_info");
 	CHECK(elements && info && checkBox(form, "Orbit")->isChecked() && form->hasOrbit() && form->hasPosition() && form->hasRates(), "the orbit is checked");
 	if (!elements || !info) return;
-	CHECK(!info->isHidden() && info->text().startsWith("comet 0012P: q 0.782051 AU, e 0.954755, i 74.1°, epoch 2026-12-21"), "what it is is shown: %s", u(info->text()).constData());
+	CHECK(!info->isHidden() && info->text().startsWith("comet 12P/Pons-Brooks: q 0.782051 AU, e 0.954755, i 74.1°, epoch 2026-12-21"), "what it is is shown: %s", u(info->text()).constData());
+	CHECK(form->findChild<QToolButton*>("TaskField_orbit_edit"), "with the button of the elements editor");
 	// SCHEDULER_ORBIT_STALE_DAYS
 	double days = SchedulerOrbit::julianDateOf(QDateTime::currentSecsSinceEpoch()) - comet.epoch;
-	CHECK(info->text().contains("update them") == (qAbs(days) > 120), "old elements are pointed out: %s", u(info->text()).constData());
+	CHECK(info->text().contains("find newer ones with the button") == (qAbs(days) > 120), "old elements are pointed out: %s", u(info->text()).constData());
+	CHECK(info->styleSheet() == (qAbs(days) > 120 ? QString("color: %1;").arg(STATE_BUSY_TEXT.name()) : QString()), "in the color of a warning of the theme: %s", u(info->styleSheet()).constData());
 	elements->setText("q 0.78 e 0.95");
-	CHECK(info->text().startsWith("The scheduler will refuse it: expected q AU"), "elements that are not an orbit say why: %s", u(info->text()).constData());
+	CHECK(info->text() == "The scheduler will refuse it: i, node, peri, T are missing, the perihelion form 'q e i node peri T [epoch]'", "elements that are not an orbit say why: %s", u(info->text()).constData());
+	CHECK(info->styleSheet() == QString("color: %1;").arg(STATE_ALERT_TEXT.name()), "in the color of an alert of the theme: %s", u(info->styleSheet()).constData());
 	elements->setText(comet_line);
 
 	// exclusive with the target and the motion
@@ -607,13 +702,75 @@ static void testOrbit() {
 	CHECK(body.contains("sequence.slew(scheduler_task.ra, scheduler_task.dec);\nsequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);\nsequence.capture_batch"),
 		"the orbit adds the goto and the motion:\n%s", u(editor.taskText()).constData());
 	CHECK(SchedulerTask::fromText(editor.taskText()).value("orbit") == "a 1.458 e 0.2228 i 10.83 node 304.27 peri 178.93 M 310.55 epoch 2460800.5", "the elements are written as typed");
-	QCheckBox *precise = form->findChild<QCheckBox*>("TaskField_orbit_1");
+	QCheckBox *precise = form->findChild<QCheckBox*>("TaskField_orbit_2");
 	CHECK(precise && precise->isEnabled(), "the goto of the orbit can be precise");
 	if (precise) precise->click();
 	CHECK(SchedulerTask::fromText(editor.taskText()).body().contains("sequence.precise_goto(1, scheduler_task.ra, scheduler_task.dec);"), "and is then a precise goto:\n%s", u(editor.taskText()).constData());
 	checkBox(form, "Orbit")->click();
 	body = SchedulerTask::fromText(editor.taskText()).body();
 	CHECK(!body.contains("set_object_motion") && !body.contains("precise_goto"), "unchecked the motion and the goto are removed:\n%s", u(editor.taskText()).constData());
+}
+
+/* the editor of the orbital elements: a field for each, the two forms, no paste line */
+static void testOrbitEditor() {
+	const QString comet_line = "0012P         2024 04 21.2225  0.782051  0.954755  199.0392  255.8698   74.1364  20261221   5.0  6.0  12P/Pons-Brooks                                          MPEC 2026-TI5";
+	const QString eros_line = "00433   10.38  0.46 K2555 310.55432  178.92979  304.27011   10.82847  0.2228359  0.55974514   1.4579744  0 E2025-C67  9475 120 1893-2025 0.38 M-v 3Eh MPCLINUX   4000      (433) Eros              20250209";
+	SchedulerOrbitEditor editor;
+	QComboBox *form = editor.findChild<QComboBox*>("SchedulerOrbitEditor_form");
+	auto number = [&editor](const char *key) { return editor.findChild<QDoubleSpinBox*>(QString("SchedulerOrbitEditor_") + key); };
+	QDateTimeEdit *tp = editor.findChild<QDateTimeEdit*>("SchedulerOrbitEditor_T");
+	QDateTimeEdit *epoch = editor.findChild<QDateTimeEdit*>("SchedulerOrbitEditor_epoch");
+	QCheckBox *has_epoch = editor.findChild<QCheckBox*>("SchedulerOrbitEditor_has_epoch");
+	QLineEdit *value = editor.findChild<QLineEdit*>("SchedulerOrbitEditor_value");
+	QLabel *status = editor.findChild<QLabel*>("SchedulerOrbitEditor_status");
+	QPushButton *ok = editor.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+	CHECK(form && tp && epoch && has_epoch && value && status && ok && number("q") && number("a") && number("e") && number("i") && number("node") && number("peri") && number("M"), "a field for each element");
+	if (!form || !tp || !epoch || !has_epoch || !value || !status || !ok) return;
+
+	// a new orbit: nothing to take yet
+	CHECK(editor.value().isEmpty() && !ok->isEnabled() && status->text().startsWith("Type the elements"), "a new orbit says what to do: %s", u(status->text()).constData());
+	number("q")->setValue(0.5);
+	number("e")->setValue(0.9);
+	number("i")->setValue(10);
+	CHECK(editor.value().startsWith("q 0.5 e 0.9 i 10 node 0 peri 0 T ") && !editor.value().contains("epoch") && ok->isEnabled(), "typed elements are the perihelion form, without an epoch: %s", u(editor.value()).constData());
+	number("q")->setValue(0);
+	CHECK(!ok->isEnabled() && status->text() == "The scheduler will refuse it: the perihelion distance must be above 0 AU" && status->styleSheet() == QString("color: %1;").arg(STATE_ALERT_TEXT.name()), "what the agent refuses is said: %s", u(status->text()).constData());
+
+	// a line of CometEls.txt fills the perihelion form and stays as it is
+	editor.setValue(comet_line);
+	CHECK(form->currentIndex() == 0 && qAbs(number("q")->value() - 0.782051) < 1e-9 && qAbs(number("e")->value() - 0.954755) < 1e-9 && qAbs(number("i")->value() - 74.1364) < 1e-9
+		&& qAbs(number("node")->value() - 255.8698) < 1e-9 && qAbs(number("peri")->value() - 199.0392) < 1e-9, "a comet line fills the fields");
+	CHECK(tp->dateTime() == QDateTime(QDate(2024, 4, 21), QTime(5, 20, 24), Qt::UTC) && has_epoch->isChecked() && epoch->dateTime().date() == QDate(2026, 12, 21), "with the dates: %s", u(tp->dateTime().toString(Qt::ISODate)).constData());
+	CHECK(!number("a")->isVisible() || number("a")->isHidden(), "the semi-major axis is not of the form");
+	CHECK(editor.value() == comet_line && ok->isEnabled(), "unchanged it is the line");
+	number("e")->setValue(0.95);
+	CHECK(editor.value() == "q 0.782051 e 0.95 i 74.1364 node 255.8698 peri 199.0392 T 2024-04-21.222500 epoch 2026-12-21.0", "changed it is the elements by keyword: %s", u(editor.value()).constData());
+
+	// the other form converts the elements, and back
+	double t = SchedulerOrbitEditor::julianDate(tp->dateTime());
+	form->setCurrentIndex(1);
+	SchedulerOrbit mean = SchedulerOrbit::parse(editor.value());
+	CHECK(mean.kind == SchedulerOrbit::MeanAnomaly && qAbs(mean.a - 0.782051 / 0.05) < 1e-6 && has_epoch->isChecked() && !has_epoch->isEnabled(), "the mean anomaly form: %s", u(editor.value()).constData());
+	form->setCurrentIndex(0);
+	CHECK(qAbs(number("q")->value() - 0.782051) < 1e-8 && qAbs(SchedulerOrbitEditor::julianDate(tp->dateTime()) - t) < 1e-3, "and back the same perihelion: %s", u(editor.value()).constData());
+
+	// a line of MPCORB.DAT is the mean anomaly form
+	editor.setValue(eros_line);
+	CHECK(form->currentIndex() == 1 && qAbs(number("a")->value() - 1.4579744) < 1e-9 && qAbs(number("M")->value() - 310.55432) < 1e-9 && editor.value() == eros_line, "an asteroid line fills the mean anomaly form");
+
+	// an open orbit has only the perihelion form
+	editor.setValue("q 0.39 e 1.0002 i 139 node 21.7 peri 308.6 T 2024-09-27.86");
+	form->setCurrentIndex(1);
+	CHECK(form->currentIndex() == 0 && status->text().contains("open orbit"), "an open orbit keeps its form: %s", u(status->text()).constData());
+
+	// the text is pasted in the Orbit field of the task, the editor has no paste line
+	CHECK(!editor.findChild<QLineEdit*>("SchedulerOrbitEditor_paste") && value->isReadOnly(), "no paste line in the editor, the value is read only");
+	QPushButton *lookup = editor.findChild<QPushButton*>("SchedulerOrbitEditor_lookup");
+	CHECK(lookup && lookup->text() == "Find..." && !lookup->icon().isNull() && !editor.findChild<QDialogButtonBox*>()->buttons().contains(lookup), "the elements are found with the Find... button on top");
+
+	// elements the agent would refuse are shown with why
+	editor.setValue("q 0.78 e 0.95");
+	CHECK(!ok->isEnabled() && status->text().contains("are missing") && value->text() == "q 0.78 e 0.95" && editor.value() == "q 0.78 e 0.95", "refused elements are the value with why: %s", u(status->text()).constData());
 }
 
 /* the motion of the Scheduling page and its step */
@@ -1068,6 +1225,7 @@ int main(int argc, char *argv[]) {
 	testTargetGoto();
 	testMotion();
 	testOrbit();
+	testOrbitEditor();
 	testMotionStep();
 	testTargetSwitching();
 	testHook();
