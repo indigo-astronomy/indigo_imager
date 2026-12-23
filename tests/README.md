@@ -63,7 +63,7 @@ See `COVERAGE.md` for which parts of AIN the tests cover, and `make coverage` to
 - `harness/ain_harness.cpp` is preloaded into `ain_imager` and drives the real widgets from a command
   file. Only `QFileDialog::getOpenFileName` is replaced, as file dialogs can not be answered headless.
   The Focus, Guide and Telescope tabs are driven by the object names of their widgets: `widget` reports what a widget
-  shows, `pick`, `press`, `toggle`, `type`, `enter`, `select`, `hold` and `release` act on it as the user does.
+  shows, `pick`, `press` (`press_later` for a button that opens a dialog), `toggle`, `type`, `enter`, `select`, `hold` and `release` act on it as the user does.
   The helpers for them are in `lib/common.sh`.
 - `harness/conf_offset.cpp` reports where the saved choice is in the config file.
 - `unit/scheduler_task/` checks the scheduler task editor: the header form and the visual editor keep every

@@ -176,6 +176,8 @@ SchedulerOrbitEditor::SchedulerOrbitEditor(QWidget *parent) : QDialog(parent) {
 	layout->addWidget(m_status, row++, 0, 1, SPAN);
 	QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
 	m_ok = buttons->button(QDialogButtonBox::Ok);
+	m_ok->setObjectName("SchedulerOrbitEditor_ok");
+	buttons->button(QDialogButtonBox::Cancel)->setObjectName("SchedulerOrbitEditor_cancel");
 	layout->addWidget(buttons, row++, 0, 1, SPAN);
 	setMinimumWidth(900);
 

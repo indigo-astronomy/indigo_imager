@@ -269,6 +269,7 @@ SchedulerOrbitSearch::SchedulerOrbitSearch(QWidget *parent) : QDialog(parent) {
 	m_use->setEnabled(false);
 	m_use->setAutoDefault(false);
 	QPushButton *close = buttons->addButton(QDialogButtonBox::Close);
+	close->setObjectName("SchedulerOrbitSearch_close");
 	close->setAutoDefault(false);
 	layout->addWidget(buttons, row++, 0, 1, 3);
 	layout->setColumnStretch(1, 1);

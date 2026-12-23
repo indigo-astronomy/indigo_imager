@@ -889,7 +889,89 @@ ain_do answer Yes
 ain_do sched_click "Delete the task; a running task is aborted first"
 check "a deleted task is not shown" wait_for 10 sched_has "| targets  |"
 ain_do sched_click New
+editor_text() {	# the text of the task in the editor, its lines joined by \n
+	ain_do sched_page Text
+	ain_do sched_text
+	ain_do sched_page Scheduling
+	grep '^SCHED_TEXT' "$CASE_DIR/ain.out" | tail -1
+}
+text_has() {	# regex, the text of the task in the editor matches it
+	editor_text | grep -qE "$1"
+}
+text_lacks() {
+	! editor_text | grep -qE "$1"
+}
+gone() {	# name: the widget is not there or not shown, a closed dialog
+	ain_do widget "$1"
+	grep -E "^(WIDGET $1 |ERROR no widget $1\$)" "$CASE_DIR/ain.out" | tail -1 | grep -qE "^ERROR|visible=0"
+}
+# the target by its coordinates or by its orbital elements, the orbit edited in the editor of the elements
+ain_do sched_page Scheduling
+check "the chooser is next to the task name" shows TaskField_position_kind "enabled=1 visible=1"
+check "a new task is by its coordinates" shows TaskField_position_kind "current='coordinates' items=[coordinates | orbital elements]"
+check "with the target and the motion" shows TaskField_target "visible=1"
+check "and the motion" shows TaskField_motion "visible=1"
+check "without the orbit" hidden TaskField_orbit
+ain_do sched_form_set task 0 Elements
+ain_do pick TaskField_position_kind "orbital elements"
+check "the orbital elements show the orbit" shows TaskField_orbit "visible=1"
+check "and hide the target" hidden TaskField_target
+check "and the motion" hidden TaskField_motion
+check "nothing is checked by the choice alone" form_has orbit "FORM orbit Orbit off"
+ain_do toggle TaskField_orbit on
+ain_do press_later TaskField_orbit_edit
+check "the edit button opens the editor of the orbital elements" wait_for 5 shows SchedulerOrbitEditor "visible=1"
+check "a new orbit says what to do" shows SchedulerOrbitEditor_status "text=Type the elements or find them by name."
+check "OK waits for elements" shows SchedulerOrbitEditor_ok "enabled=0"
+ain_do set SchedulerOrbitEditor_q 0.5
+ain_do set SchedulerOrbitEditor_e 0.6
+ain_do set SchedulerOrbitEditor_i 10
+ain_do set SchedulerOrbitEditor_node 20
+ain_do set SchedulerOrbitEditor_peri 30
+check "the elements typed in the fields are the value of @orbit" shows SchedulerOrbitEditor_value "text=q 0.5 e 0.6 i 10 node 20 peri 30 T "
+check "with the units in the fields" shows SchedulerOrbitEditor_q "value=0.5 AU"
+check "the editor says what they are" shows SchedulerOrbitEditor_status "text=elements from the perihelion: q 0.5 AU, e 0.6, i 10.0°"
+check "OK takes them" shows SchedulerOrbitEditor_ok "enabled=1"
+ain_do set SchedulerOrbitEditor_q 0
+check "what the scheduler refuses is said" shows SchedulerOrbitEditor_status "text=The scheduler will refuse it: the perihelion distance must be above 0 AU"
+check "and OK waits" shows SchedulerOrbitEditor_ok "enabled=0"
+ain_do set SchedulerOrbitEditor_q 0.5
+ain_do pick SchedulerOrbitEditor_form "a and M, mean anomaly (asteroids)"
+check "the mean anomaly form converts the elements" shows SchedulerOrbitEditor_value "text=a 1.25 e 0.6 i 10 node 20 peri 30 M 0 epoch "
+check "it needs the epoch" shows SchedulerOrbitEditor_has_epoch "enabled=0 visible=1 text=Epoch of the elements checked=1"
+ain_do pick SchedulerOrbitEditor_form "q and T, perihelion (comets)"
+check "and back the perihelion form" shows SchedulerOrbitEditor_value "text=q 0.5 e 0.6 i 10 node 20 peri 30 T "
+ain_do press_later SchedulerOrbitEditor_lookup
+check "Find... opens the search of the elements by name" wait_for 5 shows SchedulerOrbitSearch "visible=1"
+ain_do toggle SchedulerOrbitSearch_online off
+ain_do type SchedulerOrbitSearch_name Eros
+ain_do press SchedulerOrbitSearch_search
+check "without JPL and element files it says what to do" shows SchedulerOrbitSearch_status "text=Check Online at JPL, or choose element files of the Minor Planet Center to search."
+ain_do press SchedulerOrbitSearch_close
+check "it closes" wait_for 5 gone SchedulerOrbitSearch
+check "and the elements stay" shows SchedulerOrbitEditor_value "text=q 0.5 e 0.6 i 10 node 20 peri 30 T "
+ain_do press SchedulerOrbitEditor_ok
+check "OK closes the editor" wait_for 5 gone SchedulerOrbitEditor
+check "the task gets the elements" form_has orbit "FORM orbit Orbit on enabled | q 0.5 e 0.6 i 10 node 20 peri 30 T "
+check "they are written as @orbit" text_has "@orbit +q 0.5 e 0.6 i 10 node 20 peri 30 T 20[0-9][0-9]-"
+check "the note under it says what they are" shows TaskField_orbit_info "text=elements from the perihelion: q 0.5 AU"
+ain_do pick TaskField_position_kind coordinates
+check "the coordinates check the target instead of the orbit" form_has target "FORM target Target on"
+check "the orbit is not written" text_lacks "@orbit"
+check "the orbit is hidden" hidden TaskField_orbit
+ain_do pick TaskField_position_kind "orbital elements"
+check "back to the orbital elements the orbit keeps them" form_has orbit "FORM orbit Orbit on enabled | q 0.5 e 0.6 i 10 node 20 peri 30 T "
+check "and the target is not written" text_lacks "@target"
+ain_do sched_click Submit
+check "the agent takes the elements of the editor" wait_for 10 added Elements
+ain_do answer Yes
+ain_do sched_select Elements
+ain_do sched_click "Delete the task; a running task is aborted first"
+check "it is deleted" wait_for 10 task_lacks Elements
+ain_do sched_click New
+check "the choice is not kept, the next new task is by its coordinates" shows TaskField_position_kind "current='coordinates'"
 ain_do sched_open "$CASE_DIR/orbit.task"
+check "a task with @orbit is shown by its orbital elements" shows TaskField_position_kind "current='orbital elements'"
 check "the editor shows an @orbit task in the forms" sched_has "SCHED EditorMode visual"
 check "with its elements" form_has orbit "FORM orbit Orbit on enabled | a 1000 e 0 i 90 node 0 peri 90 M 0 epoch 2026-12-01.0"
 ain_do sched_click Submit
@@ -910,18 +992,6 @@ ain_do sched_click "Delete the task; a running task is aborted first"
 check "it is deleted" wait_for 10 task_lacks Comet
 
 section "sky condition constraints"
-editor_text() {	# the text of the task in the editor, its lines joined by \n
-	ain_do sched_page Text
-	ain_do sched_text
-	ain_do sched_page Scheduling
-	grep '^SCHED_TEXT' "$CASE_DIR/ain.out" | tail -1
-}
-text_has() {	# regex, the text of the task in the editor matches it
-	editor_text | grep -qE "$1"
-}
-text_lacks() {
-	! editor_text | grep -qE "$1"
-}
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/sky.task"
 ain_do sched_page Scheduling

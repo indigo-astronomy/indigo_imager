@@ -174,10 +174,15 @@ static bool in_scheduler(QWidget *widget) {
 }
 
 static QWidget *named(const QString &name) {
+	// of widgets with the same name, such as the fields of the task forms of the editor and of the hooks,
+	// the one the user sees
+	QWidget *found = nullptr;
 	for (QWidget *widget : QApplication::allWidgets()) {
-		if (widget->objectName() == name) return widget;
+		if (widget->objectName() != name) continue;
+		if (widget->isVisible()) return widget;
+		if (!found) found = widget;
 	}
-	return nullptr;
+	return found;
 }
 
 static QString plain(const QString &html) {
@@ -740,11 +745,13 @@ static void run(const QString &line) {
 			combo->setCurrentIndex(index);
 			emit combo->activated(index);
 		}
-	} else if (cmd == "press") {
-		// press NAME: a named button, as the user clicks it
+	} else if (cmd == "press" || cmd == "press_later") {
+		// press NAME: a named button, as the user clicks it; press_later clicks it from the event loop,
+		// for a button that opens a dialog: the loop of the dialog runs the poll timer, the commands go on in it
 		QAbstractButton *button = qobject_cast<QAbstractButton *>(named(arg));
 		if (!button) out("ERROR no button " + arg);
 		else if (!button->isEnabled()) out("DISABLED " + arg);
+		else if (cmd == "press_later") QTimer::singleShot(0, button, &QAbstractButton::click);
 		else button->click();
 	} else if (cmd == "type") {
 		// type NAME TEXT: a named text field, as the user types the text in it
