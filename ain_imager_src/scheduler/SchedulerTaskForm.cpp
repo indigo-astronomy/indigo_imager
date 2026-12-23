@@ -37,7 +37,9 @@
 #include <QMenu>
 #include <QRegularExpression>
 #include <QSpinBox>
+#include <QTimer>
 #include <QToolButton>
+#include <QVBoxLayout>
 #include <QWidgetAction>
 
 #include <cmath>
@@ -281,12 +283,18 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 		[this](const QString& value) { m_orbit->setText(value.trimmed()); return !value.trimmed().isEmpty(); },
 		[this]() { m_orbit->clear(); }
 	);
-	// what Ain reads from the elements, or why it can not
+	// what Ain reads from the elements, or why it can not: from the left edge of the form to the right edge of
+	// the elements, wrapped, with some room before the next key
+	QWidget *info_row = new QWidget();
+	QVBoxLayout *info_layout = new QVBoxLayout(info_row);
+	info_layout->setContentsMargins(0, 2, 0, 8);
 	m_orbit_info = new QLabel();
 	m_orbit_info->setObjectName("TaskField_orbit_info");
 	m_orbit_info->setWordWrap(true);
+	m_orbit_info->setAlignment(Qt::AlignLeft | Qt::AlignTop);
 	m_orbit_info->setVisible(false);
-	m_layout->addWidget(m_orbit_info, m_row++, 1);
+	info_layout->addWidget(m_orbit_info, 0, Qt::AlignLeft);
+	m_layout->addWidget(info_row, m_row++, 0, 1, 2);
 	// @target and @motion are exclusive with @orbit
 	auto exclusive = [this](const QString& key, const QStringList& others) {
 		connect(field(key)->enable, &QCheckBox::toggled, this, [this, others](bool checked) {
@@ -993,6 +1001,26 @@ void SchedulerTaskForm::updateOrbitInfo() {
 	m_orbit_info->setText(info);
 	m_orbit_info->setStyleSheet(warning ? "color: #E0A030;" : "color: gray;");
 	m_orbit_info->setVisible(true);
+	alignOrbitInfo();
+}
+
+void SchedulerTaskForm::alignOrbitInfo() {
+	// the widths of the columns are known once the form is laid out
+	if (!m_orbit_info->isVisible() || !m_orbit->isVisible()) return;
+	int left = m_orbit_info->parentWidget()->mapTo(this, QPoint(0, 0)).x();
+	int right = m_orbit->mapTo(this, QPoint(m_orbit->width(), 0)).x();
+	if (right > left) m_orbit_info->setFixedWidth(right - left);
+}
+
+void SchedulerTaskForm::resizeEvent(QResizeEvent *event) {
+	QWidget::resizeEvent(event);
+	alignOrbitInfo();
+}
+
+void SchedulerTaskForm::showEvent(QShowEvent *event) {
+	QWidget::showEvent(event);
+	// after the layout of the shown form
+	QTimer::singleShot(0, this, &SchedulerTaskForm::alignOrbitInfo);
 }
 
 bool SchedulerTaskForm::isHook() const {

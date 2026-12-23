@@ -85,7 +85,14 @@ signals:
 	/* the motion was checked, unchecked or edited by the user */
 	void motionChanged();
 
+protected:
+	void resizeEvent(QResizeEvent *event) override;
+	void showEvent(QShowEvent *event) override;
+
 private:
+	/* the note of the orbit ends where the elements end */
+	void alignOrbitInfo();
+
 	struct Field {
 		QString key;
 		QCheckBox *enable = nullptr;
