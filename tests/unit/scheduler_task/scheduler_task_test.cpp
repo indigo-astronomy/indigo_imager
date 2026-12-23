@@ -674,7 +674,7 @@ static void testOrbit() {
 	CHECK(form->findChild<QToolButton*>("TaskField_orbit_edit"), "with the button of the elements editor");
 	// SCHEDULER_ORBIT_STALE_DAYS
 	double days = SchedulerOrbit::julianDateOf(QDateTime::currentSecsSinceEpoch()) - comet.epoch;
-	CHECK(info->text().contains("find newer ones with the button") == (qAbs(days) > 120), "old elements are pointed out: %s", u(info->text()).constData());
+	CHECK(info->text().contains("get newer ones with the button") == (qAbs(days) > 120), "old elements are pointed out: %s", u(info->text()).constData());
 	CHECK(info->styleSheet() == (qAbs(days) > 120 ? QString("color: %1;").arg(STATE_BUSY_TEXT.name()) : QString()), "in the color of a warning of the theme: %s", u(info->styleSheet()).constData());
 	elements->setText("q 0.78 e 0.95");
 	CHECK(info->text() == "The scheduler will refuse it: i, node, peri, T are missing, the perihelion form 'q e i node peri T [epoch]'", "elements that are not an orbit say why: %s", u(info->text()).constData());
@@ -688,6 +688,33 @@ static void testOrbit() {
 	CHECK(!checkBox(form, "Target")->isChecked() && !checkBox(form, "Motion")->isChecked() && checkBox(form, "Orbit")->isChecked(), "the orbit unchecks the target");
 	checkBox(form, "Motion")->click();
 	CHECK(!checkBox(form, "Orbit")->isChecked(), "and the motion unchecks the orbit");
+
+	// the target by its coordinates or by its orbit, the rows of the other are hidden
+	QComboBox *kind = form->findChild<QComboBox*>("TaskField_position_kind");
+	CHECK(kind && kind->currentText() == "coordinates" && !checkBox(form, "Target")->isHidden() && !checkBox(form, "Motion")->isHidden() && checkBox(form, "Orbit")->isHidden() && elements->parentWidget()->isHidden(),
+		"checked coordinates show the target and the motion, not the orbit");
+	if (!kind) return;
+	kind->activated(1);
+	kind->setCurrentIndex(1);
+	CHECK(checkBox(form, "Orbit")->isChecked() && !checkBox(form, "Target")->isChecked() && !checkBox(form, "Motion")->isChecked() && checkBox(form, "Target")->isHidden()
+		&& !checkBox(form, "Orbit")->isHidden() && !elements->parentWidget()->isHidden() && elements->text() == comet_line && !info->isHidden(), "the orbital elements check the orbit with its elements");
+	kind->setCurrentIndex(0);
+	kind->activated(0);
+	CHECK(checkBox(form, "Target")->isChecked() && !checkBox(form, "Orbit")->isChecked() && !checkBox(form, "Target")->isHidden() && checkBox(form, "Orbit")->isHidden(), "the coordinates check the target");
+	checkBox(form, "Target")->click();
+	kind->setCurrentIndex(1);
+	kind->activated(1);
+	CHECK(!checkBox(form, "Orbit")->isChecked() && !checkBox(form, "Orbit")->isHidden() && kind->currentIndex() == 1, "without a position the kind is only chosen");
+	editor.loadTask("// @task Flat\n\nvar sequence = new Sequence(scheduler_task.name);\nsequence.start();\n", "Flat");
+	CHECK(kind->currentIndex() == 0 && !checkBox(form, "Target")->isHidden() && checkBox(form, "Orbit")->isHidden(), "the choice is not kept, a task without a position is shown by its coordinates");
+	CHECK(!editor.taskText().contains("coordinates") && !editor.taskText().contains("orbital"), "and the choice is not written:\n%s", u(editor.taskText()).constData());
+	checkBox(form, "Orbit")->click();
+	editor.loadTask("// @task M31\n// @target 00:42:44.3 +41:16:09\n\nvar sequence = new Sequence(scheduler_task.name);\nsequence.start();\n", "M31");
+	CHECK(kind->currentIndex() == 0 && checkBox(form, "Orbit")->isHidden(), "a task with a target is shown by its coordinates");
+	editor.loadTask(task, "12P/Pons-Brooks");
+	CHECK(kind->currentIndex() == 1 && checkBox(form, "Target")->isHidden() && !checkBox(form, "Orbit")->isHidden(), "and one with an orbit by its orbit");
+	checkBox(form, "Motion")->click();
+	CHECK(kind->currentIndex() == 0 && !checkBox(form, "Orbit")->isChecked(), "the motion checked shows the coordinates");
 	QString error;
 	SchedulerTaskForm plain;
 	CHECK(!plain.setHeader({ { "task", "A" }, { "target", "1 2" }, { "orbit", comet_line } }, &error) && error == "@orbit and @target are exclusive", "a header with both is refused: %s", u(error).constData());

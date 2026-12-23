@@ -130,6 +130,20 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 		[this]() { m_name->clear(); }
 	);
 
+	// the target by its coordinates or by its orbit, next to the name in the column of the second value,
+	// the rows of the other are hidden
+	m_position_kind = combo({ "coordinates", "orbital elements" });
+	m_position_kind->setObjectName("TaskField_position_kind");
+	m_position_kind->setToolTip("The target by its J2000 coordinates, with the motion of a moving object, or by the orbital elements\nof a comet or an asteroid from which the scheduler computes the position and the motion at every run");
+	m_position_kind->setFixedWidth(m_value_width);
+	connect(m_position_kind, QOverload<int>::of(&QComboBox::activated), this, &SchedulerTaskForm::choosePositionKind);
+	// some room between the name and the choice, the choice stays in its column
+	const int gap = 12;
+	m_name->setFixedWidth(m_value_width + m_join_width + 4 - gap);
+	QHBoxLayout *name_row = qobject_cast<QHBoxLayout*>(field("task")->rows.first()->layout());
+	name_row->insertSpacing(name_row->indexOf(m_name) + 1, gap);
+	name_row->insertWidget(name_row->indexOf(m_name) + 2, m_position_kind);
+
 	// @target
 	m_target_ra = new QLineEditSG(QLineEditSG::RA);
 	m_target_ra->setPlaceholderText("RA");
@@ -256,6 +270,7 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 		}
 		if (editor.value() != m_orbit->text().trimmed()) {
 			m_orbit->setText(editor.value());
+			m_orbit->setCursorPosition(0);
 			emit changed();
 			emitTargetChanged();
 		}
@@ -304,7 +319,12 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 		"scheduler_task.dec and the rates: the first goto of the steps goes there and Set Object Motion follows it.\n"
 		"It replaces the target and the motion.", { m_orbit, edit_orbit, nullptr, m_orbit_precise, m_orbit_exposure },
 		[this]() { return m_orbit->text().trimmed(); },
-		[this](const QString& value) { m_orbit->setText(value.trimmed()); return !value.trimmed().isEmpty(); },
+		[this](const QString& value) {
+			// the line from its start, the designation and the date of the perihelion
+			m_orbit->setText(value.trimmed());
+			m_orbit->setCursorPosition(0);
+			return !value.trimmed().isEmpty();
+		},
 		[this]() { m_orbit->clear(); }
 	);
 	// what Ain reads from the elements, or why it can not: from the left edge of the form to the right edge of
@@ -336,6 +356,7 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 	connect(field("target")->enable, &QCheckBox::toggled, this, [this](bool checked) {
 		if (!checked && !m_loading) field("motion")->enable->setChecked(false);
 	});
+	updatePositionKind();
 
 	// @priority
 	m_priority_class = combo({ "urgent", "high", "normal", "low", "hook" });
@@ -780,6 +801,44 @@ const SchedulerTaskForm::Field *SchedulerTaskForm::field(const QString& key) con
 	return nullptr;
 }
 
+void SchedulerTaskForm::choosePositionKind(int kind) {
+	// the checked keys of the other kind go to this one, their values are kept
+	bool orbit = kind == 1;
+	Field *target = field("target");
+	Field *motion = field("motion");
+	Field *orbit_field = field("orbit");
+	if (orbit && (target->enable->isChecked() || motion->enable->isChecked())) {
+		orbit_field->enable->setChecked(true);
+	} else if (!orbit && orbit_field->enable->isChecked()) {
+		orbit_field->enable->setChecked(false);
+		target->enable->setChecked(true);
+	}
+	m_position_kind->setCurrentIndex(kind);
+	updatePositionKind();
+}
+
+void SchedulerTaskForm::updatePositionKind() {
+	if (!m_position_kind) return;
+	Field *target = field("target");
+	Field *motion = field("motion");
+	Field *orbit = field("orbit");
+	if (!target || !motion || !orbit) return;
+	// the checked keys say the kind, without any the choice stays
+	if (orbit->enable->isChecked()) m_position_kind->setCurrentIndex(1);
+	else if (target->enable->isChecked() || motion->enable->isChecked()) m_position_kind->setCurrentIndex(0);
+	bool by_orbit = m_position_kind->currentIndex() == 1;
+	for (Field *f : { target, motion }) {
+		f->enable->setVisible(!by_orbit);
+		for (QWidget *row : f->rows) row->setVisible(!by_orbit);
+	}
+	orbit->enable->setVisible(by_orbit);
+	for (QWidget *row : orbit->rows) row->setVisible(by_orbit);
+	m_orbit_info->parentWidget()->setVisible(by_orbit);
+	m_position_kind->setEnabled(!m_readOnly);
+	// the rows just shown are laid out first
+	QTimer::singleShot(0, this, &SchedulerTaskForm::alignOrbitInfo);
+}
+
 void SchedulerTaskForm::updateEnabled() {
 	for (Field& field : m_fields) {
 		bool on = !m_readOnly && (field.enable == nullptr || field.enable->isChecked());
@@ -821,6 +880,7 @@ void SchedulerTaskForm::updateEnabled() {
 			if (next) next->setEnabled(next->isEnabled() && option->isChecked());
 		}
 	}
+	updatePositionKind();
 }
 
 void SchedulerTaskForm::reset() {
@@ -833,6 +893,8 @@ void SchedulerTaskForm::reset() {
 	m_order.clear();
 	m_loading = false;
 	m_had_position = false;
+	// the coordinates unless the task has an orbit, the choice is not kept
+	m_position_kind->setCurrentIndex(0);
 	updateEnabled();
 }
 
@@ -1086,6 +1148,7 @@ void SchedulerTaskForm::updateOrbitInfo() {
 	m_orbit_info->setStyleSheet(color.isValid() ? QString("color: %1;").arg(color.name()) : QString());
 	m_orbit_info->setVisible(true);
 	alignOrbitInfo();
+	QTimer::singleShot(0, this, &SchedulerTaskForm::alignOrbitInfo);
 }
 
 void SchedulerTaskForm::alignOrbitInfo() {

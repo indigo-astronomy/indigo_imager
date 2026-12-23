@@ -114,6 +114,9 @@ private:
 	void emitTargetChanged();
 	/* what the orbit is, or why the agent will refuse it */
 	void updateOrbitInfo();
+	/* the rows of the chosen kind of the position, the kind follows the checked keys */
+	void updatePositionKind();
+	void choosePositionKind(int kind);
 	void connectChanged(QWidget *widget);
 	Field *field(const QString& key);
 	const Field *field(const QString& key) const;
@@ -167,6 +170,8 @@ private:
 	QCheckBox *m_orbit_precise;
 	QDoubleSpinBox *m_orbit_exposure;
 	QLabel *m_orbit_info;
+	// the target by its coordinates, @target and @motion, or by its orbit, @orbit: the other rows are hidden
+	QComboBox *m_position_kind = nullptr;
 	QComboBox *m_window_kind;
 	QDateTimeEdit *m_window_start;
 	QDateTimeEdit *m_window_end;
