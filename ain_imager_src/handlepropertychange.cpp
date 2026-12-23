@@ -20,6 +20,7 @@
 #include "imagerwindow.h"
 #include "indigoclient.h"
 #include "propertycache.h"
+#include "mainthread.h"
 #include "conf.h"
 #include "widget_state.h"
 #include <balancebar.h>
@@ -4736,6 +4737,7 @@ void ImagerWindow::on_property_change(indigo_property* property, char *message) 
 
 void ImagerWindow::property_delete(indigo_property* property, char *message) {
 	Q_UNUSED(message);
+	in_main_thread(__FUNCTION__);
 	char selected_agent[INDIGO_VALUE_SIZE] = {0};
 	char selected_guider_agent[INDIGO_VALUE_SIZE] = {0};
 	char selected_mount_agent[INDIGO_VALUE_SIZE] = {0};

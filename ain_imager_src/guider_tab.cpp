@@ -1058,14 +1058,15 @@ void ImagerWindow::on_guider_agent_selected(int index) {
 	Q_UNUSED(index);
 	m_ra_correction_mode = GUIDER_CORRECTION_UNKNOWN;
 	m_dec_correction_mode = GUIDER_CORRECTION_UNKNOWN;
-	QtConcurrent::run([=]() {
-		// Clear controls
-		indigo_property *property = (indigo_property*)malloc(sizeof(indigo_property));
-		memset(property, 0, sizeof(indigo_property));
-		get_selected_guider_agent(property->device);
-		property_delete(property, nullptr);
-		free(property);
+	// the controls are cleared in the main thread, as for a deleted property, only the request of the
+	// properties of the new agent is sent from a worker
+	indigo_property *property = (indigo_property*)malloc(sizeof(indigo_property));
+	memset(property, 0, sizeof(indigo_property));
+	get_selected_guider_agent(property->device);
+	property_delete(property, nullptr);
+	free(property);
 
+	QtConcurrent::run([=]() {
 		indigo_enumerate_properties(nullptr, &INDIGO_ALL_PROPERTIES);
 	});
 }

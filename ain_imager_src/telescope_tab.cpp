@@ -1102,14 +1102,15 @@ void ImagerWindow::on_mount_joystick_selected(int index) {
 
 void ImagerWindow::on_mount_agent_selected(int index) {
 	Q_UNUSED(index);
-	QtConcurrent::run([=]() {
-		// Clear controls
-		indigo_property *property = (indigo_property*)malloc(sizeof(indigo_property));
-		memset(property, 0, sizeof(indigo_property));
-		get_selected_mount_agent(property->device);
-		property_delete(property, nullptr);
-		free(property);
+	// the controls are cleared in the main thread, as for a deleted property, only the request of the
+	// properties of the new agent is sent from a worker
+	indigo_property *property = (indigo_property*)malloc(sizeof(indigo_property));
+	memset(property, 0, sizeof(indigo_property));
+	get_selected_mount_agent(property->device);
+	property_delete(property, nullptr);
+	free(property);
 
+	QtConcurrent::run([=]() {
 		indigo_enumerate_properties(nullptr, &INDIGO_ALL_PROPERTIES);
 	});
 }

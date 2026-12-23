@@ -23,6 +23,7 @@
 #include <indigo/indigo_client.h>
 #include <indigo/indigo_service_discovery.h>
 #include "conf.h"
+#include "mainthread.h"
 #include <QNetworkInterface>
 #include <QHostInfo>
 
@@ -63,14 +64,18 @@ static bool hostResolvesToLocal(const QByteArray &rawHost) {
 }
 
 
+// the callbacks of the service discovery run in its thread, the model and the list of servers it feeds are changed
+// in the main thread; only the lookup of the host, which can wait for DNS, is done here
 void resolve_callback(const char *service_name, uint32_t interface_index, const char *host, int port) {
 	if (host != NULL) {
-		QServiceModel *model = NULL;
-		model = &QServiceModel::instance();
+		QServiceModel *model = &QServiceModel::instance();
 		indigo_debug("resolved service: %s on %s:%d\n", service_name, host, port);
-		if (model) {
-			model->addServicePreferLocalhost(QByteArray(service_name), interface_index, QByteArray(host), port);
-		}
+		QByteArray name(service_name);
+		QByteArray host_name(host);
+		bool is_local = (interface_index == 1) || hostResolvesToLocal(host_name); // interface_index 1 is loopback
+		QMetaObject::invokeMethod(model, [model, name, host_name, port, is_local]() {
+			model->addServicePreferLocalhost(name, is_local, host_name, port);
+		}, Qt::QueuedConnection);
 	}
 }
 
@@ -80,9 +85,10 @@ void discover_callback(indigo_service_discovery_event event, const char *service
 		indigo_resolve_service(service_name, interface_index, resolve_callback);
 	} else if (event == INDIGO_SERVICE_REMOVED) {
 		QServiceModel *model = &QServiceModel::instance();
-		if (model) {
-			model->removeServiceKeepLocalhost(QByteArray(service_name), interface_index);
-		}
+		QByteArray name(service_name);
+		QMetaObject::invokeMethod(model, [model, name, interface_index]() {
+			model->removeServiceKeepLocalhost(name, interface_index);
+		}, Qt::QueuedConnection);
 	}
 }
 
@@ -106,8 +112,8 @@ QServiceModel::~QServiceModel() {
 }
 
 
-void QServiceModel::addServicePreferLocalhost(QByteArray service_name, uint32_t interface_index, QByteArray host, int port) {
-	bool is_local = (interface_index == 1) || hostResolvesToLocal(host); // interface_index 1 is loopback
+void QServiceModel::addServicePreferLocalhost(QByteArray service_name, bool is_local, QByteArray host, int port) {
+	in_main_thread(__FUNCTION__);
 	if (is_local) {
 		int i = findService(service_name);
 		if (i != -1 && m_services.at(i)->host() != QByteArray("localhost")) {
@@ -121,6 +127,7 @@ void QServiceModel::addServicePreferLocalhost(QByteArray service_name, uint32_t 
 
 
 void QServiceModel::removeServiceKeepLocalhost(QByteArray service_name, uint32_t interface_index) {
+	in_main_thread(__FUNCTION__);
 	int i = findService(service_name);
 	if (i != -1) {
 		if (m_services.at(i)->host() == QByteArray("localhost")) {
@@ -318,6 +325,7 @@ QVariant QServiceModel::data(const QModelIndex &index, int role) const {
 
 
 void QServiceModel::onServiceAdded(QByteArray name, QByteArray host, int port) {
+	in_main_thread(__FUNCTION__);
 	QIndigoService* indigo_service = new QIndigoService(name, host, port, m_auto_connect, false);
 	QIndigoService* stored_service = nullptr;
 	int i = findService(name);
@@ -362,6 +370,7 @@ void QServiceModel::onServiceAdded(QByteArray name, QByteArray host, int port) {
 
 
 void QServiceModel::onServiceRemoved(QByteArray name) {
+	in_main_thread(__FUNCTION__);
 	indigo_debug("REMOVE SERVICE [%s]\n", name.constData());
 
 	int i = findService(name);

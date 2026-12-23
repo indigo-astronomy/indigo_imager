@@ -512,6 +512,7 @@ void ImagerWindow::create_imager_tab(QFrame *capture_frame) {
 
 	remote_files_row++;
 	m_download_progress = new QProgressBar();
+	m_download_progress->setObjectName("CaptureDownloadProgress");
 	remote_files_frame_layout->addWidget(m_download_progress, remote_files_row, 0, 1, 4);
 	m_download_progress->setMaximum(1);
 	m_download_progress->setValue(0);
@@ -671,15 +672,16 @@ void ImagerWindow::on_pause(bool clicked) {
 
 void ImagerWindow::on_agent_selected(int index) {
 	Q_UNUSED(index);
-	QtConcurrent::run([=]() {
-		// Clear controls
-		indigo_property *property = (indigo_property*)malloc(sizeof(indigo_property));
-		memset(property, 0, sizeof(indigo_property));
-		get_selected_imager_agent(property->device);
-		property_delete(property, nullptr);
-		properties.remove(property);
-		free(property);
+	// the controls are cleared in the main thread, as for a deleted property, only the request of the
+	// properties of the new agent is sent from a worker
+	indigo_property *property = (indigo_property*)malloc(sizeof(indigo_property));
+	memset(property, 0, sizeof(indigo_property));
+	get_selected_imager_agent(property->device);
+	property_delete(property, nullptr);
+	properties.remove(property);
+	free(property);
 
+	QtConcurrent::run([=]() {
 		// populate them again with the new values
 		// use cache instead of enumeration request
 		/*
@@ -1031,11 +1033,11 @@ void ImagerWindow::sync_remote_files() {
 		m_download_progress->setValue(0);
 		m_download_progress->setFormat("Downloading %v of %m images...");
 		window_log(message, INDIGO_OK_STATE);
+		// the list is changed in the main thread, Cancel clears it, the worker gets the names
+		QByteArray agent(selected_agent);
+		QByteArray next_file = m_files_to_download.at(0).toUtf8();
 		QtConcurrent::run([=]() {
-			char agent[INDIGO_VALUE_SIZE];
-			get_selected_imager_agent(agent);
-			QString next_file = m_files_to_download.at(0);
-			request_file_download(agent, next_file.toUtf8().constData());
+			request_file_download(agent.constData(), next_file.constData());
 		});
 	} else {
 		m_download_progress->setRange(0, 1);
@@ -1072,15 +1074,15 @@ void ImagerWindow::remove_synced_remote_files() {
 		int file_num = m_files_to_remove.length();
 		snprintf(message, sizeof(message), "Removing %d downloaded images from server", file_num);
 		window_log(message, INDIGO_OK_STATE);
+		// the worker gets the names, the list is changed only in the main thread
+		QByteArray agent(selected_agent);
+		QStringList files = m_files_to_remove;
+		m_files_to_remove.clear();
 		QtConcurrent::run([=]() {
-			for (int i = 0; i < file_num; i++) {
-				static char agent[INDIGO_NAME_SIZE];
-				get_selected_imager_agent(agent);
-				QString next_file = m_files_to_remove.at(i);
+			for (const QString &next_file : files) {
 				indigo_debug("Remove:  %s", next_file.toUtf8().constData());
-				request_file_remove(agent, next_file.toUtf8().constData());
+				request_file_remove(agent.constData(), next_file.toUtf8().constData());
 			}
-			m_files_to_remove.clear();
 		});
 	} else {
 		window_log("No downloaded images to remove");

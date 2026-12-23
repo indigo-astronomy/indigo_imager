@@ -20,7 +20,7 @@ QT_LIBS := $(shell pkg-config --libs Qt5Widgets)
 AIN_INCLUDES := -I$(ROOT_DIR)/ain_imager_src -I$(ROOT_DIR)/common_src -I$(INDIGO_ROOT)/indigo_libs -I$(ROOT_DIR)/external -I$(ROOT_DIR)/external/libraw -I$(ROOT_DIR)/external/lz4 -I$(ROOT_DIR)/external/libjpeg -I$(ROOT_DIR)/object_data
 
 HELPERS := $(BUILD_DIR)/ain_harness.so $(BUILD_DIR)/conf_offset
-UNIT_TESTS := $(BUILD_DIR)/wcs_file_test $(BUILD_DIR)/download_name_test $(BUILD_DIR)/scheduler_task_test $(BUILD_DIR)/image_pipeline_test
+UNIT_TESTS := $(BUILD_DIR)/wcs_file_test $(BUILD_DIR)/download_name_test $(BUILD_DIR)/scheduler_task_test $(BUILD_DIR)/image_pipeline_test $(BUILD_DIR)/service_model_test
 
 QTCORE_FLAGS := $(shell pkg-config --cflags Qt5Core)
 QTCORE_LIBS := $(shell pkg-config --libs Qt5Core)
@@ -60,6 +60,14 @@ $(BUILD_DIR)/image_pipeline_test: $(IMAGE_PIPELINE_SOURCES)
 	@mkdir -p $(BUILD_DIR)/image_pipeline
 	cd $(BUILD_DIR)/image_pipeline && qmake $(abspath unit/image_pipeline/image_pipeline_test.pro) && $(MAKE)
 	cp $(BUILD_DIR)/image_pipeline/image_pipeline_test $@
+
+# the service model test links the service discovery of ain_imager with stubs of INDIGO and is built with qmake
+SERVICE_MODEL_SOURCES := $(wildcard unit/service_model/*) $(ROOT_DIR)/ain_imager_src/qservicemodel.cpp $(ROOT_DIR)/ain_imager_src/qservicemodel.h $(ROOT_DIR)/ain_imager_src/qindigoservice.cpp $(ROOT_DIR)/ain_imager_src/qindigoservice.h $(ROOT_DIR)/ain_imager_src/mainthread.h
+
+$(BUILD_DIR)/service_model_test: $(SERVICE_MODEL_SOURCES)
+	@mkdir -p $(BUILD_DIR)/service_model
+	cd $(BUILD_DIR)/service_model && qmake $(abspath unit/service_model/service_model_test.pro) && $(MAKE)
+	cp $(BUILD_DIR)/service_model/service_model_test $@
 
 test-unit: $(UNIT_TESTS)
 	@for test in $(UNIT_TESTS); do echo "=== $$(basename $$test)"; $$test || exit 1; done

@@ -35,6 +35,7 @@ void ImagerWindow::create_sequence_tab(QFrame *sequence_frame) {
 	int row = 0;
 
 	m_agent_scripting_select = new QComboBox();
+	m_agent_scripting_select->setObjectName("SequenceAgentSelect");
 	sequence_frame_layout->addWidget(m_agent_scripting_select, row, 0, 1, 4);
 	connect(m_agent_scripting_select, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ImagerWindow::on_scripting_agent_selected);
 
@@ -150,14 +151,15 @@ void ImagerWindow::create_sequence_tab(QFrame *sequence_frame) {
 
 void ImagerWindow::on_scripting_agent_selected(int index) {
 	Q_UNUSED(index);
-	QtConcurrent::run([=]() {
-		// Clear controls
-		indigo_property *property = (indigo_property*)malloc(sizeof(indigo_property));
-		memset(property, 0, sizeof(indigo_property));
-		get_selected_scripting_agent(property->device);
-		property_delete(property, nullptr);
-		free(property);
+	// the controls are cleared in the main thread, as for a deleted property, only the request of the
+	// properties of the new agent is sent from a worker
+	indigo_property *property = (indigo_property*)malloc(sizeof(indigo_property));
+	memset(property, 0, sizeof(indigo_property));
+	get_selected_scripting_agent(property->device);
+	property_delete(property, nullptr);
+	free(property);
 
+	QtConcurrent::run([=]() {
 		indigo_enumerate_properties(nullptr, &INDIGO_ALL_PROPERTIES);
 	});
 }

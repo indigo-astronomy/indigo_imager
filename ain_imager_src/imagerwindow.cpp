@@ -1282,10 +1282,10 @@ void ImagerWindow::on_create_preview(indigo_property *property, indigo_item *ite
 					if (saved) {
 						if (!conf.keep_images_on_server) {
 							snprintf(message, sizeof(message), "%s Image saved as '%s' and removed remotely", DOWNLOAD_REMOVE_INDICATOR, file_name);
+							QByteArray agent(selected_agent);
+							QByteArray remote_file = remote_name.toUtf8();
 							QtConcurrent::run([=]() {
-								char agent[INDIGO_VALUE_SIZE];
-								get_selected_imager_agent(agent);
-								request_file_remove(agent, remote_name.toUtf8().constData());
+								request_file_remove(agent.constData(), remote_file.constData());
 							});
 						} else {
 							snprintf(message, sizeof(message), "%s Image saved as '%s' and kept remotely", DOWNLOAD_INDICATOR, file_name);
@@ -1301,11 +1301,11 @@ void ImagerWindow::on_create_preview(indigo_property *property, indigo_item *ite
 					set_widget_state(m_sync_files_button, INDIGO_BUSY_STATE);
 					m_download_progress->setValue(m_download_progress->value() + 1);
 					m_download_progress->setFormat("Downloading %v of %m images...");
+					// the list is changed in the main thread, Cancel clears it, the worker gets the names
+					QByteArray agent(selected_agent);
+					QByteArray next_file = m_files_to_download.at(0).toUtf8();
 					QtConcurrent::run([=]() {
-						char agent[INDIGO_VALUE_SIZE];
-						get_selected_imager_agent(agent);
-						QString next_file = m_files_to_download.at(0);
-						request_file_download(agent, next_file.toUtf8().constData());
+						request_file_download(agent.constData(), next_file.constData());
 					});
 				} else {
 					m_sync_files_button->setText("Download images");

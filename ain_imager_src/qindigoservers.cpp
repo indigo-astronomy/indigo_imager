@@ -31,6 +31,7 @@ QIndigoServers::QIndigoServers(QWidget *parent): QDialog(parent)
 	setWindowTitle("Available Services");
 
 	m_server_list = new QListWidget;
+	m_server_list->setObjectName("ServerList");
 	m_view_box = new QWidget();
 	m_button_box = new QDialogButtonBox;
 	m_service_line = new QLineEdit;

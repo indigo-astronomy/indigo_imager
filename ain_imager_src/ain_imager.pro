@@ -108,6 +108,7 @@ HEADERS += \
 	$$PWD/qindigoservice.h \
 	$$PWD/indigoclient.h \
 	$$PWD/propertycache.h \
+	$$PWD/mainthread.h \
 	$$PWD/customobject.h \
 	$$PWD/customobjectmodel.h \
 	$$PWD/qaddcustomobject.h \

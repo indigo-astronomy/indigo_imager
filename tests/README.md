@@ -37,6 +37,7 @@ run, which also happens if a real session solves at the same time.
 | `45_image_save` | the dots of where a captured image is kept; downloads kept on or removed from the server, also from the subfolders of the Imager Agent into the same subfolders of the date folder; a paused batch keeps its buttons and ends with all its frames after Resume | |
 | `46_batch_last_frame` | the last frame of a batch is saved when its image comes after the batch ended, a frame in the middle when its image comes after the next exposure started, also in a sequence; a preview after a batch is not saved; a proxy (`fake/late_image_proxy.py`) delivers the images late every time | |
 | `47_capture_tab` | Capture tab: the camera, the wheel, the frame size and type, the filter and the cooler reach the Imager Agent, so do the image format, the region of interest, the delay and the count of a batch, the dithering of the Dithering tab (also of the Guider Agent), the gain, the offset and a refused binning of the Camera tab; the changes of the agents reach the tab; Abort ends a batch, Server cleanup removes the downloaded frames | |
+| `48_worker_threads` | the work AIN hands to its threads leaves the tabs and the lists of files to the main thread: every agent of the tabs switched back and forth between two servers, the server of the selected agents going away, Cancel of a download right after its start and while the files come, a cleanup started twice; AIN logs a change of its tabs outside the main thread | |
 | `50_solve_platesolver` | a real solve matches the WCS in the image header | image, solver indexes |
 | `60_solver_busy` | no switch during a real solve, it works after aborting | image, 421x indexes |
 | `65_guider` | Guide tab: the camera, the guider and every setting of the tab reach the Guider Agent, the changes of the agent reach the tab, the settings of each correction mode, preview, calibration and guiding with the buttons and the plots | |
@@ -79,6 +80,9 @@ See `COVERAGE.md` for which parts of AIN the tests cover, and `make coverage` to
 - `unit/wcs_file_test.cpp` checks the .wcs header of `ain_platesolver`: its FITS format and its
   orientation against the coordinates the application shows under the mouse, for every rotation and
   both parities.
+- `unit/service_model/` checks the service discovery: the callbacks of Avahi or Bonjour, called from a thread of their
+  own, change the list of the servers in the main thread, a server of this computer is kept as localhost. The discovery
+  and the connections of INDIGO are stubs; the discovery can not run in the network namespace of the cases.
 - `fake/fake_indigo_server.py` produces the failures a real server can not be made to produce.
 - `fake/send_script.py` runs a script in the Scripting Agent.
 
