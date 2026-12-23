@@ -43,7 +43,8 @@ die() {
 
 [ -x "$AIN_BIN" ] || die "no ain_imager at $AIN_BIN, build it first"
 [ -x "$INDIGO_ROOT/build/bin/indigo_server" ] || die "no INDIGO build in $INDIGO_ROOT, set INDIGO_ROOT"
-[ -f "$BUILD_DIR/ain_harness.so" ] && [ -x "$BUILD_DIR/conf_offset" ] || die "test helpers are not built, run make in $TESTS_DIR"
+# helpers older than their sources fail checks that the application passes
+make -s -C "$TESTS_DIR" all INDIGO_ROOT="$INDIGO_ROOT" >&2 || die "can not build the test helpers in $TESTS_DIR"
 # without an isolated network AIN would discover and change real servers
 unshare -rn true 2>/dev/null || die "can not create a network namespace: unshare -rn is required"
 
