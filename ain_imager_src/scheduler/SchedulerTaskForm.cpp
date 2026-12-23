@@ -179,8 +179,10 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 			}
 		});
 	}
-	addField("target", "Target", "J2000 coordinates, RA in hours and Dec in degrees.\nThe body uses them as scheduler_task.ra and scheduler_task.dec: the first goto of the steps goes to them.", { m_target_ra, m_target_dec, find, nullptr, m_precise_goto, m_precise_exposure },
+	addField("target", "Target", "J2000 coordinates, RA in hours and Dec in degrees.\nThe body uses them as scheduler_task.ra and scheduler_task.dec: the first goto of the steps goes to them.\nIt is added when there is none, and removed when the target is unchecked.", { m_target_ra, m_target_dec, find, nullptr, m_precise_goto, m_precise_exposure },
 		[this]() {
+			// without both coordinates there is no target, not one at 0 0
+			if (m_target_ra->text().trimmed().isEmpty() || m_target_dec->text().trimmed().isEmpty()) return QString();
 			return SexagesimalConverter::doubleToString(m_target_ra->value(), 2) + " " + SexagesimalConverter::doubleToString(m_target_dec->value(), 2, true);
 		},
 		[this](const QString& value) {
@@ -212,7 +214,7 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 	};
 	connect(motion_unit, QOverload<int>::of(&QComboBox::currentIndexChanged), this, motion_range);
 	motion_range();
-	addField("motion", "Motion", "The motion of a comet or an asteroid from an ephemeris (JPL Horizons, MPC): the RA rate on the sky,\ndRA*cos(dec), and the Dec rate, at most 3600 arcsec/s. It needs the target.\nThe step Set Object Motion applies it: it is added after the first goto of the steps and removed when the motion is unchecked.\nThe body uses them as scheduler_task.ra_rate, scheduler_task.dec_rate and scheduler_task.rate_unit.", { motion_ra, motion_dec, nullptr, new QLabel("unit"), motion_unit },
+	addField("motion", "Motion", "The motion of a comet or an asteroid from an ephemeris (JPL Horizons, MPC): the RA rate on the sky,\ndRA*cos(dec), and the Dec rate, at most 3600 arcsec/s. It needs the target and checks it.\nThe step Set Object Motion applies it: it is added after the first goto of the steps and removed when the motion or the target is unchecked.\nThe body uses them as scheduler_task.ra_rate, scheduler_task.dec_rate and scheduler_task.rate_unit.", { motion_ra, motion_dec, nullptr, new QLabel("unit"), motion_unit },
 		[motion_ra, motion_dec, motion_unit]() {
 			// without an exponent, the agent does not read it
 			return QString::number(motion_ra->value(), 'f', QLocale::FloatingPointShortest) + " " +
@@ -305,6 +307,13 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 	exclusive("orbit", { "target", "motion" });
 	exclusive("target", { "orbit" });
 	exclusive("motion", { "orbit" });
+	// the scheduler refuses @motion without @target: the motion checks the target, without the target it goes
+	connect(field("motion")->enable, &QCheckBox::toggled, this, [this](bool checked) {
+		if (checked && !m_loading) field("target")->enable->setChecked(true);
+	});
+	connect(field("target")->enable, &QCheckBox::toggled, this, [this](bool checked) {
+		if (!checked && !m_loading) field("motion")->enable->setChecked(false);
+	});
 
 	// @priority
 	m_priority_class = combo({ "urgent", "high", "normal", "low", "hook" });
@@ -801,6 +810,7 @@ void SchedulerTaskForm::reset() {
 	m_loaded.clear();
 	m_order.clear();
 	m_loading = false;
+	m_had_position = false;
 	updateEnabled();
 }
 
@@ -808,6 +818,21 @@ void SchedulerTaskForm::keepHookKeys() {
 	m_kept.clear();
 	m_kept_order.clear();
 	m_kept_level = -1;
+	m_kept_values.clear();
+	m_kept_ra = m_target_ra->text();
+	m_kept_dec = m_target_dec->text();
+	QStringList written;
+	for (const auto& entry : header()) written.append(entry.first);
+	for (const Field& f : m_fields) {
+		if (!f.enable) continue;
+		KeptKey kept;
+		kept.key = f.key;
+		kept.value = f.format();
+		kept.checked = f.enable->isChecked() && !written.contains(f.key) && !(isHook() && hookRejectedKeys().contains(f.key));
+		kept.loaded = m_loaded.contains(f.key);
+		if (kept.loaded) kept.loaded_value = m_loaded.value(f.key);
+		m_kept_values.append(kept);
+	}
 	if (!isHook()) {
 		return;
 	}
@@ -831,6 +856,7 @@ bool SchedulerTaskForm::setHeader(const QList<QPair<QString, QString>>& header, 
 		m_kept.clear();
 		m_kept_order.clear();
 		m_kept_level = -1;
+		m_kept_values.clear();
 	}
 	reset();
 	m_loading = true;
@@ -893,8 +919,32 @@ bool SchedulerTaskForm::setHeader(const QList<QPair<QString, QString>>& header, 
 		}
 		m_loading = false;
 	}
+	if (restoreKept) restoreValues();
+	m_had_position = hasPosition();
 	updateEnabled();
 	return true;
+}
+
+void SchedulerTaskForm::restoreValues() {
+	// a position written in the text replaces the one that was not complete
+	static const QStringList position_keys = { "target", "motion", "orbit" };
+	bool has_position_key = false;
+	for (const QString& key : position_keys) has_position_key |= field(key)->enable->isChecked();
+	m_loading = true;
+	for (const KeptKey& kept : m_kept_values) {
+		Field *f = field(kept.key);
+		if (f->enable->isChecked()) continue;
+		if (kept.key == "target") {
+			// as typed, one of them may be empty
+			m_target_ra->setText(m_kept_ra);
+			m_target_dec->setText(m_kept_dec);
+		} else if (!kept.value.isEmpty() && kept.value != f->format() && !f->parse(kept.value)) {
+			f->reset();
+		}
+		if (kept.loaded) m_loaded[kept.key] = kept.loaded_value;
+		if (kept.checked && !(has_position_key && position_keys.contains(kept.key))) f->enable->setChecked(true);
+	}
+	m_loading = false;
 }
 
 QList<QPair<QString, QString>> SchedulerTaskForm::header() const {
@@ -908,6 +958,8 @@ QList<QPair<QString, QString>> SchedulerTaskForm::header() const {
 		if (hook && hookRejectedKeys().contains(key)) continue;
 		const Field *f = field(key);
 		if (f == nullptr || (f->enable && !f->enable->isChecked())) continue;
+		// the motion waits for the coordinates of its target, as the target does
+		if (key == "motion" && hasTarget() && !hasTargetCoordinates()) continue;
 		QString value = f->format();
 		if (m_loaded.contains(key) && m_loaded[key].second == value) {
 			value = m_loaded[key].first;
@@ -927,7 +979,12 @@ void SchedulerTaskForm::setTaskName(const QString& name) {
 }
 
 void SchedulerTaskForm::emitTargetChanged() {
-	if (!m_loading && hasPosition()) {
+	if (m_loading) {
+		return;
+	}
+	bool had_position = m_had_position;
+	m_had_position = hasPosition();
+	if (m_had_position || had_position) {
 		emit targetChanged();
 	}
 }
@@ -970,6 +1027,10 @@ bool SchedulerTaskForm::hasOrbit() const {
 
 bool SchedulerTaskForm::hasPosition() const {
 	return hasTargetCoordinates() || hasOrbit();
+}
+
+bool SchedulerTaskForm::positionMissing() const {
+	return (hasTarget() || field("orbit")->enable->isChecked()) && !hasPosition();
 }
 
 bool SchedulerTaskForm::hasRates() const {

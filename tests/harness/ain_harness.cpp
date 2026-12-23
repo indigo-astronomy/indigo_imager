@@ -461,7 +461,11 @@ static void run(const QString &line) {
 			QAbstractButton *button = qobject_cast<QAbstractButton *>(widget);
 			if (button && in_scheduler(button) && (bare(button->text()) == arg || button->toolTip() == arg)) matches.append(button);
 		}
-		std::stable_sort(matches.begin(), matches.end(), [](QAbstractButton *a, QAbstractButton *b) { return a->isVisible() > b->isVisible(); });
+		// of two on the same page the enabled one: the target and the orbit both have "precise"
+		std::stable_sort(matches.begin(), matches.end(), [](QAbstractButton *a, QAbstractButton *b) {
+			if (a->isVisible() != b->isVisible()) return a->isVisible();
+			return a->isEnabled() && !b->isEnabled();
+		});
 		for (QAbstractButton *button : matches) {
 			{
 				if (!button->isEnabled()) out("DISABLED " + arg);

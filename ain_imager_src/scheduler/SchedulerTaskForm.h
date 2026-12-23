@@ -63,6 +63,8 @@ public:
 	bool hasOrbit() const;
 	/* the body has scheduler_task.ra and dec: a target with coordinates or an orbit */
 	bool hasPosition() const;
+	/* the target is checked without its coordinates, or the orbit without its elements */
+	bool positionMissing() const;
 	/* the body has the rates: a motion or an orbit */
 	bool hasRates() const;
 	/* @priority hook: the task runs only as a hook */
@@ -80,7 +82,8 @@ public:
 
 signals:
 	void changed();
-	/* the target or the kind of its goto was changed by the user, and the target is set */
+	/* the target, the orbit or the kind of the goto was changed by the user, or the task has no
+	   position any more: hasPosition() tells which */
 	void targetChanged();
 	/* the motion was checked, unchecked or edited by the user */
 	void motionChanged();
@@ -106,6 +109,8 @@ private:
 	void addField(const QString& key, const QString& label, const QString& tooltip, QList<QWidget*> widgets,
 		std::function<QString()> format, std::function<bool(const QString&)> parse, std::function<void()> reset);
 	void updateEnabled();
+	/* the fields that are not in the text get the values they had before it */
+	void restoreValues();
 	void emitTargetChanged();
 	/* what the orbit is, or why the agent will refuse it */
 	void updateOrbitInfo();
@@ -126,6 +131,8 @@ private:
 	bool m_loading = false;
 	bool m_target_edited = false;
 	bool m_orbit_edited = false;
+	// the task had a position at the last change, to tell when it is gone
+	bool m_had_position = false;
 
 	// the loaded value of a key and how the form formats it, to write unchanged values back as loaded
 	QMap<QString, QPair<QString, QString>> m_loaded;
@@ -143,6 +150,11 @@ private:
 	QList<KeptKey> m_kept;
 	QStringList m_kept_order;
 	int m_kept_level = -1;
+	// the values of all fields, saved by keepHookKeys() too: the text has only the checked ones. Checked are
+	// those not written although they are checked, as a target without coordinates and its motion
+	QList<KeptKey> m_kept_values;
+	QString m_kept_ra;
+	QString m_kept_dec;
 
 	QLineEdit *m_name;
 	QComboBox *m_priority_class;

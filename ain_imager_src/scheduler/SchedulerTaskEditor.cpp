@@ -199,6 +199,7 @@ SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 	m_apply_button->setStyleSheet(button_style);
 	m_apply_button->setToolTip("Store the task in the scheduler: the stored task it was opened from, or the one with its name, is updated\nand keeps its state and counters; otherwise it is added as a new task");
 	connect(m_apply_button, &QPushButton::clicked, this, [this]() {
+		if (warnPositionMissing(true)) return;
 		m_submitted_text = taskText();
 		m_submitted_stored = true;
 		setStatus(QString());
@@ -210,6 +211,7 @@ SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 	m_urgent_button->setStyleSheet(button_style);
 	m_urgent_button->setToolTip("Run this task once as urgent: it interrupts the running task as soon as its own constraints hold.\nIt is not stored and is removed after its run.");
 	connect(m_urgent_button, &QPushButton::clicked, this, [this]() {
+		if (warnPositionMissing(true)) return;
 		if (QMessageBox::question(this, "Submit urgent task",
 			"The urgent task interrupts the running task as soon as its constraints hold.\n\nSubmit it?") == QMessageBox::Yes) {
 			m_submitted_text = taskText();
@@ -261,6 +263,10 @@ SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 	m_body = new IndigoSequence();
 	m_body->setTaskMode(true);
 	connect(m_form, &SchedulerTaskForm::targetChanged, this, [this]() {
+		if (!m_form->hasPosition()) {
+			removeTargetFromSteps();
+			return;
+		}
 		applyTargetToSteps();
 		// a motion set before the target waits for the goto, an orbit has its motion
 		if (m_form->hasRates()) applyMotionToSteps(false);
@@ -312,6 +318,7 @@ void SchedulerTaskEditor::onPageChanged() {
 		if (!m_text_mode) {
 			m_form->keepHookKeys();
 			m_text->setPlainText(taskText());
+			warnPositionMissing(false);
 			m_text_mode = true;
 		}
 	} else if (m_text_mode) {
@@ -348,6 +355,17 @@ void SchedulerTaskEditor::updateHeaderCard() {
 	m_body->setHeaderCard(name, details, "The scheduling of the task, double click to edit it");
 }
 
+bool SchedulerTaskEditor::warnPositionMissing(bool refused) {
+	if (!isVisualMode() || !m_form->positionMissing()) {
+		return false;
+	}
+	bool target = m_form->hasTarget();
+	QString reason = target ? "The target is checked but has no coordinates" : "The orbit is checked but has no elements";
+	setStatus(target ? "Target not set" : "Orbit not set", refused ? StatusAlert : StatusWarning,
+		reason + (refused ? ", the task is not submitted" : ", it is not written in the task"));
+	return true;
+}
+
 bool SchedulerTaskEditor::isVisualMode() const {
 	return !m_text_mode;
 }
@@ -367,6 +385,7 @@ bool SchedulerTaskEditor::isModified() const {
 }
 
 bool SchedulerTaskEditor::showVisual(const QString& text, QString *error, QWidget *page, bool keepHookKeys) {
+	m_steps_with_target.clear();
 	SchedulerTask task = SchedulerTask::fromText(text);
 	// a comment alone on its line is kept with the step after it, any other is code the steps can not show
 	if (!m_form->setHeader(task.header(), error, keepHookKeys)) {
@@ -406,15 +425,78 @@ static FunctionCall *first_goto(QVector<FunctionCall>& calls) {
 }
 
 void SchedulerTaskEditor::showGotoOfSteps() {
+	if (!m_steps_with_target.isEmpty()) {
+		// the goto waits for the target, the form keeps its kind
+		return;
+	}
 	QVector<FunctionCall> calls = m_body->functionCallsFromView();
 	FunctionCall *call = first_goto(calls);
+	if (!call && m_form->positionMissing()) {
+		// the goto is added with the coordinates, of the kind chosen in the form
+		return;
+	}
 	bool precise = call && call->functionName == SC_PRECISE_GOTO && !call->parameters.isEmpty();
 	m_form->setGoto(precise, precise ? call->parameters.first().toDouble() : m_form->preciseExposure());
+}
+
+// a step that follows the motion of the task
+static bool is_task_motion(const FunctionCall& call) {
+	return call.functionName == SC_SET_OBJECT_MOTION && call.parameters.contains(TASK_MOTION_RA);
+}
+
+// a goto to the target of the task that runs, or a step that follows its motion
+static bool needs_task_position(const FunctionCall& call) {
+	bool is_goto = call.functionName == SC_SLEW || call.functionName == SC_PRECISE_GOTO;
+	return is_task_motion(call) || (is_goto && !call.omitted && call.parameters.contains(TASK_TARGET_RA));
+}
+
+// removes the steps that match, their comments stay with the step after them
+static bool remove_steps(QVector<FunctionCall>& calls, bool (*matches)(const FunctionCall&)) {
+	bool removed = false;
+	for (int i = 0; i < calls.size(); i++) {
+		if (matches(calls[i])) {
+			QStringList comments = calls[i].comments;
+			calls.remove(i);
+			if (!comments.isEmpty()) {
+				if (i == calls.size()) {
+					FunctionCall end;
+					end.omitted = false;
+					calls.append(end);
+				}
+				calls[i].comments = comments + calls[i].comments;
+			}
+			i--;
+			removed = true;
+		} else if (remove_steps(calls[i].nestedCalls, matches)) {
+			removed = true;
+		}
+	}
+	return removed;
+}
+
+void SchedulerTaskEditor::removeTargetFromSteps() {
+	QVector<FunctionCall> calls = m_body->functionCallsFromView();
+	const QVector<FunctionCall> before = calls;
+	if (!remove_steps(calls, needs_task_position)) {
+		return;
+	}
+	m_body->viewFromFunctionCalls(calls);
+	m_steps_with_target = before;
+	m_script_without_target = m_body->makeScriptFromView();
+	setStatus("Goto removed", StatusOk, "The goto to the target removed from the steps, the task has no target");
+	updateButtons();
 }
 
 void SchedulerTaskEditor::applyTargetToSteps() {
 	// the first goto goes to the task target, a new one is the first step
 	QVector<FunctionCall> calls = m_body->functionCallsFromView();
+	bool restored = !m_steps_with_target.isEmpty() && m_body->makeScriptFromView() == m_script_without_target;
+	if (restored) {
+		// the steps were not edited since the target was unchecked, its goto is back at its place
+		calls = m_steps_with_target;
+		if (!m_form->hasRates()) remove_steps(calls, is_task_motion);
+	}
+	m_steps_with_target.clear();
 	FunctionCall *call = first_goto(calls);
 	FunctionCall target_goto;
 	target_goto.omitted = false;
@@ -427,7 +509,7 @@ void SchedulerTaskEditor::applyTargetToSteps() {
 		target_goto.parameters = QStringList() << TASK_TARGET_RA << TASK_TARGET_DEC;
 	}
 	if (call) {
-		if (call->functionName == target_goto.functionName && call->parameters == target_goto.parameters) {
+		if (!restored && call->functionName == target_goto.functionName && call->parameters == target_goto.parameters) {
 			return;
 		}
 		call->functionName = target_goto.functionName;
@@ -437,7 +519,9 @@ void SchedulerTaskEditor::applyTargetToSteps() {
 		calls.insert(calls.isEmpty() ? 0 : 1, target_goto);
 	}
 	m_body->viewFromFunctionCalls(calls);
-	if (call) {
+	if (restored) {
+		setStatus("Goto added", StatusOk, "The goto to the target is back in the steps");
+	} else if (call) {
 		setStatus("Goto updated", StatusOk, "The first goto now goes to the target");
 	} else {
 		bool precise = m_form->preciseGoto();
@@ -483,35 +567,11 @@ static bool insert_after_goto(QVector<FunctionCall>& calls, const FunctionCall& 
 	return false;
 }
 
-// removes the steps that follow the motion of the task, their comments stay with the step after them
-static bool remove_task_motion(QVector<FunctionCall>& calls) {
-	bool removed = false;
-	for (int i = 0; i < calls.size(); i++) {
-		if (calls[i].functionName == SC_SET_OBJECT_MOTION && calls[i].parameters.contains(TASK_MOTION_RA)) {
-			QStringList comments = calls[i].comments;
-			calls.remove(i);
-			if (!comments.isEmpty()) {
-				if (i == calls.size()) {
-					FunctionCall end;
-					end.omitted = false;
-					calls.append(end);
-				}
-				calls[i].comments = comments + calls[i].comments;
-			}
-			i--;
-			removed = true;
-		} else if (remove_task_motion(calls[i].nestedCalls)) {
-			removed = true;
-		}
-	}
-	return removed;
-}
-
 void SchedulerTaskEditor::applyMotionToSteps(bool followMotion) {
 	if (!m_form->hasRates()) {
 		// without @motion or @orbit the rates of the task are not defined and the step would fail
 		QVector<FunctionCall> calls = m_body->functionCallsFromView();
-		if (remove_task_motion(calls)) {
+		if (remove_steps(calls, is_task_motion)) {
 			m_body->viewFromFunctionCalls(calls);
 			setStatus("Motion removed", StatusOk, "Set Object Motion removed from the steps, the task has no motion");
 			updateButtons();
@@ -585,6 +645,7 @@ void SchedulerTaskEditor::loadTask(const QString& text, const QString& serverNam
 
 void SchedulerTaskEditor::newTask() {
 	m_server_name.clear();
+	m_steps_with_target.clear();
 	m_form->reset();
 	m_form->setTaskName("New task");
 	updateHeaderCard();

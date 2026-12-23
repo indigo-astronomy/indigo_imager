@@ -613,7 +613,7 @@ static void testOrbit() {
 	CHECK(SchedulerTask::fromText(editor.taskText()).body().contains("sequence.precise_goto(1, scheduler_task.ra, scheduler_task.dec);"), "and is then a precise goto:\n%s", u(editor.taskText()).constData());
 	checkBox(form, "Orbit")->click();
 	body = SchedulerTask::fromText(editor.taskText()).body();
-	CHECK(!body.contains("set_object_motion") && body.contains("precise_goto"), "unchecked the motion is removed, the goto stays:\n%s", u(editor.taskText()).constData());
+	CHECK(!body.contains("set_object_motion") && !body.contains("precise_goto"), "unchecked the motion and the goto are removed:\n%s", u(editor.taskText()).constData());
 }
 
 /* the motion of the Scheduling page and its step */
@@ -666,8 +666,9 @@ static void testMotionStep() {
 	CHECK(body().contains("sequence.slew(scheduler_task.ra, scheduler_task.dec);\n" + step + "sequence.capture_batch"), "the goto is added with the motion:\n%s", u(body()).constData());
 	editor.loadTask(QString(plain).remove("// @target 10:00:00.00 +20:00:00.00\n"), "A");
 	motion->click();
+	CHECK(checkBox(form, "Target")->isChecked(), "the motion checks the target it needs");
 	CHECK(!body().contains("set_object_motion"), "no step before the target is set");
-	checkBox(form, "Target")->click();
+	CHECK(!SchedulerTask::fromText(editor.taskText()).has("target"), "a target without coordinates is not written");
 	for (QLineEditSG *edit : form->findChildren<QLineEditSG*>()) {
 		edit->setText(edit->sgMode() == QLineEditSG::RA ? "10:00:00" : "+20:00:00");
 		emit edit->textEdited(edit->text());
@@ -721,6 +722,162 @@ static void testMotionStep() {
 		const QString text = editor.taskText();
 		editor.loadTask(text, "A");
 		CHECK(editor.isVisualMode() && editor.taskText() == text, "and is read back with the steps");
+	}
+}
+
+/* the header and the steps agree after every switch of the target, the motion and the orbit */
+static void testTargetSwitching() {
+	const QString slew = "sequence.slew(scheduler_task.ra, scheduler_task.dec);\n";
+	const QString precise_goto = "sequence.precise_goto(5, scheduler_task.ra, scheduler_task.dec);\n";
+	const QString step = "sequence.set_object_motion(scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit);\n";
+	const QString head = "// @task A\n// @target 10:00:00.00 +20:00:00.00\n// @motion 1 2 arcsec/h\n\nvar sequence = new Sequence(scheduler_task.name);\n";
+	const QString text = head + "sequence.wait(1);\n" + precise_goto + step + "sequence.capture_batch(2, 10);\nsequence.start();\n";
+	SchedulerTaskEditor editor;
+	SchedulerTaskForm *form = editor.findChild<SchedulerTaskForm*>();
+	QCheckBox *target = checkBox(form, "Target"), *motion = checkBox(form, "Motion"), *orbit = checkBox(form, "Orbit");
+	QTabWidget *pages = editor.findChild<QTabWidget*>("SchedulerEditorPages");
+	QLineEdit *elements = form->findChild<QLineEdit*>("TaskField_orbit_0");
+	auto body = [&editor]() { return SchedulerTask::fromText(editor.taskText()).body(); };
+	auto agree = [&](const QString& when) {
+		SchedulerTask task = SchedulerTask::fromText(editor.taskText());
+		bool position = task.has("target") || task.has("orbit");
+		bool rates = task.has("orbit") || (task.has("target") && task.has("motion"));
+		CHECK(task.body().contains("(scheduler_task.ra,") == false || position, "%s: a goto without a target:\n%s", u(when).constData(), u(editor.taskText()).constData());
+		CHECK((task.body().count("scheduler_task.dec);") == 1) == position, "%s: the goto is there with the target:\n%s", u(when).constData(), u(editor.taskText()).constData());
+		CHECK((task.body().count("set_object_motion") == 1) == rates, "%s: the motion step is there with the motion:\n%s", u(when).constData(), u(editor.taskText()).constData());
+	};
+
+	// off and on again, the goto is back at its place and of its kind, also after a look at the steps
+	editor.loadTask(text, "A");
+	target->click();
+	CHECK(!motion->isChecked() && body().contains("sequence.wait(1);\nsequence.capture_batch"), "without the target its goto and the motion go:\n%s", u(editor.taskText()).constData());
+	agree("target off");
+	pages->setCurrentIndex(1);
+	pages->setCurrentIndex(0);
+	target->click();
+	CHECK(body().contains("sequence.wait(1);\n" + precise_goto + "sequence.capture_batch"), "the goto is back at its place:\n%s", u(editor.taskText()).constData());
+	agree("target on");
+	motion->click();
+	CHECK(editor.taskText().contains("sequence.wait(1);\n" + precise_goto + step), "and the motion after it:\n%s", u(editor.taskText()).constData());
+	target->click();
+	motion->click();
+	CHECK(target->isChecked(), "the motion checks the target");
+	CHECK(body() == SchedulerTask::fromText(text).body(), "the motion brings both back:\n%s", u(editor.taskText()).constData());
+
+	// a goto to other coordinates and a disabled one are kept
+	editor.loadTask(head + "//* " + slew + slew + "sequence.slew(1, 2);\nsequence.start();\n", "A");
+	target->click();
+	CHECK(body().contains("//* " + slew + "sequence.slew(1, 2);"), "only the gotos to the target that run are removed:\n%s", u(body()).constData());
+
+	// the only step of a repeat
+	editor.loadTask(head + "sequence.repeat(2, function() {\n\t" + slew + "});\nsequence.start();\n", "A");
+	const QString repeated = body();
+	target->click();
+	const QString emptied = editor.taskText();
+	target->click();
+	CHECK(body() == repeated, "the goto is back in its repeat:\n%s", u(body()).constData());
+	editor.loadTask(emptied, "A");
+	CHECK(editor.isVisualMode(), "the repeat left without steps is shown:\n%s", u(emptied).constData());
+
+	// a new task: the target waits for its coordinates, also after a look at the text and the steps
+	editor.newTask();
+	pages->setCurrentIndex(0);
+	const QString empty = editor.taskText();
+	motion->click();
+	checkBox(form, "precise")->click();
+	CHECK(target->isChecked() && editor.taskText() == empty, "neither key is written without the coordinates:\n%s", u(editor.taskText()).constData());
+	pages->setCurrentIndex(3);
+	CHECK(!editor.isVisualMode() && editor.taskText() == empty, "nor in the text:\n%s", u(editor.taskText()).constData());
+	pages->setCurrentIndex(0);
+	CHECK(target->isChecked() && motion->isChecked() && !orbit->isChecked(), "both are checked after the text");
+	pages->setCurrentIndex(1);
+	pages->setCurrentIndex(0);
+	CHECK(checkBox(form, "precise")->isChecked(), "the kind of the goto is kept");
+	int submitted = 0;
+	QObject::connect(&editor, &SchedulerTaskEditor::applyTask, &editor, [&submitted]() { submitted++; });
+	QPushButton *submit = nullptr;
+	for (QPushButton *button : editor.findChildren<QPushButton*>()) if (button->text() == "Submit") submit = button;
+	CHECK(submit, "the editor has Submit");
+	if (submit) submit->click();
+	CHECK(submitted == 0, "a target without coordinates is not submitted");
+	for (QLineEditSG *edit : form->findChildren<QLineEditSG*>()) {
+		edit->setText(edit->sgMode() == QLineEditSG::RA ? "10:00:00" : "+20:00:00");
+		emit edit->textEdited(edit->text());
+		emit edit->editingFinished();
+		pages->setCurrentIndex(3);
+		pages->setCurrentIndex(0);
+		CHECK(!edit->text().isEmpty() && target->isChecked() && motion->isChecked(), "a typed coordinate stays after the text");
+	}
+	CHECK(SchedulerTask::fromText(editor.taskText()).has("target") && SchedulerTask::fromText(editor.taskText()).value("motion") == "0 0 arcsec/h"
+		&& body().contains(precise_goto + step), "the coordinates add the keys and the steps:\n%s", u(editor.taskText()).constData());
+	if (submit) submit->click();
+	CHECK(submitted == 1, "and the task is submitted");
+
+	// a target written in the text replaces the one that waits
+	editor.newTask();
+	pages->setCurrentIndex(0);
+	motion->click();
+	pages->setCurrentIndex(3);
+	editor.findChild<QPlainTextEdit*>("SchedulerEditorText")->setPlainText("// @task A\n// @target 1:00:00 2:00:00\n");
+	pages->setCurrentIndex(0);
+	CHECK(target->isChecked() && !motion->isChecked() && SchedulerTask::fromText(editor.taskText()).value("target") == "1:00:00 2:00:00", "the target of the text is shown:\n%s", u(editor.taskText()).constData());
+
+	// the values of the unchecked fields stay after the text, each comes back as it was
+	const QList<QPair<QString, QString>> values = {
+		{ "target", "10:00:00.123 +20:00:00.00" }, { "motion", "1.5 -2 arcsec/min" }, { "priority", "high 20" }, { "duration", "7" },
+		{ "altitude", "> 35" }, { "airmass", "< 1.7" }, { "moon", "> 40 width 7" }, { "window", "22:00 .. 03:00" }, { "window", "2026-11-20 21:00 .." }, { "repeat", "3 every 60" }, { "orbit", "a 1.458 e 0.2228 i 10.83 node 304.27 peri 178.93 M 310.55 epoch 2460800.5" },
+		{ "observer", "Someone" }, { "pi", "Other" }, { "project", "Survey" }
+	};
+	for (const auto& value : values) {
+		QString header = "// @task A\n";
+		if (value.first == "motion" || value.first == "altitude" || value.first == "airmass" || value.first == "moon") header += "// @target 10:00:00 +20:00:00\n";
+		editor.loadTask(header + "// @" + value.first + " " + value.second + "\n\nvar sequence = new Sequence(scheduler_task.name);\nsequence.start();\n", "A");
+		QCheckBox *box = editor.findChild<QCheckBox*>("TaskField_" + value.first);
+		CHECK(editor.isVisualMode() && box && box->isChecked(), "@%s is shown", u(value.first).constData());
+		if (!box) continue;
+		box->click();
+		const QString unchecked = editor.taskText();
+		for (int i = 0; i < 2; i++) {
+			pages->setCurrentIndex(3);
+			CHECK(editor.taskText() == unchecked, "@%s is not in the text", u(value.first).constData());
+			pages->setCurrentIndex(0);
+		}
+		CHECK(!box->isChecked() && editor.taskText() == unchecked, "@%s stays unchecked after the text", u(value.first).constData());
+		box->click();
+		CHECK(SchedulerTask::fromText(editor.taskText()).value(value.first) == value.second, "@%s has its value again: %s", u(value.first).constData(),
+			u(SchedulerTask::fromText(editor.taskText()).value(value.first)).constData());
+	}
+	// the values a checked field of a new task starts from: not the defaults of the agent
+	editor.newTask();
+	for (const auto& value : QList<QPair<QString, QString>>({ { "transparency", "cirrus" }, { "sky", "> 20.5" }, { "seeing", "< 2" }, { "conditions", "abort" } })) {
+		editor.findChild<QCheckBox*>("TaskField_" + value.first)->click();
+		CHECK(SchedulerTask::fromText(editor.taskText()).value(value.first) == value.second, "a checked @%s starts from %s: %s", u(value.first).constData(), u(value.second).constData(),
+			u(SchedulerTask::fromText(editor.taskText()).value(value.first)).constData());
+	}
+
+	// checked without a value it stays checked, another task starts without the values of this one
+	editor.newTask();
+	QCheckBox *project = editor.findChild<QCheckBox*>("TaskField_project");
+	project->click();
+	pages->setCurrentIndex(3);
+	pages->setCurrentIndex(0);
+	CHECK(project->isChecked(), "an empty field stays checked after the text");
+	editor.loadTask("// @task B\n\nvar sequence = new Sequence(scheduler_task.name);\nsequence.start();\n", "B");
+	CHECK(!project->isChecked() && elements->text().isEmpty(), "another task has none of the values");
+
+	// every order of switching, with and without elements of the orbit
+	const QList<QPair<QString, QCheckBox*>> boxes = { { "target", target }, { "motion", motion }, { "orbit", orbit } };
+	for (const char *line : { "", "a 1.458 e 0.2228 i 10.83 node 304.27 peri 178.93 M 310.55 epoch 2460800.5" }) {
+		for (int order = 0; order < 243; order++) {
+			editor.loadTask(text, "A");
+			elements->setText(line);
+			QString when = *line ? "with elements" : "no elements";
+			for (int i = 0, n = order; i < 5; i++, n /= 3) {
+				boxes[n % 3].second->click();
+				when += " " + boxes[n % 3].first;
+				agree(when);
+			}
+		}
 	}
 }
 
@@ -912,6 +1069,7 @@ int main(int argc, char *argv[]) {
 	testMotion();
 	testOrbit();
 	testMotionStep();
+	testTargetSwitching();
 	testHook();
 	testSky();
 	testRunning();

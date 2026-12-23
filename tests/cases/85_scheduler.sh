@@ -944,12 +944,12 @@ ain_do sched_click Transparency
 ain_do sched_click "When the sky gets worse"
 check "without the keys the task has the defaults of the agent" text_lacks '@transparency|@conditions|@sky|@seeing'
 ain_do sched_click Seeing
-check "a checked seeing starts from 2 arcsec" form_has seeing 'FORM seeing Seeing on enabled | < 2.00" |'
+check "a seeing checked again has the value it had, also after the text" form_has seeing 'FORM seeing Seeing on enabled | < 1.20" |'
 ain_do sched_click Transparency
-check "a checked transparency starts from cirrus, as clear is the default" form_has transparency "on enabled | cirrus |"
+check "so does the transparency" form_has transparency "on enabled | photometric |"
 ain_do sched_click "Sky brightness"
 ain_do sched_click "When the sky gets worse"
-check "a checked reaction starts from abort, as continue is the default" form_has conditions "on enabled | abort |"
+check "and the reaction" form_has conditions "on enabled | continue |"
 ain_do sched_click Priority
 ain_do sched_combo normal hook
 check "the task is made a hook" text_has '@priority +hook\\n'
@@ -958,7 +958,7 @@ for key in transparency sky seeing conditions; do
 done
 check "the text of the hook has none of them" text_lacks '@transparency|@sky|@seeing|@conditions'
 ain_do sched_combo hook normal
-check "another class gets them back" text_has '@transparency cirrus\\n// @sky +> 20\.5\\n// @seeing +< 2\\n// @conditions +abort\\n'
+check "another class gets them back" text_has '@transparency photometric\\n// @sky +> 21\.25\\n// @seeing +< 1\.2\\n// @conditions +continue\\n'
 ain_do tab Tasks
 ain_do sched_select Sky
 ain_do answer Yes

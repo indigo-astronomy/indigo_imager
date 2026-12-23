@@ -21,6 +21,7 @@
 
 #include <QWidget>
 #include <QVector>
+#include "IndigoSequenceParser.h"
 
 class QComboBox;
 class QLabel;
@@ -94,8 +95,13 @@ private:
 	void showGotoOfSteps();
 	/* the header of the task in the card above the steps */
 	void updateHeaderCard();
+	/* a target without coordinates or an orbit without elements is not written, says it */
+	bool warnPositionMissing(bool refused);
 	/* the first goto of the steps goes to the task target, added when there is none */
 	void applyTargetToSteps();
+	/* without @target or @orbit the coordinates of the task are not defined: the gotos to them and
+	   the motion of the task are removed, applyTargetToSteps() puts them back at their places */
+	void removeTargetFromSteps();
 	/* Set Object Motion after the first goto applies the motion of the task: added when there is
 	   none, the steps that follow the motion are removed when the task has no motion. With
 	   followMotion a step with its own rates follows the motion as well. */
@@ -143,6 +149,10 @@ private:
 	void setRunning(bool running);
 	void updateRunning();
 	bool m_loading = false;
+	// the steps before removeTargetFromSteps() and the script after it: while the script is the
+	// same, the steps come back with the target
+	QVector<FunctionCall> m_steps_with_target;
+	QString m_script_without_target;
 };
 
 #endif // __SCHEDULERTASKEDITOR_H
