@@ -173,7 +173,7 @@ void ImagerWindow::on_request_sequence() {
 	indigo_debug("Sequence requested");
 
 	QString sequence;
-	static char selected_agent[INDIGO_NAME_SIZE];
+	char selected_agent[INDIGO_NAME_SIZE];
 	get_selected_scripting_agent(selected_agent);
 
 	char sequence_script[INDIGO_NAME_SIZE] = {0};
@@ -236,7 +236,7 @@ void ImagerWindow::on_sequence_pause(bool clicked) {
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
 
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_scripting_agent(selected_agent);
 
 		indigo_property *p = properties.get(selected_agent, AGENT_PAUSE_PROCESS_PROPERTY_NAME);
@@ -258,7 +258,7 @@ void ImagerWindow::on_reset(bool clicked) {
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
 
-		static char selected_scripting_agent[INDIGO_NAME_SIZE];
+		char selected_scripting_agent[INDIGO_NAME_SIZE];
 		get_selected_scripting_agent(selected_scripting_agent);
 
 

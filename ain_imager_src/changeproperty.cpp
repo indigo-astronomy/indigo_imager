@@ -76,31 +76,31 @@ void ImagerWindow::change_ccd_abort_exposure_property(const char *agent) const {
 }
 
 void ImagerWindow::change_ccd_mode_property(const char *agent, QComboBox *frame_size_select) const {
-	static char selected_mode[INDIGO_NAME_SIZE];
+	char selected_mode[INDIGO_NAME_SIZE];
 	strncpy(selected_mode, frame_size_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
 	indigo_change_switch_property_1(nullptr, agent, CCD_MODE_PROPERTY_NAME, selected_mode, true);
 }
 
 void ImagerWindow::change_focuser_reverse_property(const char *agent) const {
-	static char selected_mode[INDIGO_NAME_SIZE];
+	char selected_mode[INDIGO_NAME_SIZE];
 	strncpy(selected_mode, m_focuser_reverse_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
 	indigo_change_switch_property_1(nullptr, agent, FOCUSER_REVERSE_MOTION_PROPERTY_NAME, selected_mode, true);
 }
 
 void ImagerWindow::change_ccd_image_format_property(const char *agent) const {
-	static char selected_format[INDIGO_NAME_SIZE];
+	char selected_format[INDIGO_NAME_SIZE];
 	strncpy(selected_format, m_frame_format_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
 	indigo_change_switch_property_1(nullptr, agent, CCD_IMAGE_FORMAT_PROPERTY_NAME, selected_format, true);
 }
 
 void ImagerWindow::change_guider_ditherung_strategy_property(const char *agent) const {
-	static char selected_strategy[INDIGO_NAME_SIZE];
+	char selected_strategy[INDIGO_NAME_SIZE];
 	strncpy(selected_strategy, m_dither_strategy_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
 	indigo_change_switch_property_1(nullptr, agent, AGENT_GUIDER_DITHERING_STRATEGY_PROPERTY_NAME, selected_strategy, true);
 }
 
 void ImagerWindow::change_ccd_upload_property(const char *agent, const char *item_name) const {
-	static char item[INDIGO_NAME_SIZE];
+	char item[INDIGO_NAME_SIZE];
 	strncpy(item, item_name, INDIGO_NAME_SIZE);
 	indigo_change_switch_property_1(nullptr, agent, CCD_UPLOAD_MODE_PROPERTY_NAME, item, true);
 }
@@ -339,7 +339,7 @@ void ImagerWindow::change_agent_binning_property(const char *agent) const {
 }
 
 void ImagerWindow::change_ccd_frame_type_property(const char *agent) const {
-	static char selected_type[INDIGO_NAME_SIZE];
+	char selected_type[INDIGO_NAME_SIZE];
 	strncpy(selected_type, m_frame_type_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
 	indigo_change_switch_property_1(nullptr, agent, CCD_FRAME_TYPE_PROPERTY_NAME, selected_type, true);
 }
@@ -421,7 +421,7 @@ void ImagerWindow::clear_guider_agent_star_selection(const char *agent) const {
 		const int max_stars = 25;
 
 		char item_names[max_stars * 2][INDIGO_NAME_SIZE];
-		static char *items[max_stars * 2];
+		char *items[max_stars * 2];
 
 		indigo_property *p = properties.get((char*)agent, AGENT_GUIDER_SELECTION_PROPERTY_NAME);
 		if (p == nullptr) return;
@@ -509,31 +509,31 @@ void ImagerWindow::change_jpeg_settings_property(const char *agent, const int jp
 }
 
 void ImagerWindow::change_focus_estimator_property(const char *agent) const {
-	static char selected_estimator[INDIGO_NAME_SIZE];
+	char selected_estimator[INDIGO_NAME_SIZE];
 	strncpy(selected_estimator, m_focus_estimator_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
 	indigo_change_switch_property_1(nullptr, agent, AGENT_IMAGER_FOCUS_ESTIMATOR_PROPERTY_NAME, selected_estimator, true);
 }
 
 void ImagerWindow::change_detection_mode_property(const char *agent) const {
-	static char selected_mode[INDIGO_NAME_SIZE];
+	char selected_mode[INDIGO_NAME_SIZE];
 	strncpy(selected_mode, m_detection_mode_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
 	indigo_change_switch_property_1(nullptr, agent, AGENT_GUIDER_DETECTION_MODE_PROPERTY_NAME, selected_mode, true);
 }
 
 void ImagerWindow::change_dec_guiding_property(const char *agent) const {
-	static char selected_mode[INDIGO_NAME_SIZE];
+	char selected_mode[INDIGO_NAME_SIZE];
 	strncpy(selected_mode, m_dec_guiding_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
 	indigo_change_switch_property_1(nullptr, agent, AGENT_GUIDER_DEC_MODE_PROPERTY_NAME, selected_mode, true);
 }
 
 void ImagerWindow::change_correction_mode_ra_property(const char *agent) const {
-	static char selected_mode[INDIGO_NAME_SIZE];
+	char selected_mode[INDIGO_NAME_SIZE];
 	strncpy(selected_mode, m_ra_correction_mode_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
 	indigo_change_switch_property_1(nullptr, agent, AGENT_GUIDER_CORRECTION_MODE_RA_PROPERTY_NAME, selected_mode, true);
 }
 
 void ImagerWindow::change_correction_mode_dec_property(const char *agent) const {
-	static char selected_mode[INDIGO_NAME_SIZE];
+	char selected_mode[INDIGO_NAME_SIZE];
 	strncpy(selected_mode, m_dec_correction_mode_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
 	indigo_change_switch_property_1(nullptr, agent, AGENT_GUIDER_CORRECTION_MODE_DEC_PROPERTY_NAME, selected_mode, true);
 }
@@ -669,7 +669,7 @@ void ImagerWindow::change_agent_ccd_preview(const char *agent, bool enable) cons
 }
 
 void ImagerWindow::change_wheel_slot_property(const char *agent) const {
-	static char selected_filter[INDIGO_NAME_SIZE];
+	char selected_filter[INDIGO_NAME_SIZE];
 	strncpy(selected_filter, m_filter_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
 	indigo_change_switch_property_1(nullptr, agent, AGENT_WHEEL_FILTER_PROPERTY_NAME, selected_filter, true);
 }
@@ -951,8 +951,8 @@ void ImagerWindow::change_solver_agent_hints_property(const char *agent) const {
 void ImagerWindow::clear_solver_agent_releated_agents(const char *agent) const {
 	const int max_agents = 32;
 
-	static char *item_names[max_agents];
-	static bool values[max_agents] = {false};
+	char *item_names[max_agents];
+	bool values[max_agents] = {false};
 
 	indigo_property *p = properties.get((char*)agent, FILTER_RELATED_AGENT_LIST_PROPERTY_NAME);
 	if (p == nullptr) return;
@@ -974,8 +974,8 @@ void ImagerWindow::set_agent_releated_agent(const char *agent, const char *relat
 	if (!strncmp(related_agent, "Imager Agent", 12) || !strncmp(related_agent, "Guider Agent", 12)) {
 		const int max_agents = 32;
 
-		static char *item_names[max_agents];
-		static bool values[max_agents] = {false};
+		char *item_names[max_agents];
+		bool values[max_agents] = {false};
 
 		indigo_property *p = properties.get((char*)agent, FILTER_RELATED_AGENT_LIST_PROPERTY_NAME);
 		if (p == nullptr) return;
@@ -1033,8 +1033,8 @@ void ImagerWindow::apply_solver_source_relation() {
 
 	if (!is_agent) {
 		const int max_agents = 32;
-		static char *item_names[max_agents];
-		static bool values[max_agents] = {false};
+		char *item_names[max_agents];
+		bool values[max_agents] = {false};
 		int item_count = 0;
 		for (int i = 0; i < p->count && item_count < max_agents; i++) {
 			if (p->items[i].sw.value && (!strncmp(p->items[i].name, "Imager Agent", 12) || !strncmp(p->items[i].name, "Guider Agent", 12))) {
@@ -1060,7 +1060,7 @@ void ImagerWindow::apply_solver_source_relation() {
 }
 
 void ImagerWindow::change_solver_filter_property(const char *agent) const {
-	static char selected_filter[INDIGO_NAME_SIZE];
+	char selected_filter[INDIGO_NAME_SIZE];
 	strncpy(selected_filter, m_solver_filter_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
 	indigo_change_switch_property_1(nullptr, agent, AGENT_PLATESOLVER_FILTER_PROPERTY_NAME, selected_filter, true);
 }
@@ -1101,13 +1101,13 @@ bool ImagerWindow::get_solver_relations(char *selected_mount_agent, char* select
 }
 
 void ImagerWindow::trigger_solve() {
-	static char selected_image_agent[INDIGO_NAME_SIZE];
-	static char selected_mount_agent[INDIGO_NAME_SIZE];
-	static char selected_solver_agent[INDIGO_NAME_SIZE];
-	static char selected_solver_source[INDIGO_NAME_SIZE];
+	char selected_image_agent[INDIGO_NAME_SIZE];
+	char selected_mount_agent[INDIGO_NAME_SIZE];
+	char selected_solver_agent[INDIGO_NAME_SIZE];
+	char selected_solver_source[INDIGO_NAME_SIZE];
 	static int image_size = 0;
 	static unsigned char *image_data = nullptr;
-	static QString solver_source;
+	QString solver_source;
 	QString file_name;
 
 	solver_source = m_solver_source_select1->currentData().toString();
@@ -1125,7 +1125,7 @@ void ImagerWindow::trigger_solve() {
 
 	indigo_property *p = properties.get(selected_solver_agent, AGENT_PLATESOLVER_WCS_PROPERTY_NAME);
 	if (p && p->state == INDIGO_BUSY_STATE ) {
-		QtConcurrent::run([&]() {
+		QtConcurrent::run([=]() {
 			m_property_mutex.lock();
 			change_solver_agent_abort(selected_solver_agent);
 			m_property_mutex.unlock();
@@ -1154,7 +1154,7 @@ void ImagerWindow::trigger_solve() {
 		}
 	}
 
-	QtConcurrent::run([&]() {
+	QtConcurrent::run([=]() {
 		m_property_mutex.lock();
 		if (solver_source == AGENT_PLATESOLVER_IMAGE_PROPERTY_NAME) {
 			indigo_property *p = properties.get(selected_solver_agent, AGENT_PLATESOLVER_IMAGE_PROPERTY_NAME);
@@ -1194,11 +1194,11 @@ void ImagerWindow::trigger_solve() {
 }
 
 void ImagerWindow::trigger_solve_and_sync(bool recenter) {
-	static char selected_image_agent[INDIGO_NAME_SIZE];
-	static char selected_mount_agent[INDIGO_NAME_SIZE];
-	static char selected_solver_agent[INDIGO_NAME_SIZE];
-	static char selected_solver_source[INDIGO_NAME_SIZE];
-	static bool recenter_cache;
+	char selected_image_agent[INDIGO_NAME_SIZE];
+	char selected_mount_agent[INDIGO_NAME_SIZE];
+	char selected_solver_agent[INDIGO_NAME_SIZE];
+	char selected_solver_source[INDIGO_NAME_SIZE];
+	bool recenter_cache;
 
 	recenter_cache = recenter;
 
@@ -1214,7 +1214,7 @@ void ImagerWindow::trigger_solve_and_sync(bool recenter) {
 		return;
 	}
 
-	QtConcurrent::run([&]() {
+	QtConcurrent::run([=]() {
 		m_property_mutex.lock();
 
 		set_agent_releated_agent(selected_solver_agent, selected_mount_agent, true);
@@ -1245,10 +1245,10 @@ void ImagerWindow::change_solver_goto_settings(const char *agent) const {
 }
 
 void ImagerWindow::trigger_precise_goto() {
-	static char selected_image_agent[INDIGO_NAME_SIZE];
-	static char selected_mount_agent[INDIGO_NAME_SIZE];
-	static char selected_solver_agent[INDIGO_NAME_SIZE];
-	static char selected_solver_source[INDIGO_NAME_SIZE];
+	char selected_image_agent[INDIGO_NAME_SIZE];
+	char selected_mount_agent[INDIGO_NAME_SIZE];
+	char selected_solver_agent[INDIGO_NAME_SIZE];
+	char selected_solver_source[INDIGO_NAME_SIZE];
 
 	if (
 		!get_solver_relations(
@@ -1262,7 +1262,7 @@ void ImagerWindow::trigger_precise_goto() {
 		return;
 	}
 
-	QtConcurrent::run([&]() {
+	QtConcurrent::run([=]() {
 		m_property_mutex.lock();
 
 		set_agent_releated_agent(selected_solver_agent, selected_mount_agent, true);
@@ -1278,11 +1278,11 @@ void ImagerWindow::trigger_precise_goto() {
 }
 
 void ImagerWindow::trigger_polar_alignment(bool recalculate) {
-	static char selected_image_agent[INDIGO_NAME_SIZE];
-	static char selected_mount_agent[INDIGO_NAME_SIZE];
-	static char selected_solver_agent[INDIGO_NAME_SIZE];
-	static char selected_solver_source[INDIGO_NAME_SIZE];
-	static bool recalculate_cache;
+	char selected_image_agent[INDIGO_NAME_SIZE];
+	char selected_mount_agent[INDIGO_NAME_SIZE];
+	char selected_solver_agent[INDIGO_NAME_SIZE];
+	char selected_solver_source[INDIGO_NAME_SIZE];
+	bool recalculate_cache;
 
 	recalculate_cache = recalculate;
 
@@ -1298,7 +1298,7 @@ void ImagerWindow::trigger_polar_alignment(bool recalculate) {
 		return;
 	}
 
-	QtConcurrent::run([&]() {
+	QtConcurrent::run([=]() {
 		m_property_mutex.lock();
 
 		set_agent_releated_agent(selected_solver_agent, selected_mount_agent, true);
@@ -1374,9 +1374,9 @@ void ImagerWindow::change_scripting_agent_sequence(const char *agent, QString se
 			AGENT_SCRIPTING_ADD_SCRIPT_ITEM_NAME
 		};
 		// Add new AinSequence
-		static char *script;
+		char *script;
 		script = (char*)indigo_safe_malloc_copy(sequence.length() + 1, sequence.toUtf8().data());
-		static char *values[2];
+		char *values[2];
 		values[0] = AIN_SEQUENCE_NAME;
 		values[1] = script;
 		indigo_change_text_property(nullptr, agent, AGENT_SCRIPTING_ADD_SCRIPT_PROPERTY_NAME, 2, items, (const char**)values);

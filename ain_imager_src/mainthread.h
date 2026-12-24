@@ -23,11 +23,15 @@
 #include <QThread>
 #include <indigo/indigo_bus.h>
 
+static inline bool is_main_thread() {
+	QCoreApplication *app = QCoreApplication::instance();
+	return !app || QThread::currentThread() == app->thread();
+}
+
 // The widgets and the models of AIN are changed only in the main thread. A call from another thread
 // is logged, the tests look for it.
 static inline bool in_main_thread(const char *where) {
-	QCoreApplication *app = QCoreApplication::instance();
-	if (app && QThread::currentThread() != app->thread()) {
+	if (!is_main_thread()) {
 		indigo_error("AIN: %s is called outside the main thread", where);
 		return false;
 	}

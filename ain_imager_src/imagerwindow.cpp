@@ -1663,7 +1663,7 @@ void ImagerWindow::on_servers_act() {
 
 
 void ImagerWindow::on_service_config_act() {
-	static char selected_agent[INDIGO_NAME_SIZE];
+	char selected_agent[INDIGO_NAME_SIZE];
 	get_selected_imager_agent(selected_agent);
 	QString service(selected_agent);
 	int pos = service.indexOf('@');
@@ -1715,8 +1715,8 @@ void ImagerWindow::on_start_control_panel_act() {
 
 void ImagerWindow::on_save_config(ConfigItem configItem) {
 	indigo_debug("[SAVE CONFIG] %s, %d", configItem.configAgent.toUtf8().constData(), configItem.saveDeviceConfigs);
-	static char agent[INDIGO_VALUE_SIZE];
-	static char config[INDIGO_VALUE_SIZE];
+	char agent[INDIGO_VALUE_SIZE];
+	char config[INDIGO_VALUE_SIZE];
 	strncpy(agent, configItem.configAgent.toUtf8().constData(), INDIGO_VALUE_SIZE);
 	strncpy(config, configItem.configName.toUtf8().constData(), INDIGO_VALUE_SIZE);
 	static bool autosave;
@@ -1729,8 +1729,8 @@ void ImagerWindow::on_save_config(ConfigItem configItem) {
 
 void ImagerWindow::on_load_config(ConfigItem configItem) {
 	indigo_debug("[LOAD CONFIG] %s, %d", configItem.configAgent.toUtf8().constData(), configItem.saveDeviceConfigs);
-	static char agent[INDIGO_VALUE_SIZE];
-	static char config[INDIGO_VALUE_SIZE];
+	char agent[INDIGO_VALUE_SIZE];
+	char config[INDIGO_VALUE_SIZE];
 	static bool unload;
 	unload = configItem.unloadDrivers;
 	strncpy(agent, configItem.configAgent.toUtf8().constData(), INDIGO_VALUE_SIZE);
@@ -1745,8 +1745,8 @@ void ImagerWindow::on_delete_config(ConfigItem configItem) {
 	strncpy(enumerate_last.device, configItem.configAgent.toUtf8().constData(), INDIGO_NAME_SIZE);
 	strncpy(enumerate_last.name, AGENT_CONFIG_LAST_CONFIG_PROPERTY_NAME, INDIGO_NAME_SIZE);
 	indigo_debug("[DELETE CONFIG] %s, %d", configItem.configAgent.toUtf8().constData(), configItem.saveDeviceConfigs);
-	static char agent[INDIGO_VALUE_SIZE];
-	static char config[INDIGO_VALUE_SIZE];
+	char agent[INDIGO_VALUE_SIZE];
+	char config[INDIGO_VALUE_SIZE];
 	strncpy(agent, configItem.configAgent.toUtf8().constData(), INDIGO_VALUE_SIZE);
 	strncpy(config, configItem.configName.toUtf8().constData(), INDIGO_VALUE_SIZE);
 	QtConcurrent::run([=]() {
@@ -1935,7 +1935,7 @@ void ImagerWindow::on_use_system_locale_changed(bool status) {
 void ImagerWindow::on_imager_stretch_changed(int level) {
 	conf.preview_stretch_level = (preview_stretch)level;
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_agent);
 		setup_preview(selected_agent);
 	});
@@ -1966,7 +1966,7 @@ void ImagerWindow::on_imager_debayer_changed(uint32_t bayer_pat) {
 void ImagerWindow::on_imager_cb_changed(int balance) {
 	conf.preview_color_balance = (color_balance)balance;
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_agent);
 		setup_preview(selected_agent);
 	});
@@ -1984,7 +1984,7 @@ void ImagerWindow::on_imager_cb_changed(int balance) {
 void ImagerWindow::on_guider_stretch_changed(int level) {
 	conf.guider_stretch_level = (preview_stretch)level;
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_guider_agent(selected_agent);
 		setup_preview(selected_agent);
 	});
@@ -1998,7 +1998,7 @@ void ImagerWindow::on_guider_stretch_changed(int level) {
 void ImagerWindow::on_guider_cb_changed(int balance) {
 	conf.guider_color_balance = (color_balance)balance;
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_guider_agent(selected_agent);
 		setup_preview(selected_agent);
 	});
@@ -2162,7 +2162,7 @@ void ImagerWindow::on_preview_mode_off() {
 	conf.preview_mode = NO_PREVIEWS;
 	write_conf();
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 		setup_preview(selected_agent);
@@ -2177,7 +2177,7 @@ void ImagerWindow::on_preview_mode_fine_guider() {
 	conf.preview_mode = GUIDER_FINE_PREVIEW;
 	write_conf();
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 		setup_preview(selected_agent);
@@ -2192,7 +2192,7 @@ void ImagerWindow::on_preview_mode_normal_guider() {
 	conf.preview_mode = GUIDER_NORMAL_PREVIEW;
 	write_conf();
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 		setup_preview(selected_agent);
@@ -2207,7 +2207,7 @@ void ImagerWindow::on_preview_mode_coarse_guider() {
 	conf.preview_mode = GUIDER_COARSE_PREVIEW;
 	write_conf();
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 		setup_preview(selected_agent);
@@ -2222,7 +2222,7 @@ void ImagerWindow::on_preview_mode_fine_all() {
 	conf.preview_mode = ALL_FINE_PREVIEWS;
 	write_conf();
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 		setup_preview(selected_agent);
@@ -2237,7 +2237,7 @@ void ImagerWindow::on_preview_mode_normal_all() {
 	conf.preview_mode = ALL_NORMAL_PREVIEWS;
 	write_conf();
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 		setup_preview(selected_agent);
@@ -2252,7 +2252,7 @@ void ImagerWindow::on_preview_mode_coarse_all() {
 	conf.preview_mode = ALL_COARSE_PREVIEWS;
 	write_conf();
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 		setup_preview(selected_agent);

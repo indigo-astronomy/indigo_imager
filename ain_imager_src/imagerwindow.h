@@ -84,6 +84,7 @@ class BalanceBar;
 #include "qconfigdialog.h"
 #include <IndigoSequence.h>
 #include <SchedulerWidget.h>
+#include "selectedagent.h"
 
 class ImagerWindow : public QMainWindow {
 	Q_OBJECT
@@ -92,24 +93,24 @@ public:
 	virtual ~ImagerWindow();
 	void property_define_delete(indigo_property* property, char *message, bool action_deleted);
 
+	// also in a worker, see SelectedAgent
 	bool get_selected_imager_agent(char * selected_agent) const {
-		if (!selected_agent || !m_agent_imager_select) return false;
-		strncpy(selected_agent, m_agent_imager_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
+		if (!m_selected_imager_agent.get(m_agent_imager_select, selected_agent)) return false;
 		indigo_debug("SELECTED IMAGER AGENT = %s", selected_agent);
 		return true;
 	};
 
+	// also in a worker, see SelectedAgent
 	bool get_selected_guider_agent(char * selected_agent) const {
-		if (!selected_agent || !m_agent_guider_select) return false;
-		strncpy(selected_agent, m_agent_guider_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
+		if (!m_selected_guider_agent.get(m_agent_guider_select, selected_agent)) return false;
 		indigo_debug("SELECTED GUIDER AGENT = %s", selected_agent);
 		return true;
 	};
 
+	// also in a worker, see SelectedAgent
 	bool get_selected_mount_agent(char * selected_agent) const {
-		if (!selected_agent || !m_agent_mount_select) return false;
-		strncpy(selected_agent, m_agent_mount_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
-		indigo_debug("SELECTED GUIDER AGENT = %s", selected_agent);
+		if (!m_selected_mount_agent.get(m_agent_mount_select, selected_agent)) return false;
+		indigo_debug("SELECTED MOUNT AGENT = %s", selected_agent);
 		return true;
 	};
 
@@ -119,16 +120,16 @@ public:
 		return true;
 	}
 
+	// also in a worker, see SelectedAgent
 	bool get_selected_solver_agent(char * selected_agent) const {
-		if (!selected_agent || !m_agent_solver_select) return false;
-		strncpy(selected_agent, m_agent_solver_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
+		if (!m_selected_solver_agent.get(m_agent_solver_select, selected_agent)) return false;
 		indigo_debug("SELECTED SOLVER AGENT = %s", selected_agent);
 		return true;
 	};
 
+	// also in a worker, see SelectedAgent
 	bool get_selected_scripting_agent(char * selected_agent) const {
-		if (!selected_agent || !m_agent_scripting_select) return false;
-		strncpy(selected_agent, m_agent_scripting_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
+		if (!m_selected_scripting_agent.get(m_agent_scripting_select, selected_agent)) return false;
 		indigo_debug("SELECTED SCRIPTING AGENT = %s", selected_agent);
 		return true;
 	};
@@ -805,6 +806,12 @@ private:
 	QVBoxLayout *m_form_layout;
 
 	// Capture tab
+	// the choices of the agent combo boxes, for the workers
+	mutable SelectedAgent m_selected_imager_agent;
+	mutable SelectedAgent m_selected_guider_agent;
+	mutable SelectedAgent m_selected_mount_agent;
+	mutable SelectedAgent m_selected_solver_agent;
+	mutable SelectedAgent m_selected_scripting_agent;
 	QComboBox *m_agent_imager_select;
 	QComboBox *m_camera_select;
 	QComboBox *m_wheel_select;

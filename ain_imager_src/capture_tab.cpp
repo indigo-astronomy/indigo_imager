@@ -536,9 +536,9 @@ void ImagerWindow::exposure_start_stop(bool clicked, bool is_sequence) {
 	Q_UNUSED(clicked);
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_imager_agent[INDIGO_NAME_SIZE];
+		char selected_imager_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_imager_agent);
-		static char selected_scripting_agent[INDIGO_NAME_SIZE];
+		char selected_scripting_agent[INDIGO_NAME_SIZE];
 		get_selected_scripting_agent(selected_scripting_agent);
 		indigo_debug("start_stop: %s %s", selected_imager_agent, selected_scripting_agent);
 
@@ -574,9 +574,13 @@ void ImagerWindow::exposure_start_stop(bool clicked, bool is_sequence) {
 		if (is_sequence) {
 			int approx_time = m_sequence_editor2->totalExposure();
 			if (approx_time >= 0) {
-				static char end_time[256];
+				char end_time[256];
 				get_time_after(end_time, approx_time, "Optimistic time of sequence completion: %Y-%m-%d %H:%M UTC");
-				Logger::instance().log(nullptr, end_time);
+				// the log takes the text in the main thread, after this buffer is gone
+				QString message(end_time);
+				QMetaObject::invokeMethod(this, [this, message]() {
+					window_log(message.toUtf8().constData());
+				}, Qt::QueuedConnection);
 			}
 
 			// set aditional agent reations needed for sequence
@@ -603,7 +607,7 @@ void ImagerWindow::on_preview_start_stop(bool clicked) {
 	Q_UNUSED(clicked);
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_agent);
 
 		indigo_property *agent_start_process = properties.get(selected_agent, AGENT_START_PROCESS_PROPERTY_NAME);
@@ -629,7 +633,7 @@ void ImagerWindow::on_abort(bool clicked) {
 	Q_UNUSED(clicked);
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_scripting_agent[INDIGO_NAME_SIZE];
+		char selected_scripting_agent[INDIGO_NAME_SIZE];
 		get_selected_scripting_agent(selected_scripting_agent);
 
 		indigo_property *p = properties.get(selected_scripting_agent, "SEQUENCE_STATE");
@@ -637,7 +641,7 @@ void ImagerWindow::on_abort(bool clicked) {
 			change_agent_abort_process_property(selected_scripting_agent);
 			indigo_debug("Sequence is running, aborting it.");
 		} else {
-			static char selected_imager_agent[INDIGO_NAME_SIZE];
+			char selected_imager_agent[INDIGO_NAME_SIZE];
 			get_selected_imager_agent(selected_imager_agent);
 
 			indigo_property *p = properties.get(selected_imager_agent, AGENT_START_PROCESS_PROPERTY_NAME);
@@ -660,7 +664,7 @@ void ImagerWindow::on_pause(bool clicked) {
 		//QPushButton *button = (QPushButton *)sender();
 		//button->setText("Continue");
 
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_agent);
 
 		indigo_property *p = properties.get(selected_agent, AGENT_PAUSE_PROCESS_PROPERTY_NAME);
@@ -704,7 +708,7 @@ void ImagerWindow::on_agent_selected(int index) {
 void ImagerWindow::on_camera_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_camera[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
+		char selected_camera[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
 		QString q_camera_str = m_camera_select->currentText();
 		if (q_camera_str.compare("No camera") == 0) {
 			strcpy(selected_camera, "NONE");
@@ -714,7 +718,7 @@ void ImagerWindow::on_camera_selected(int index) {
 		get_selected_imager_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s' '%s'\n", __FUNCTION__, selected_agent, selected_camera);
-		static const char * items[] = { selected_camera };
+		const char * items[] = { selected_camera };
 		static bool values[] = { true };
 		indigo_change_switch_property(nullptr, selected_agent, FILTER_CCD_LIST_PROPERTY_NAME, 1, items, values);
 	});
@@ -723,7 +727,7 @@ void ImagerWindow::on_camera_selected(int index) {
 void ImagerWindow::on_wheel_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_wheel[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
+		char selected_wheel[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
 		QString q_wheel_str = m_wheel_select->currentText();
 		if (q_wheel_str.compare("No wheel") == 0) {
 			strcpy(selected_wheel, "NONE");
@@ -733,7 +737,7 @@ void ImagerWindow::on_wheel_selected(int index) {
 		get_selected_imager_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s' '%s'\n", __FUNCTION__, selected_agent, selected_wheel);
-		static const char * items[] = { selected_wheel };
+		const char * items[] = { selected_wheel };
 
 		static bool values[] = { true };
 		indigo_change_switch_property(nullptr, selected_agent, FILTER_WHEEL_LIST_PROPERTY_NAME, 1, items, values);
@@ -743,7 +747,7 @@ void ImagerWindow::on_wheel_selected(int index) {
 void ImagerWindow::on_ccd_mode_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 
@@ -759,7 +763,7 @@ void ImagerWindow::on_ccd_image_format_selected(int index) {
 		window_log("Warning: Indigo RAW format is for internal use, aquired images will not be auto saved.");
 	}
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 
@@ -772,7 +776,7 @@ void ImagerWindow::on_ccd_image_format_selected(int index) {
 void ImagerWindow::on_frame_type_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 
@@ -785,7 +789,7 @@ void ImagerWindow::on_frame_type_selected(int index) {
 void ImagerWindow::on_imager_dithering_enable(int state) {
 	Q_UNUSED(state);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_agent);
 		bool checked = m_imager_dither_cbox->checkState();
 
@@ -798,7 +802,7 @@ void ImagerWindow::on_imager_dithering_enable(int state) {
 void ImagerWindow::on_dither_strategy_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -810,7 +814,7 @@ void ImagerWindow::on_dither_strategy_selected(int index) {
 void ImagerWindow::on_agent_guider_dithering_changed(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -822,7 +826,7 @@ void ImagerWindow::on_agent_guider_dithering_changed(int index) {
 void ImagerWindow::on_agent_imager_dithering_changed(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 
@@ -834,7 +838,7 @@ void ImagerWindow::on_agent_imager_dithering_changed(int index) {
 void ImagerWindow::on_agent_imager_gain_changed(int value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 
@@ -846,7 +850,7 @@ void ImagerWindow::on_agent_imager_gain_changed(int value) {
 void ImagerWindow::on_agent_imager_offset_changed(int value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 
@@ -858,7 +862,7 @@ void ImagerWindow::on_agent_imager_offset_changed(int value) {
 void ImagerWindow::on_agent_imager_binning_changed(int value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 
@@ -870,7 +874,7 @@ void ImagerWindow::on_agent_imager_binning_changed(int value) {
 void ImagerWindow::on_filter_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 
@@ -882,7 +886,7 @@ void ImagerWindow::on_filter_selected(int index) {
 void ImagerWindow::on_cooler_onoff(bool state) {
 	Q_UNUSED(state);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 
@@ -895,7 +899,7 @@ void ImagerWindow::on_temperature_set(double value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_agent);
 
 		change_ccd_temperature_property(selected_agent);
@@ -940,7 +944,7 @@ void ImagerWindow::on_object_name_changed(const QString &object_name) {
 
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_agent);
 
 		change_ccd_localmode_property(selected_agent, sanitized_name);
@@ -998,7 +1002,7 @@ void ImagerWindow::sync_remote_files() {
 	SyncUtils sutil(work_dir_str);
 	sutil.rebuild();
 	m_files_to_download.clear();
-	static char selected_agent[INDIGO_NAME_SIZE];
+	char selected_agent[INDIGO_NAME_SIZE];
 	get_selected_imager_agent(selected_agent);
 
 	indigo_property *p = properties.get(selected_agent, AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY_NAME);
@@ -1055,7 +1059,7 @@ void ImagerWindow::remove_synced_remote_files() {
 	SyncUtils sutil(work_dir_str);
 	sutil.rebuild();
 	m_files_to_remove.clear();
-	static char selected_agent[INDIGO_NAME_SIZE];
+	char selected_agent[INDIGO_NAME_SIZE];
 	get_selected_imager_agent(selected_agent);
 
 	indigo_property *p = properties.get(selected_agent, AGENT_IMAGER_DOWNLOAD_FILES_PROPERTY_NAME);

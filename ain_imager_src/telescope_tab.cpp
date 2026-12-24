@@ -1072,7 +1072,7 @@ void ImagerWindow::create_telescope_tab(QFrame *telescope_frame) {
 void ImagerWindow::on_mount_polar_align_stop() {
 	QtConcurrent::run([&]() {
 		m_property_mutex.lock();
-		static char selected_solver_agent[INDIGO_NAME_SIZE];
+		char selected_solver_agent[INDIGO_NAME_SIZE];
 		if (get_selected_solver_agent(selected_solver_agent)) {
 			change_solver_agent_abort(selected_solver_agent);
 		}
@@ -1083,7 +1083,7 @@ void ImagerWindow::on_mount_polar_align_stop() {
 void ImagerWindow::on_mount_joystick_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_joystick[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
+		char selected_joystick[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
 		QString q_joystick_str = m_mount_joystick_select->currentText();
 		if (q_joystick_str.compare("No joystick") == 0) {
 			strcpy(selected_joystick, "NONE");
@@ -1093,7 +1093,7 @@ void ImagerWindow::on_mount_joystick_selected(int index) {
 		get_selected_mount_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s' '%s'\n", __FUNCTION__, selected_agent, selected_joystick);
-		static const char * items[] = { selected_joystick };
+		const char * items[] = { selected_joystick };
 
 		static bool values[] = { true };
 		indigo_change_switch_property(nullptr, selected_agent, FILTER_JOYSTICK_LIST_PROPERTY_NAME, 1, items, values);
@@ -1118,7 +1118,7 @@ void ImagerWindow::on_mount_agent_selected(int index) {
 void ImagerWindow::on_mount_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_mount[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
+		char selected_mount[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
 		QString q_mount_str = m_mount_select->currentText();
 		if (q_mount_str.compare("No mount") == 0) {
 			strcpy(selected_mount, "NONE");
@@ -1128,7 +1128,7 @@ void ImagerWindow::on_mount_selected(int index) {
 		get_selected_mount_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s' '%s'\n", __FUNCTION__, selected_agent, selected_mount);
-		static const char * items[] = { selected_mount };
+		const char * items[] = { selected_mount };
 
 		static bool values[] = { true };
 		indigo_change_switch_property(nullptr, selected_agent, FILTER_MOUNT_LIST_PROPERTY_NAME, 1, items, values);
@@ -1138,7 +1138,7 @@ void ImagerWindow::on_mount_selected(int index) {
 void ImagerWindow::on_mount_goto(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
@@ -1150,7 +1150,7 @@ void ImagerWindow::on_mount_goto(int index) {
 void ImagerWindow::on_mount_sync(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
@@ -1162,7 +1162,7 @@ void ImagerWindow::on_mount_sync(int index) {
 void ImagerWindow::on_mount_agent_set_pa_settings(double value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_solver_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
@@ -1174,7 +1174,7 @@ void ImagerWindow::on_mount_agent_set_pa_settings(double value) {
 void ImagerWindow::on_mount_agent_set_pa_refraction(bool clicked) {
 	Q_UNUSED(clicked);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_solver_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
@@ -1186,7 +1186,7 @@ void ImagerWindow::on_mount_agent_set_pa_refraction(bool clicked) {
 void ImagerWindow::on_mount_abort(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
@@ -1198,7 +1198,7 @@ void ImagerWindow::on_mount_abort(int index) {
 void ImagerWindow::on_mount_track(int state) {
 	Q_UNUSED(state);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 		bool checked = m_mount_track_cbox->checkState();
 
@@ -1215,7 +1215,7 @@ void ImagerWindow::on_mount_track(int state) {
 void ImagerWindow::on_mount_park(int state) {
 	Q_UNUSED(state);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 		bool checked = m_mount_park_cbox->checkState();
 
@@ -1232,7 +1232,7 @@ void ImagerWindow::on_mount_park(int state) {
 void ImagerWindow::on_mount_home(int state) {
 	Q_UNUSED(state);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 		bool checked = m_mount_home_cbox->checkState();
 
@@ -1244,7 +1244,7 @@ void ImagerWindow::on_mount_home(int state) {
 
 void ImagerWindow::mount_agent_set_switch_async(const char *property, const char *item, bool move) {
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
@@ -1312,7 +1312,7 @@ void ImagerWindow::on_mount_sync_time(int state) {
 void ImagerWindow::on_mount_coord_source_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_source[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
+		char selected_source[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
 
 		strncpy(selected_source, m_mount_coord_source_select->currentData().toString().toUtf8().constData(), INDIGO_NAME_SIZE);
 		get_selected_mount_agent(selected_agent);
@@ -1324,7 +1324,7 @@ void ImagerWindow::on_mount_coord_source_selected(int index) {
 
 void ImagerWindow::on_mount_set_coordinates_to_agent() {
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_mount_agent(selected_agent);
 
@@ -1337,7 +1337,7 @@ void ImagerWindow::on_mount_set_coordinates_to_agent() {
 void ImagerWindow::on_mount_gps_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_gps[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
+		char selected_gps[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
 		QString q_gps_str = m_mount_gps_select->currentText();
 		if (q_gps_str.compare("No GPS") == 0) {
 			strcpy(selected_gps, "NONE");
@@ -1347,7 +1347,7 @@ void ImagerWindow::on_mount_gps_selected(int index) {
 		get_selected_mount_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s' '%s'\n", __FUNCTION__, selected_agent, selected_gps);
-		static const char * items[] = { selected_gps };
+		const char * items[] = { selected_gps };
 
 		static bool values[] = { true };
 		indigo_change_switch_property(nullptr, selected_agent, FILTER_GPS_LIST_PROPERTY_NAME, 1, items, values);
@@ -1652,7 +1652,7 @@ void ImagerWindow::on_custom_object_remove() {
 void ImagerWindow::on_rotator_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_rotator[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
+		char selected_rotator[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
 		QString q_rotator_str = m_rotator_select->currentText();
 		if (q_rotator_str.compare("No rotator") == 0) {
 			strcpy(selected_rotator, "NONE");
@@ -1662,7 +1662,7 @@ void ImagerWindow::on_rotator_selected(int index) {
 		get_selected_mount_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s' '%s'\n", __FUNCTION__, selected_agent, selected_rotator);
-		static const char * items[] = { selected_rotator };
+		const char * items[] = { selected_rotator };
 
 		static bool values[] = { true };
 		indigo_change_switch_property(nullptr, selected_agent, FILTER_ROTATOR_LIST_PROPERTY_NAME, 1, items, values);
@@ -1672,7 +1672,7 @@ void ImagerWindow::on_rotator_selected(int index) {
 void ImagerWindow::on_dome_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_dome[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
+		char selected_dome[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
 		QString q_dome_str = m_dome_select->currentText();
 		if (q_dome_str.compare("No dome") == 0) {
 			strcpy(selected_dome, "NONE");
@@ -1682,7 +1682,7 @@ void ImagerWindow::on_dome_selected(int index) {
 		get_selected_mount_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s' '%s'\n", __FUNCTION__, selected_agent, selected_dome);
-		static const char * items[] = { selected_dome };
+		const char * items[] = { selected_dome };
 
 		static bool values[] = { true };
 		indigo_change_switch_property(nullptr, selected_agent, FILTER_DOME_LIST_PROPERTY_NAME, 1, items, values);
@@ -1692,7 +1692,7 @@ void ImagerWindow::on_dome_selected(int index) {
 void ImagerWindow::on_dome_park(bool clicked) {
 	Q_UNUSED(clicked);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 		bool checked = m_dome_park_cbox->checkState();
 
@@ -1708,7 +1708,7 @@ void ImagerWindow::on_dome_park(bool clicked) {
 void ImagerWindow::on_dome_shutter(bool clicked) {
 	Q_UNUSED(clicked);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 		bool checked = m_dome_shutter_cbox->checkState();
 
@@ -1723,7 +1723,7 @@ void ImagerWindow::on_dome_shutter(bool clicked) {
 
 void ImagerWindow::on_dome_az_goto() {
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
 
@@ -1751,7 +1751,7 @@ void ImagerWindow::on_dome_az_sync() {
 		}
 	}
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
 		change_dome_azimuth_sync_property(selected_agent);
@@ -1767,7 +1767,7 @@ static void dome_relative_move(const char *agent, const char *direction, double 
 void ImagerWindow::on_dome_cw_move() {
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 		static double move;
 		move = (double)m_dome_relative->value();
@@ -1778,7 +1778,7 @@ void ImagerWindow::on_dome_cw_move() {
 void ImagerWindow::on_dome_ccw_move() {
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 		static double move;
 		move = (double)m_dome_relative->value();
@@ -1793,7 +1793,7 @@ void ImagerWindow::on_dome_ccw_move() {
 */
 void ImagerWindow::on_dome_slaving(bool clicked) {
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
@@ -1809,7 +1809,7 @@ void ImagerWindow::on_dome_slaving(bool clicked) {
 
 void ImagerWindow::on_rotator_reverse_changed(bool clicked) {
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
@@ -1823,7 +1823,7 @@ void ImagerWindow::on_rotator_reverse_changed(bool clicked) {
 
 void ImagerWindow::on_rotator_derotate(bool clicked) {
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
@@ -1840,7 +1840,7 @@ void ImagerWindow::on_rotator_derotate(bool clicked) {
 
 void ImagerWindow::on_rotator_position_changed() {
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
 
@@ -1873,7 +1873,7 @@ void ImagerWindow::on_rotator_sync() {
 		}
 	}
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
 
@@ -1901,7 +1901,7 @@ void ImagerWindow::on_rotator_position_edited() {
 void ImagerWindow::on_rotator_plus_move() {
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 		static double move;
 		move = (double)m_rotator_relative->value();
@@ -1912,7 +1912,7 @@ void ImagerWindow::on_rotator_plus_move() {
 void ImagerWindow::on_rotator_minus_move() {
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_mount_agent(selected_agent);
 		static double move;
 		move = (double)-m_rotator_relative->value();

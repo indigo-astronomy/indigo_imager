@@ -109,6 +109,7 @@ HEADERS += \
 	$$PWD/indigoclient.h \
 	$$PWD/propertycache.h \
 	$$PWD/mainthread.h \
+	$$PWD/selectedagent.h \
 	$$PWD/customobject.h \
 	$$PWD/customobjectmodel.h \
 	$$PWD/qaddcustomobject.h \

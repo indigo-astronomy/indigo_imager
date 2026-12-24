@@ -116,6 +116,34 @@ check "the camera of the first server is gone from the tab of the second" wait_f
 check "the tabs are cleared in the main thread" no_thread_errors
 
 # ---------------------------------------------------------------------------
+section "the workers act on the agent of the tab"
+# the workers read the name of the agent from the copy the main thread keeps of the choice of the tab
+prop_b set -t 1 "Server.DRIVERS.indigo_ccd_simulator=ON" >/dev/null
+wait_for 15 agent_present_b "$SIM_CAMERA"
+check "the camera of the second server is listed in its tab" wait_for 15 has_item CaptureCameraSelect "$SIM_CAMERA"
+ain_do pick CaptureCameraSelect "$SIM_CAMERA"
+check "the camera picked reaches the imager agent of the second server" wait_for 10 bash -c "timeout 8 '$BIN/indigo_prop_tool' list -t 1 -p $PORT_B 'Imager Agent.FILTER_CCD_LIST' | grep -qx 'Imager Agent.FILTER_CCD_LIST.$SIM_CAMERA = ON'"
+ain_do tab Capture
+ain_do set CaptureExposure 0.2
+ain_do set CaptureCount 2
+ain_do set CaptureObject W
+mark
+ain_do press CaptureExpose
+check "a batch runs on the imager agent of the second server" wait_for 30 since_has "Imager Agent @ b: Batch finished"
+check "not on the first" bash -c "! tail -n +$((MARK + 1)) '$CASE_DIR/ain.log' | grep -qF 'Imager Agent @ a: Batch started'"
+ain_do pick CaptureAgentSelect "Imager Agent @ a"
+check "the tab switches to the first server" wait_for 10 current_is CaptureAgentSelect "Imager Agent @ a"
+check "its camera is listed" wait_for 15 has_item CaptureCameraSelect "$SIM_CAMERA"
+sleep 1
+mark
+ain_do press CaptureExpose
+check "after the switch a batch runs on the imager agent of the first server" wait_for 30 since_has "Imager Agent @ a: Batch finished"
+check "not on the second" bash -c "! tail -n +$((MARK + 1)) '$CASE_DIR/ain.log' | grep -qF 'Imager Agent @ b: Batch started'"
+pick_all b
+check "every tab is on the second server again" wait_for 10 all_on b
+check "the workers leave the tabs to the main thread" no_thread_errors
+
+# ---------------------------------------------------------------------------
 section "the server of the selected agents goes away"
 stop_process "$SERVER_B_PID"
 check "AIN responds when the server of every selected agent goes away" ain_alive

@@ -535,7 +535,7 @@ void ImagerWindow::on_solver_agent_selected(int index) {
 void ImagerWindow::on_solver_hints_changed() {
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_solver_agent(selected_agent);
 
 		change_solver_agent_hints_property(selected_agent);
@@ -617,7 +617,7 @@ void ImagerWindow::on_image_source1_selected(int index) {
 void ImagerWindow::on_solver_filter_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_solver_agent(selected_agent);
 

@@ -3575,12 +3575,12 @@ static void populateConfigItem(indigo_property *property, ConfigItem &configItem
 
 void ImagerWindow::property_define(indigo_property* property, char *message) {
 	Q_UNUSED(message);
-	static char selected_agent[INDIGO_VALUE_SIZE];
-	static char selected_guider_agent[INDIGO_VALUE_SIZE];
-	static char selected_mount_agent[INDIGO_VALUE_SIZE];
-	static char selected_solver_agent[INDIGO_VALUE_SIZE];
-	static char selected_config_agent[INDIGO_VALUE_SIZE];
-	static char selected_scripting_agent[INDIGO_VALUE_SIZE];
+	char selected_agent[INDIGO_VALUE_SIZE];
+	char selected_guider_agent[INDIGO_VALUE_SIZE];
+	char selected_mount_agent[INDIGO_VALUE_SIZE];
+	char selected_solver_agent[INDIGO_VALUE_SIZE];
+	char selected_config_agent[INDIGO_VALUE_SIZE];
+	char selected_scripting_agent[INDIGO_VALUE_SIZE];
 	static pthread_mutex_t l_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 	selected_agent[0] = '\0';

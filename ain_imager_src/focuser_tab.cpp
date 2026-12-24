@@ -592,7 +592,7 @@ void ImagerWindow::create_focuser_tab(QFrame *focuser_frame) {
 void ImagerWindow::on_focus_estimator_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_agent);
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
 		change_focus_estimator_property(selected_agent);
@@ -622,7 +622,7 @@ void ImagerWindow::select_focuser_data(focuser_display_data show) {
 void ImagerWindow::on_focuser_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_focuser[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
+		char selected_focuser[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
 		QString q_focuser_str = m_focuser_select->currentText();
 		if (q_focuser_str.compare("No focuser") == 0) {
 			strcpy(selected_focuser, "NONE");
@@ -632,7 +632,7 @@ void ImagerWindow::on_focuser_selected(int index) {
 		get_selected_imager_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s' '%s'\n", __FUNCTION__, selected_agent, selected_focuser);
-		static const char * items[] = { selected_focuser };
+		const char * items[] = { selected_focuser };
 		static bool values[] = { true };
 		indigo_change_switch_property(nullptr, selected_agent, FILTER_FOCUSER_LIST_PROPERTY_NAME, 1, items, values);
 	});
@@ -661,7 +661,7 @@ void ImagerWindow::on_focuser_bl_overshoot_changed(double value) {
 void ImagerWindow::on_focuser_temp_compensation_changed(int state) {
 	Q_UNUSED(state);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_agent);
 		bool checked = m_temperature_compensation_cbox->checkState();
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
@@ -724,7 +724,7 @@ void ImagerWindow::on_focuser_selection_star_count_changed(int value) {
 void ImagerWindow::on_focuser_clear_selection(bool clicked) {
 	Q_UNUSED(clicked);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_agent);
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
 		clear_imager_agent_star_selection(selected_agent);
@@ -756,7 +756,7 @@ void ImagerWindow::on_image_right_click(double x, double y, Qt::KeyboardModifier
 
 void ImagerWindow::on_focuser_position_changed() {
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_agent);
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
 
@@ -776,7 +776,7 @@ void ImagerWindow::on_focus_preview_start_stop(bool clicked) {
 	Q_UNUSED(clicked);
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_agent);
 
 		indigo_property *agent_start_process = properties.get(selected_agent, AGENT_START_PROCESS_PROPERTY_NAME);
@@ -797,7 +797,7 @@ void ImagerWindow::on_focus_start_stop(bool clicked) {
 	Q_UNUSED(clicked);
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_agent);
 
 		indigo_property *agent_start_process = properties.get(selected_agent, AGENT_START_PROCESS_PROPERTY_NAME);
@@ -826,7 +826,7 @@ void ImagerWindow::on_focus_in(bool clicked) {
 	Q_UNUSED(clicked);
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_agent);
 
 		change_focuser_focus_in_property(selected_agent);
@@ -838,7 +838,7 @@ void ImagerWindow::on_focus_out(bool clicked) {
 	Q_UNUSED(clicked);
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_agent);
 
 		change_focuser_focus_out_property(selected_agent);
@@ -851,7 +851,7 @@ void ImagerWindow::on_focuser_subframe_changed(int index) {
 	conf.focuser_subframe = index;
 	write_conf();
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 
@@ -863,7 +863,7 @@ void ImagerWindow::on_focuser_subframe_changed(int index) {
 void ImagerWindow::on_focuser_failreturn_changed(int state) {
 	Q_UNUSED(state);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_imager_agent(selected_agent);
 		bool checked = m_focuser_failreturn_cbox->checkState();
 
@@ -880,7 +880,7 @@ void ImagerWindow::on_focuser_failreturn_changed(int state) {
 void ImagerWindow::on_focuser_reverse_changed(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_imager_agent(selected_agent);
 

@@ -1074,7 +1074,7 @@ void ImagerWindow::on_guider_agent_selected(int index) {
 void ImagerWindow::on_guider_camera_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_camera[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
+		char selected_camera[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
 		QString q_camera_str = m_guider_camera_select->currentText();
 		if (q_camera_str.compare("No camera") == 0) {
 			strcpy(selected_camera, "NONE");
@@ -1084,7 +1084,7 @@ void ImagerWindow::on_guider_camera_selected(int index) {
 		get_selected_guider_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s' '%s'\n", __FUNCTION__, selected_agent, selected_camera);
-		static const char * items[] = { selected_camera };
+		const char * items[] = { selected_camera };
 		static bool values[] = { true };
 		indigo_change_switch_property(nullptr, selected_agent, FILTER_CCD_LIST_PROPERTY_NAME, 1, items, values);
 	});
@@ -1093,7 +1093,7 @@ void ImagerWindow::on_guider_camera_selected(int index) {
 void ImagerWindow::on_guider_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_guider[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
+		char selected_guider[INDIGO_NAME_SIZE], selected_agent[INDIGO_NAME_SIZE];
 		QString q_guider_str = m_guider_select->currentText();
 		if (q_guider_str.compare("No guider") == 0) {
 			strcpy(selected_guider, "NONE");
@@ -1103,7 +1103,7 @@ void ImagerWindow::on_guider_selected(int index) {
 		get_selected_guider_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s' '%s'\n", __FUNCTION__, selected_agent, selected_guider);
-		static const char * items[] = { selected_guider };
+		const char * items[] = { selected_guider };
 
 		static bool values[] = { true };
 		indigo_change_switch_property(nullptr, selected_agent, FILTER_GUIDER_LIST_PROPERTY_NAME, 1, items, values);
@@ -1172,7 +1172,7 @@ void ImagerWindow::on_guider_preview_start_stop(bool clicked) {
 	Q_UNUSED(clicked);
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_guider_agent(selected_agent);
 
 		indigo_property *agent_start_process = properties.get(selected_agent, AGENT_START_PROCESS_PROPERTY_NAME);
@@ -1208,7 +1208,7 @@ void ImagerWindow::on_guider_calibrate_start_stop(bool clicked) {
 	}
 
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_guider_agent(selected_agent);
 
 		indigo_property *agent_start_process = properties.get(selected_agent, AGENT_START_PROCESS_PROPERTY_NAME);
@@ -1243,7 +1243,7 @@ void ImagerWindow::on_guider_reset_ppec(bool clicked) {
 	}
 
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_guider_agent(selected_agent);
 
 		indigo_debug("[SELECTED] %s '%s'\n", __FUNCTION__, selected_agent);
@@ -1260,7 +1260,7 @@ void ImagerWindow::on_guider_guide_start_stop(bool clicked) {
 	Q_UNUSED(clicked);
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_guider_agent(selected_agent);
 
 		indigo_property *agent_start_process = properties.get(selected_agent, AGENT_START_PROCESS_PROPERTY_NAME);
@@ -1279,7 +1279,7 @@ void ImagerWindow::on_guider_stop(bool clicked) {
 	Q_UNUSED(clicked);
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_guider_agent(selected_agent);
 
 		indigo_property *agent_start_process = properties.get(selected_agent, AGENT_START_PROCESS_PROPERTY_NAME);
@@ -1292,7 +1292,7 @@ void ImagerWindow::on_guider_stop(bool clicked) {
 void ImagerWindow::on_detection_mode_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1304,7 +1304,7 @@ void ImagerWindow::on_detection_mode_selected(int index) {
 void ImagerWindow::on_dec_guiding_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1316,7 +1316,7 @@ void ImagerWindow::on_dec_guiding_selected(int index) {
 void ImagerWindow::on_ra_correction_mode_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1328,7 +1328,7 @@ void ImagerWindow::on_ra_correction_mode_selected(int index) {
 void ImagerWindow::on_dec_correction_mode_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1340,7 +1340,7 @@ void ImagerWindow::on_dec_correction_mode_selected(int index) {
 void ImagerWindow::on_guider_agent_exposure_changed(double value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1353,7 +1353,7 @@ void ImagerWindow::on_guider_agent_exposure_changed(double value) {
 void ImagerWindow::on_guider_agent_pulse_changed(double value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1365,7 +1365,7 @@ void ImagerWindow::on_guider_agent_pulse_changed(double value) {
 void ImagerWindow::on_guider_agent_pi_aggressivity_changed(int value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1377,7 +1377,7 @@ void ImagerWindow::on_guider_agent_pi_aggressivity_changed(int value) {
 void ImagerWindow::on_change_guider_agent_i_gain_changed(double value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1393,7 +1393,7 @@ void ImagerWindow::on_change_guider_agent_is_changed(int value) {
 void ImagerWindow::on_guider_agent_hyst_aggressivity_changed(int value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1405,7 +1405,7 @@ void ImagerWindow::on_guider_agent_hyst_aggressivity_changed(int value) {
 void ImagerWindow::on_guider_agent_lt_aggressivity_changed(int value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1417,7 +1417,7 @@ void ImagerWindow::on_guider_agent_lt_aggressivity_changed(int value) {
 void ImagerWindow::on_guider_agent_hyst_hysteresis_changed(int value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1429,7 +1429,7 @@ void ImagerWindow::on_guider_agent_hyst_hysteresis_changed(int value) {
 void ImagerWindow::on_guider_agent_rswitch_aggressivity_changed(int value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1441,7 +1441,7 @@ void ImagerWindow::on_guider_agent_rswitch_aggressivity_changed(int value) {
 void ImagerWindow::on_guider_agent_rswitch_fast_threshild_changed(double value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1453,7 +1453,7 @@ void ImagerWindow::on_guider_agent_rswitch_fast_threshild_changed(double value) 
 void ImagerWindow::on_guider_agent_ppec_changed(int value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1465,7 +1465,7 @@ void ImagerWindow::on_guider_agent_ppec_changed(int value) {
 void ImagerWindow::on_guider_agent_mkgp_changed(int value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1477,7 +1477,7 @@ void ImagerWindow::on_guider_agent_mkgp_changed(int value) {
 void ImagerWindow::on_guider_agent_callibration_changed(double value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1514,7 +1514,7 @@ void ImagerWindow::on_guider_subframe_changed(int index) {
 	conf.guider_subframe = index;
 	write_conf();
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1527,7 +1527,7 @@ void ImagerWindow::on_guider_clear_selection(bool clicked) {
 	Q_UNUSED(clicked);
 	QtConcurrent::run([=]() {
 		indigo_debug("CALLED: %s\n", __FUNCTION__);
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 		get_selected_guider_agent(selected_agent);
 
 		clear_guider_agent_star_selection(selected_agent);
@@ -1537,7 +1537,7 @@ void ImagerWindow::on_guider_clear_selection(bool clicked) {
 void ImagerWindow::on_guider_ccd_mode_selected(int index) {
 	Q_UNUSED(index);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1549,7 +1549,7 @@ void ImagerWindow::on_guider_ccd_mode_selected(int index) {
 void ImagerWindow::on_agent_guider_gain_changed(int value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1561,7 +1561,7 @@ void ImagerWindow::on_agent_guider_gain_changed(int value) {
 void ImagerWindow::on_agent_guider_offset_changed(int value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
@@ -1573,7 +1573,7 @@ void ImagerWindow::on_agent_guider_offset_changed(int value) {
 void ImagerWindow::on_agent_guider_focal_length_changed(int value) {
 	Q_UNUSED(value);
 	QtConcurrent::run([=]() {
-		static char selected_agent[INDIGO_NAME_SIZE];
+		char selected_agent[INDIGO_NAME_SIZE];
 
 		get_selected_guider_agent(selected_agent);
 
