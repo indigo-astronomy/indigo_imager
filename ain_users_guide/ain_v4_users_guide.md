@@ -616,14 +616,14 @@ The task is edited in four pages: **Scheduling**, **Steps**, **Extra** and **Tex
 
 ![](images_v4/scheduler_editor_scheduling.png)
 
-This page defines when and how the scheduler runs the task. Every field, except the task name, has a check box. An unchecked field is not written in the task and the scheduler uses its default. The tool-tips describe each field in detail.
+This page defines when and how the scheduler runs the task. Every field, except the task name, has a check box. An unchecked field is not written in the task and the scheduler uses its default. The tool-tips describe each field in detail. The target of the task is given by its **coordinates** or by its **orbital elements**, chosen next to the task name (see [Target by Coordinates or by Orbital Elements](#target-by-coordinates-or-by-orbital-elements)).
 
 | Field | Description |
 |---|---|
-| **Task name** | The name of the task, unique, up to 40 characters, required. |
-| **Target** | The J2000 coordinates of the target. The search button selects the object from the database. The first slew or precise goto of the steps goes to the target; if **precise** is checked, the scheduler uses a precise goto with the given exposure to center the target. |
-| **Motion** | The motion of a comet or an asteroid from an ephemeris (JPL Horizons, MPC): the RA rate on the sky, dRA·cos(dec), the Dec rate and their unit. It needs the target. The **Set Object Motion** step, which applies it, is added after the first slew or precise goto of the steps, and is removed when **Motion** is unchecked. |
-| **Orbit** | The orbital elements of a comet or an asteroid: one line of `MPCORB.DAT` or `CometEls.txt` of the Minor Planet Center pasted as it is, or the elements by keyword, `q AU e ecc i deg node deg peri deg T date [epoch date]` or `a AU e ecc i deg node deg peri deg M deg epoch date`. The scheduler computes the position and the motion of the object at the start of every run, so a near Earth object is found on every night without edits. Checking **Orbit** adds the slew or precise goto to that position and the **Set Object Motion** step with its rates; unchecking it removes **Set Object Motion**. It replaces **Target** and **Motion**: checking one of them unchecks the others. Below the elements *Ain* shows what it reads from them, for example "comet 0012P: q 0.782051 AU, e 0.954755, i 74.1°, epoch 2026-12-21", why the scheduler will refuse them, or that their epoch is more than 120 days away and the positions may be off. |
+| **Task name** | The name of the task, unique, up to 40 characters, required. Next to it: **coordinates** or **orbital elements**, how the target is given. |
+| **Target** | With **coordinates**: the J2000 coordinates of the target. The search button selects the object from the database. The first slew or precise goto of the steps goes to the target; if **precise** is checked, the scheduler uses a precise goto with the given exposure to center the target. |
+| **Motion** | With **coordinates**: the motion of a comet or an asteroid from an ephemeris (JPL Horizons, MPC): the RA rate on the sky, dRA·cos(dec), the Dec rate and their unit. It needs the target. The **Set Object Motion** step, which applies it, is added after the first slew or precise goto of the steps, and is removed when **Motion** is unchecked. |
+| **Orbit** | With **orbital elements**: the orbital elements of a comet or an asteroid, from which the scheduler computes the position and the motion of the object at the start of every run. The edit button opens the [Orbital Elements](#orbital-elements) editor. **precise** and its exposure are those of **Target**. |
 | **Priority** | The class (**urgent**, **high**, **normal**, **low** or **hook**) and the level (0-100) within the class. A **hook** task runs only as a hook. |
 | **Duration** | The expected run time in minutes. Without it the scheduler estimates it from the steps. It is not a time limit. |
 | **Altitude** | The minimum altitude of the target. |
@@ -645,6 +645,49 @@ This page defines when and how the scheduler runs the task. Every field, except 
 | **Folder** | The subfolder for the images of this task (see [Where the Data Goes](#where-the-data-goes)). |
 
 When the priority class is **hook**, the constraints are disabled, as a hook task has none.
+
+##### Target by Coordinates or by Orbital Elements
+The choice next to the task name says how the target is given, and shows the fields of that kind only:
+- **coordinates** - the **Target**, the J2000 RA and Dec of the object, and for a comet or an asteroid its **Motion**, the rates from an ephemeris. The rates are those of one night: for a fast moving object they have to be updated for every night. This is the choice for every object outside the solar system, as in the picture above.
+- **orbital elements** - the **Orbit** of a comet or an asteroid. The scheduler computes the position and the motion of the object from the elements at the start of every run, plans the run by that position and gives both to the steps, so a near Earth object is found on every night without edits. The **Night plan** and the **History** show the coordinates of each run, and the altitude chart draws each run at its own position:
+
+![](images_v4/scheduler_editor_orbit.png)
+
+A task has one kind or the other: `@orbit` can not be used together with `@target` or `@motion`. Switching the choice moves the target to the other kind: a task with a checked **Target** or **Motion** gets a checked **Orbit**, and a task with a checked **Orbit** gets a checked **Target**. The values of the other kind are kept in the form but not written in the task. A task opened in the editor shows the kind it uses.
+
+The **Orbit** field takes the elements in three forms:
+- one line of `MPCORB.DAT` or `CometEls.txt` of the Minor Planet Center, pasted as it is,
+- the elements of a comet by keyword, from the perihelion: `q AU e ecc i deg node deg peri deg T date [epoch date]`,
+- the elements of an asteroid by keyword, from the mean anomaly: `a AU e ecc i deg node deg peri deg M deg epoch date`, for an elliptic orbit only (e < 1).
+
+The dates are `YYYY-MM-DD.ddd` in TT, or a Julian date. Below the elements *Ain* shows what it reads from them, for example "elements from the perihelion: q 0.782102 AU, e 0.954797, i 74.1°, epoch 2026-12-24". In orange it says why the scheduler will refuse them, or that their epoch is more than 120 days away from tonight, so the positions may be off and newer elements should be used.
+
+Checking **Orbit** adds the slew or the precise goto to the position of the object and the **Set Object Motion** step after it, both with their **Task** button checked, so they use the position and the motion the scheduler computes for the run. Unchecking **Orbit** removes **Set Object Motion**:
+
+![](images_v4/scheduler_editor_orbit_steps.png)
+
+##### Orbital Elements
+The edit button of the **Orbit** field opens the elements of the task element by element, each in a field with its unit:
+
+![](images_v4/scheduler_orbit_editor.png)
+
+- **Form** - **q and T, perihelion (comets)**: the perihelion distance **q** and the time of the perihelion **T**, or **a and M, mean anomaly (asteroids)**: the semi-major axis **a** and the mean anomaly **M** at the epoch. A change of the form converts the elements. An open orbit (e of 1 or more) has the perihelion form only.
+- **e**, **i**, **Ω**, **ω** - the eccentricity, the inclination, the longitude of the ascending node and the argument of the perihelion, in degrees.
+- **Epoch of the elements** - the date the elements are for. The mean anomaly form needs it, the perihelion form may be without it; with it the scheduler can warn when the elements are old.
+- **@orbit** - the value the task gets. Elements loaded from an MPC line and not changed are kept as that line.
+- **Find...** - finds the elements by the name of the object, see below.
+
+Below them the editor shows what it reads from the elements or why the scheduler will refuse them. **OK** is enabled when the scheduler accepts the elements, and puts them into the task.
+
+##### Finding the Elements
+**Find...** in the orbital elements editor searches for a comet or an asteroid by its name or designation, for example "12P", "C/2023 A3", "Eros" or "2024 YR4":
+
+![](images_v4/scheduler_orbit_search.png)
+
+- **Online at JPL** - searches the Small-Body Database of JPL and gets the osculating elements of today from JPL Horizons, so the epoch is today. The name typed is sent to JPL. When Horizons has no elements of the object, those of the database are used.
+- **Element files** - `MPCORB.DAT`, `CometEls.txt` or other files of the Minor Planet Center in their format, searched without the network. **Choose files...** selects them and *Ain* remembers them, **Forget the files** clears the list. The files are found at [minorplanetcenter.net](https://minorplanetcenter.net/iau/MPCORB/): `CometEls.txt`, and `MPCORB.DAT.gz`, to be unpacked.
+
+**Search** or **Enter** lists the objects found and where they come from. When the name matches several objects at JPL, they are listed and the elements of the one picked are fetched with **Use**. The selected object shows what *Ain* reads from its elements and the elements themselves. **Use** or a **Double-Click** puts them into the editor. A task without a name gets the name of the object.
 
 #### Steps Page
 The steps of the task are edited the same way as a sequence in the **Sequence** tab (see [Sequences](#sequences)). The card at the top shows the task name and its scheduling; a **Double-Click** on it opens the **Scheduling** page.
@@ -677,7 +720,7 @@ Selecting a run selects its task in the **Tasks** tab and highlights it in the c
 
 ![](images_v4/scheduler_history.png)
 
-The finished runs, oldest first. Each card shows in its time column the state LED and the start and end time (UTC) of the run, with the date below when it was not tonight, then the task name, the run ID and on the right the result of the run: **green** for succeeded, **red** for failed, aborted or preempted runs. The second line shows the priority, the run number and the quality, and on the right, under the result, the J2000 coordinates the run was given. The unsafe holds and the stops of the scheduler are listed too, with their reason in italics. The list follows the newest entry, like a log. **Double-Click** on a run opens its task in the editor.
+The finished runs, oldest first. Each card shows in its time column the state LED and the start and end time (UTC) of the run, with the date below when it was not tonight, then the task name, the run ID and on the right the result of the run: **green** for succeeded, **red** for failed, aborted or preempted runs. The second line shows the priority, the run number and the quality, and on the right, under the result, the J2000 coordinates the run was given. For a task with orbital elements they change from run to run: in the pictures *6 Hebe* was at 10:33:41 +08:20:29 last night and is planned at 10:33:54 +08:23:49 tonight. The unsafe holds and the stops of the scheduler are listed too, with their reason in italics. The list follows the newest entry, like a log. **Double-Click** on a run opens its task in the editor.
 
 The field at the bottom left filters the history as you type. Text shows only the runs of the tasks whose name contains it, ignoring case, for example "jelly" shows the runs of "Jellyfish Nebula". A task ID shows every run of that task: "#15" or "#15." shows the runs of the task #15 (not of #150), and a run ID like "#15.1" shows only that run. The (✕) button clears the filter.
 

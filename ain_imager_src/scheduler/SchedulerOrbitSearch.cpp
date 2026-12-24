@@ -519,4 +519,7 @@ void SchedulerOrbitSearch::updateFilesTip() {
 	tip += paths.isEmpty() ? "\n\nNo files chosen." : "\n\nSearched:\n" + paths.join("\n");
 	m_files->setToolTip(tip);
 	m_files->setText(paths.isEmpty() ? "Element files" : QString("Element files (%1)").arg(paths.size()));
+	// the style sheet of Ain gives a button a minimum width of its own and no room for the arrow of the menu,
+	// the text was cut: the minimum of this one is its text and the arrow
+	m_files->setStyleSheet(QString("QPushButton { min-width: %1px; }").arg(m_files->fontMetrics().horizontalAdvance(m_files->text()) + 2 * m_files->fontMetrics().height()));
 }

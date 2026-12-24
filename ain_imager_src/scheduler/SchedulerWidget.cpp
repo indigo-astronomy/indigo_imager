@@ -1015,6 +1015,7 @@ void SchedulerWidget::buildControlPanel() {
 	int row = 0;
 
 	m_agent_select = new QComboBox();
+	m_agent_select->setObjectName("SchedulerAgentSelect");
 	m_agent_select->setToolTip("The Scheduler Agent; it runs its tasks in the Scripting Agent of its own server");
 	layout->addWidget(m_agent_select, row++, 0, 1, 3);
 	connect(m_agent_select, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &SchedulerWidget::onAgentSelected);
