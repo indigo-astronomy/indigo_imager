@@ -21,6 +21,8 @@
 
 #include <QCoreApplication>
 #include <QThread>
+#include <QElapsedTimer>
+#include <functional>
 #include <indigo/indigo_bus.h>
 
 static inline bool is_main_thread() {
@@ -35,6 +37,21 @@ static inline bool in_main_thread(const char *where) {
 		indigo_error("AIN: %s is called outside the main thread", where);
 		return false;
 	}
+	return true;
+}
+
+// Waits in the main thread until done() is true, at most timeout_ms. The calls posted to the receiver meanwhile are
+// dropped: a thread blocked on a signal of a blocking connection to the receiver goes on, it does not wait for the
+// main thread that waits for it.
+static inline bool wait_dropping_calls(QObject *receiver, std::function<bool()> done, int timeout_ms) {
+	QElapsedTimer timer;
+	timer.start();
+	while (!done()) {
+		QCoreApplication::removePostedEvents(receiver, QEvent::MetaCall);
+		if (timer.elapsed() > timeout_ms) return false;
+		QThread::msleep(10);
+	}
+	QCoreApplication::removePostedEvents(receiver, QEvent::MetaCall);
 	return true;
 }
 

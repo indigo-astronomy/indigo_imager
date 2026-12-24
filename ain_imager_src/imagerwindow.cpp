@@ -24,6 +24,7 @@
 
 #include <utils.h>
 #include "imagerwindow.h"
+#include "mainthread.h"
 #include "qservicemodel.h"
 #include "indigoclient.h"
 #include "propertycache.h"
@@ -772,17 +773,29 @@ ImagerWindow::ImagerWindow(QWidget *parent) : QMainWindow(parent) {
 	m_custom_object_model->loadObjects();
 }
 
+// how long the exit waits for the INDIGO client to stop and then for the workers to end, in ms
+#define SHUTDOWN_TIMEOUT 5000
+
 ImagerWindow::~ImagerWindow () {
 	indigo_debug("CALLED: %s\n", __FUNCTION__);
-	preview_cache.clear_all();
 	QSize wsize = size();
 	conf.window_width = wsize.width();
 	conf.window_height = wsize.height();
 	write_conf();
-	QtConcurrent::run([=]() {
+	// nothing of the client reaches the window any more, a thread of the client blocked on a signal to it goes on
+	QObject::disconnect(&IndigoClient::instance(), nullptr, this, nullptr);
+	QObject::disconnect(&Logger::instance(), nullptr, this, nullptr);
+	QFuture<void> stopped = QtConcurrent::run([]() {
 		IndigoClient::instance().stop();
 	});
-	indigo_usleep(0.5 * ONE_SECOND_DELAY);
+	if (!wait_dropping_calls(this, [&stopped]() { return stopped.isFinished(); }, SHUTDOWN_TIMEOUT)) {
+		indigo_error("AIN: the INDIGO client does not stop, exiting without it");
+	}
+	// the workers use the window, it is taken apart after they end
+	if (!wait_dropping_calls(this, []() { return QThreadPool::globalInstance()->activeThreadCount() == 0; }, SHUTDOWN_TIMEOUT)) {
+		indigo_error("AIN: %d workers still run, exiting without them", QThreadPool::globalInstance()->activeThreadCount());
+	}
+	preview_cache.clear_all();
 	// Stop and detach the download spinner movie explicitly.
 	if (m_download_label) {
 		m_download_label->setMovie(nullptr);

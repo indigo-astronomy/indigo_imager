@@ -20,7 +20,7 @@ QT_LIBS := $(shell pkg-config --libs Qt5Widgets)
 AIN_INCLUDES := -I$(ROOT_DIR)/ain_imager_src -I$(ROOT_DIR)/common_src -I$(INDIGO_ROOT)/indigo_libs -I$(ROOT_DIR)/external -I$(ROOT_DIR)/external/libraw -I$(ROOT_DIR)/external/lz4 -I$(ROOT_DIR)/external/libjpeg -I$(ROOT_DIR)/object_data
 
 HELPERS := $(BUILD_DIR)/ain_harness.so $(BUILD_DIR)/conf_offset
-UNIT_TESTS := $(BUILD_DIR)/wcs_file_test $(BUILD_DIR)/download_name_test $(BUILD_DIR)/scheduler_task_test $(BUILD_DIR)/image_pipeline_test $(BUILD_DIR)/service_model_test $(BUILD_DIR)/selected_agent_test unit/shared_buffers_test.sh
+UNIT_TESTS := $(BUILD_DIR)/wcs_file_test $(BUILD_DIR)/download_name_test $(BUILD_DIR)/scheduler_task_test $(BUILD_DIR)/image_pipeline_test $(BUILD_DIR)/service_model_test $(BUILD_DIR)/selected_agent_test $(BUILD_DIR)/shutdown_wait_test unit/shared_buffers_test.sh
 
 QTCORE_FLAGS := $(shell pkg-config --cflags Qt5Core)
 QTCORE_LIBS := $(shell pkg-config --libs Qt5Core)
@@ -76,6 +76,14 @@ $(BUILD_DIR)/selected_agent_test: $(SELECTED_AGENT_SOURCES)
 	@mkdir -p $(BUILD_DIR)/selected_agent
 	cd $(BUILD_DIR)/selected_agent && qmake $(abspath unit/selected_agent/selected_agent_test.pro) && $(MAKE)
 	cp $(BUILD_DIR)/selected_agent/selected_agent_test $@
+
+# the shutdown wait test links the wait of ain_imager at its exit and is built with qmake
+SHUTDOWN_WAIT_SOURCES := $(wildcard unit/shutdown_wait/*) $(ROOT_DIR)/ain_imager_src/mainthread.h
+
+$(BUILD_DIR)/shutdown_wait_test: $(SHUTDOWN_WAIT_SOURCES)
+	@mkdir -p $(BUILD_DIR)/shutdown_wait
+	cd $(BUILD_DIR)/shutdown_wait && qmake $(abspath unit/shutdown_wait/shutdown_wait_test.pro) && $(MAKE)
+	cp $(BUILD_DIR)/shutdown_wait/shutdown_wait_test $@
 
 test-unit: $(UNIT_TESTS)
 	@for test in $(UNIT_TESTS); do echo "=== $$(basename $$test)"; $$test || exit 1; done

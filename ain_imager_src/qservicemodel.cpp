@@ -105,10 +105,11 @@ QServiceModel::QServiceModel() {
 
 
 QServiceModel::~QServiceModel() {
-	saveManualServices();
-	while (!m_services.isEmpty()) delete m_services.takeFirst();
+	// no callback of the discovery comes while the model is taken apart
 	indigo_stop_service_browser();
 	indigo_debug("Service discovery stopped");
+	saveManualServices();
+	while (!m_services.isEmpty()) delete m_services.takeFirst();
 }
 
 

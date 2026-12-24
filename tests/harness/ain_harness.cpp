@@ -348,7 +348,23 @@ static QWidget *open_popup() {
 static void run(const QString &line) {
 	QString cmd = line.section(' ', 0, 0);
 	QString arg = line.section(' ', 1);
-	if (cmd == "click") {
+	if (cmd == "quit") {
+		// quit: AIN exits as from its menu, after the commands of this pass, the window is taken apart
+		QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+	} else if (cmd == "worker") {
+		// worker SECONDS: a task of AIN's pool of workers that runs that long, as the workers of AIN do; when it ends it
+		// reports WORKER done window=alive, or window=gone when the window was taken apart before it ended
+		QPointer<QWidget> window;
+		for (QWidget *widget : QApplication::topLevelWidgets()) {
+			if (QString(widget->metaObject()->className()) == "ImagerWindow") window = widget;
+		}
+		unsigned long ms = (unsigned long)(arg.toDouble() * 1000);
+		QThreadPool::globalInstance()->start([window, ms]() {
+			QThread::msleep(ms);
+			out(QString("WORKER done window=%1").arg(window.isNull() ? "gone" : "alive"));
+		});
+		out("WORKER started");
+	} else if (cmd == "click") {
 		QAction *action = find_action(arg);
 		if (action) action->trigger();
 		else out("ERROR no action " + arg);
