@@ -28,6 +28,10 @@ QString QFileDialog::getOpenFileName(QWidget *, const QString &, const QString &
 	return next_file;
 }
 
+QStringList QFileDialog::getOpenFileNames(QWidget *, const QString &, const QString &, const QString &, QString *, QFileDialog::Options) {
+	return next_file.isEmpty() ? QStringList() : QStringList(next_file);
+}
+
 // Questions are answered with what the last "answer" command set, No if none, and reported.
 QMessageBox::StandardButton QMessageBox::question(QWidget *, const QString &, const QString &text, QMessageBox::StandardButtons, QMessageBox::StandardButton) {
 	out("QUESTION " + QString(text).replace('\n', ' '));
@@ -364,6 +368,9 @@ static void run(const QString &line) {
 			out(QString("WORKER done window=%1").arg(window.isNull() ? "gone" : "alive"));
 		});
 		out("WORKER started");
+	} else if (cmd == "next_file") {
+		// next_file PATH: the answer of the next file dialog, for one opened by a button or a menu
+		next_file = arg;
 	} else if (cmd == "click") {
 		QAction *action = find_action(arg);
 		if (action) action->trigger();

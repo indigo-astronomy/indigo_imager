@@ -647,7 +647,7 @@ void SchedulerTaskEditor::newTask() {
 	m_server_name.clear();
 	m_steps_with_target.clear();
 	m_form->reset();
-	m_form->setTaskName("New task");
+	m_form->setTaskName(SchedulerTaskForm::newTaskName());
 	updateHeaderCard();
 	m_body->clear();
 	m_form->setGoto(false, 1);
@@ -827,7 +827,7 @@ void SchedulerTaskEditor::updateTitle() {
 	if (m_server_name.isEmpty()) {
 		// a task not in the scheduler has the name written in it
 		QString name = SchedulerTask::fromText(taskText()).name().trimmed();
-		m_title->setText(name.isEmpty() ? QString("New task") : name);
+		m_title->setText(name.isEmpty() ? SchedulerTaskForm::newTaskName() : name);
 	} else {
 		m_title->setText(m_server_name);
 	}

@@ -153,7 +153,7 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 	m_target_dec->setToolTip("Dec in degrees, ±dd:mm:ss");
 	QToolButton *find = new QToolButton();
 	find->setIcon(QIcon(":resource/find.png"));
-	find->setToolTip("Select the object from the database; an empty task name is set to the object name");
+	find->setToolTip("Select the object from the database; a task without a name, or named '" + newTaskName() + "', gets the object name");
 	connect(find, &QToolButton::clicked, this, [this, find]() {
 		// a parent in the tab widget would take the frame of the popup away, as in IndigoSequenceItem
 		QMenu *menu = new QMenu(window());
@@ -164,7 +164,7 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 		connect(select, &SelectObjectWidget::objectSelected, this, [this, menu](const QString &name, double ra, double dec) {
 			m_target_ra->setValue(ra);
 			m_target_dec->setValue(dec);
-			if (m_name->text().trimmed().isEmpty()) {
+			if (hasNoName()) {
 				m_name->setText(name.left(40));
 			}
 			menu->close();
@@ -261,7 +261,7 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 	QToolButton *edit_orbit = new QToolButton();
 	edit_orbit->setObjectName("TaskField_orbit_edit");
 	edit_orbit->setIcon(QIcon(":resource/edit.png"));
-	edit_orbit->setToolTip("Edit the orbital elements element by element or find them by name;\nan empty task name is set to the object name");
+	edit_orbit->setToolTip("Edit the orbital elements element by element or find them by name;\na task without a name, or named '" + newTaskName() + "', gets the object name");
 	connect(edit_orbit, &QToolButton::clicked, this, [this]() {
 		SchedulerOrbitEditor editor(window());
 		editor.setValue(m_orbit->text());
@@ -274,7 +274,7 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 			emit changed();
 			emitTargetChanged();
 		}
-		if (m_name->text().trimmed().isEmpty() && !editor.foundName().isEmpty()) {
+		if (hasNoName() && !editor.foundName().isEmpty()) {
 			m_name->setText(editor.foundName().remove('|').left(40).trimmed());
 			emit changed();
 		}
@@ -799,6 +799,12 @@ const SchedulerTaskForm::Field *SchedulerTaskForm::field(const QString& key) con
 		if (field.key == key) return &field;
 	}
 	return nullptr;
+}
+
+/* a task without a name of its own, empty or that of a new task, gets the name of the object found */
+bool SchedulerTaskForm::hasNoName() const {
+	QString name = m_name->text().trimmed();
+	return name.isEmpty() || name == newTaskName();
 }
 
 void SchedulerTaskForm::choosePositionKind(int kind) {

@@ -55,6 +55,8 @@ public:
 
 	QString taskName() const;
 	void setTaskName(const QString& name);
+	/* the name a new task gets, until the user or the orbit search gives it one */
+	static QString newTaskName() { return QStringLiteral("New task"); }
 	bool hasTarget() const;
 	/* the target is checked and has both coordinates */
 	bool hasTargetCoordinates() const;
@@ -117,6 +119,7 @@ private:
 	/* the rows of the chosen kind of the position, the kind follows the checked keys */
 	void updatePositionKind();
 	void choosePositionKind(int kind);
+	bool hasNoName() const;
 	void connectChanged(QWidget *widget);
 	Field *field(const QString& key);
 	const Field *field(const QString& key) const;

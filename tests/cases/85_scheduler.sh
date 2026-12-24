@@ -594,7 +594,7 @@ ain_do shot "$CASE_DIR/extra.png"
 ain_do tab Scheduling
 ain_do sched_click Target
 ain_do shot "$CASE_DIR/target.png"
-ain_do sched_press "Select the object from the database; an empty task name is set to the object name"
+ain_do sched_press "Select the object from the database; a task without a name, or named 'New task', gets the object name"
 ain_do popup_shot "$CASE_DIR/search.png"
 ain_do popup_close
 ain_do sched_click Target
@@ -990,6 +990,38 @@ ain_do answer Yes
 ain_do sched_select Comet
 ain_do sched_click "Delete the task; a running task is aborted first"
 check "it is deleted" wait_for 10 task_lacks Comet
+# the elements found by name in an element file of the Minor Planet Center: a new task gets the name of the object
+echo "0012P         2024 04 21.2225  0.782051  0.954755  199.0392  255.8698   74.1364  20261221   5.0  6.0  12P/Pons-Brooks                                          MPEC 2026-TI5" > "$CASE_DIR/CometEls.txt"
+find_pons() {	# the editor of the elements of the task is open: Pons is found in the file and used, OK
+	ain_do press_later SchedulerOrbitEditor_lookup
+	wait_for 5 shows SchedulerOrbitSearch "visible=1"
+	ain_do toggle SchedulerOrbitSearch_online off
+	ain_do next_file "$CASE_DIR/CometEls.txt"
+	ain_do click "Choose files..."
+	ain_do type SchedulerOrbitSearch_name pons
+	ain_do press SchedulerOrbitSearch_search
+	wait_for 10 shows SchedulerOrbitSearch_list "count=1"
+	ain_do select SchedulerOrbitSearch_list Pons
+	ain_do press SchedulerOrbitSearch_use
+	wait_for 5 gone SchedulerOrbitSearch
+	ain_do press SchedulerOrbitEditor_ok
+	wait_for 5 gone SchedulerOrbitEditor
+}
+ain_do sched_click New
+ain_do sched_page Scheduling
+check "a new task is named as a new task" shows TaskField_task_0 "text=New task"
+ain_do pick TaskField_position_kind "orbital elements"
+ain_do toggle TaskField_orbit on
+ain_do press_later TaskField_orbit_edit
+wait_for 5 shows SchedulerOrbitEditor "visible=1"
+find_pons
+check "the elements found in the file are the orbit of the task" form_has orbit "FORM orbit Orbit on enabled | 0012P"
+check "a new task gets the name of the object found" shows TaskField_task_0 "text=12P/Pons-Brooks"
+ain_do sched_form_set task 0 My comet
+ain_do press_later TaskField_orbit_edit
+wait_for 5 shows SchedulerOrbitEditor "visible=1"
+find_pons
+check "a task with a name of its own keeps it" shows TaskField_task_0 "text=My comet"
 
 section "sky condition constraints"
 ain_do sched_click New
