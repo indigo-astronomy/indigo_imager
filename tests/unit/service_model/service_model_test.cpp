@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QThread>
 #include "qservicemodel.h"
+#include "qindigoservice.h"
 #include "indigo_stubs.h"
 
 static int passed = 0;
@@ -131,6 +132,19 @@ int main(int argc, char **argv) {
 	std::thread wrong([&model]() { model.removeServiceKeepLocalhost("nothing", 3); });
 	wrong.join();
 	check(!no_thread_errors(), "a change of the model from another thread is logged");
+
+	// a server that is connected already, e.g. one in the list that the discovery finds too: its second service
+	// fails to connect and its disconnect leaves the connection of the first alone
+	stub_duplicated = true;
+	{
+		QIndigoService duplicate("vega", "127.0.0.1", 7624);
+		check(!duplicate.connect(), "a second service of a connected server does not connect");
+		check(!duplicate.connected(), "and is not connected");
+		duplicate.disconnect();
+		check(stub_disconnects == 0, "its disconnect does not close the connection of the server");
+	}
+	check(stub_disconnects == 0, "nor does its removal");
+	stub_duplicated = false;
 
 	printf("%d passed, %d failed\n", passed, failed);
 	return failed ? 1 : 0;

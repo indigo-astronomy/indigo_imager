@@ -10,5 +10,7 @@ extern QByteArray stub_resolved_host;
 extern int stub_resolved_port;
 QStringList stub_errors();
 void stub_clear_errors();
+extern bool stub_duplicated;
+extern int stub_disconnects;
 
 #endif

@@ -118,7 +118,14 @@ void QServiceModel::addServicePreferLocalhost(QByteArray service_name, bool is_l
 	if (is_local) {
 		int i = findService(service_name);
 		if (i != -1 && m_services.at(i)->host() != QByteArray("localhost")) {
-			onServiceRemoved(service_name);
+			QIndigoService *stored_service = m_services.at(i);
+			if (stored_service->connected() && stored_service->port() == port) {
+				// connected to this server already: it keeps its connection, a disconnect ends after the
+				// reconnect to localhost started, which then finds the old connection and fails
+				stored_service->setHost(QByteArray("localhost"));
+			} else {
+				onServiceRemoved(service_name);
+			}
 		}
 		onServiceAdded(service_name, QByteArray("localhost"), port);
 	} else {

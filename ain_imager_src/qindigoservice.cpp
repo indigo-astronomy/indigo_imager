@@ -64,6 +64,7 @@ bool QIndigoService::connect() {
 #endif
 
 	indigo_debug("%s(): %s %s %d\n",__FUNCTION__, m_name.constData(), m_host.constData(), m_port);
+	indigo_server_entry *own_entry = m_server_entry;
 #ifdef INDIGO_VERSION_3
 	indigo_result res = indigo_connect_server(m_name.constData(), m_host.constData(), m_port, &m_server_entry, &m_connection_status);
 #else
@@ -71,6 +72,10 @@ bool QIndigoService::connect() {
 #endif
 	indigo_debug("%s(): %s %s %d server_entry=%p\n",__FUNCTION__, m_name.constData(), m_host.constData(), m_port, m_server_entry);
 	if (res != INDIGO_OK) {
+		// a server connected already gives its entry back with INDIGO_DUPLICATED: of another service, e.g. one in
+		// the list that the discovery finds too, its disconnect would close that connection; a failed connect leaves
+		// the entry of this service as it was
+		m_server_entry = own_entry;
 		return false;
 	}
 	while (!connected() && i--) {

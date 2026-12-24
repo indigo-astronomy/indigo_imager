@@ -46,13 +46,22 @@ indigo_result indigo_resolve_service(const char *name, uint32_t interface_index,
 	return INDIGO_OK;
 }
 
+bool stub_duplicated = false;
+int stub_disconnects = 0;
+static indigo_server_entry connected_entry;
+
+// a connection is refused; with stub_duplicated the server is connected already and, as INDIGO does, its entry is given back
 indigo_result indigo_connect_server(const char *name, const char *host, int port, indigo_server_entry **server, bool *connection_state) {
-	(void)name; (void)host; (void)port; (void)server; (void)connection_state;
+	(void)name; (void)host; (void)port; (void)connection_state;
+	if (stub_duplicated) {
+		if (server) *server = &connected_entry;
+		return INDIGO_DUPLICATED;
+	}
 	return INDIGO_FAILED;
 }
 
 indigo_result indigo_disconnect_server(indigo_server_entry *server) {
-	(void)server;
+	if (server == &connected_entry) stub_disconnects++;
 	return INDIGO_OK;
 }
 
