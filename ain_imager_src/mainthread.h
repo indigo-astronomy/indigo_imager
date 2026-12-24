@@ -22,6 +22,7 @@
 #include <QCoreApplication>
 #include <QThread>
 #include <QElapsedTimer>
+#include <atomic>
 #include <functional>
 #include <indigo/indigo_bus.h>
 
@@ -53,6 +54,13 @@ static inline bool wait_dropping_calls(QObject *receiver, std::function<bool()> 
 	}
 	QCoreApplication::removePostedEvents(receiver, QEvent::MetaCall);
 	return true;
+}
+
+// Set as AIN exits: a worker that waits for a property gives up, the exit does not wait for it. Inline, not static:
+// one flag for the whole program.
+inline std::atomic<bool> &ain_exiting() {
+	static std::atomic<bool> exiting(false);
+	return exiting;
 }
 
 #endif /* _MAINTHREAD_H */

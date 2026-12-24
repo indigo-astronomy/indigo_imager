@@ -42,6 +42,7 @@ void ImagerWindow::create_telescope_tab(QFrame *telescope_frame) {
 
 	int row = 0;
 	m_agent_mount_select = new QComboBox();
+	m_selected_mount_agent.follow(m_agent_mount_select);
 	telescope_frame_layout->addWidget(m_agent_mount_select, row, 0, 1, 4);
 	connect(m_agent_mount_select, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ImagerWindow::on_mount_agent_selected);
 

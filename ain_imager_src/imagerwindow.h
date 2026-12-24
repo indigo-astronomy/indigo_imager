@@ -116,7 +116,8 @@ public:
 
 	bool get_selected_config_agent(char * selected_agent) const {
 		if (!m_config_dialog) return false;
-		strncpy(selected_agent, m_config_dialog->getSelectedAgent().toUtf8().constData(), INDIGO_NAME_SIZE);
+		strncpy(selected_agent, m_config_dialog->getSelectedAgent().toUtf8().constData(), INDIGO_NAME_SIZE - 1);
+		selected_agent[INDIGO_NAME_SIZE - 1] = '\0';
 		return true;
 	}
 

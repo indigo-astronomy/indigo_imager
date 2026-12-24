@@ -23,6 +23,8 @@
 #include <QAbstractListModel>
 #include <QList>
 #include <QTimer>
+#include <QThreadPool>
+#include <functional>
 
 #include "logger.h"
 
@@ -73,10 +75,18 @@ public Q_SLOTS:
 
 private:
 	int findService(const QByteArray &name);
+	// the connects and the disconnects wait for INDIGO, whose thread waits for the main thread on every property:
+	// they run one after the other in a worker of their own; a connect that finds the old connection still
+	// closing is tried again from the main thread
+	void runOnConnector(std::function<void()> work);
+	void queueConnect(QIndigoService *service, int attempt = 0);
+	void queueDisconnect(QIndigoService *service, bool remove = false);
+	void reportConnection(QIndigoService *service);
 
 	Logger* m_logger;
 	bool m_auto_connect;
 	QList<QIndigoService*> m_services;
+	QThreadPool m_connector;
 };
 
 inline QServiceModel& QServiceModel::instance() {

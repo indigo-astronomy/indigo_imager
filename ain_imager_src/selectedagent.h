@@ -27,10 +27,22 @@
 #include "mainthread.h"
 
 // The agent chosen in a combo box of a tab, for the workers too. The combo box is changed and read only in the
-// main thread, each read there keeps a copy of the choice, a worker reads the copy. The slot of every change of the
-// choice reads it in the main thread, the copy follows the choice so.
+// main thread, each read there keeps a copy of the choice, a worker reads the copy. follow() keeps the copy in
+// step with every change of the choice, also before the first read.
 class SelectedAgent {
 public:
+	// to be called before the tab connects its own slot to the combo box, the copy is then up to date in that slot
+	void follow(QComboBox *combo) {
+		auto update = [this, combo]() {
+			QByteArray name = combo->currentData().toString().toUtf8();
+			QMutexLocker lock(&m_mutex);
+			m_name = name;
+		};
+		QObject::connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), combo, update);
+		QObject::connect(combo, &QComboBox::currentTextChanged, combo, update);
+		update();
+	}
+
 	// the name of the agent, at most INDIGO_NAME_SIZE bytes with the terminating zero
 	bool get(QComboBox *combo, char *selected_agent) {
 		if (!selected_agent || !combo) return false;

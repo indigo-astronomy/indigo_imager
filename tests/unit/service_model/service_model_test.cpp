@@ -4,7 +4,9 @@
 #include <stdio.h>
 #include <thread>
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QThread>
+#include <functional>
 #include "qservicemodel.h"
 #include "qindigoservice.h"
 #include "indigo_stubs.h"
@@ -39,6 +41,17 @@ static void discover(indigo_service_discovery_event event, const char *name, uin
 
 static void drain() {
 	for (int i = 0; i < 5; i++) QCoreApplication::processEvents();
+}
+
+static bool wait_until(std::function<bool()> done, int timeout_ms) {
+	QElapsedTimer timer;
+	timer.start();
+	while (!done()) {
+		if (timer.elapsed() > timeout_ms) return false;
+		QCoreApplication::processEvents();
+		QThread::msleep(10);
+	}
+	return true;
 }
 
 static bool no_thread_errors() {
@@ -145,6 +158,42 @@ int main(int argc, char **argv) {
 	}
 	check(stub_disconnects == 0, "nor does its removal");
 	stub_duplicated = false;
+
+	// the connects and the disconnects of the discovery wait for INDIGO, whose thread waits for the main thread:
+	// they are made in a worker, the main thread goes on
+	bool slow_connected = false;
+	int slow_changes = 0;
+	QObject::connect(&model, &QServiceModel::serviceConnectionChange, [&](QString name, bool is_connected) {
+		if (name != "slow") return;
+		slow_connected = is_connected;
+		slow_changes++;
+	});
+	stub_connect_in_main = 0;
+	stub_connect_delay_ms = 300;
+	stub_disconnect_delay_ms = 300;
+	stub_connect_results = { INDIGO_OK };
+	QElapsedTimer timer;
+	timer.start();
+	discover(INDIGO_SERVICE_ADDED, "slow", 3);
+	drain();
+	check(timer.elapsed() < 200, "a server found is connected without the main thread waiting for it");
+	check(wait_until([&]() { return slow_connected; }, 3000), "it is connected");
+	check(slow_changes >= 1, "the list of the servers is told at once");
+
+	// it leaves and comes back at once, e.g. it is restarted: the old connection still closes, INDIGO says the
+	// server is connected already, the connect is tried again until it connects
+	stub_connects = 0;
+	stub_connect_results = { INDIGO_DUPLICATED, INDIGO_DUPLICATED, INDIGO_OK };
+	timer.restart();
+	discover(INDIGO_SERVICE_REMOVED, "slow", 3);
+	discover(INDIGO_SERVICE_ADDED, "slow", 3);
+	drain();
+	check(timer.elapsed() < 200, "its disconnect does not make the main thread wait either");
+	check(wait_until([&]() { return slow_connected && stub_connects == 3; }, 5000), "a server that left and came back is connected again, also when the old connection still closed");
+	check(stub_connect_in_main == 0, "no connect or disconnect is made in the main thread");
+	stub_connect_delay_ms = 0;
+	stub_disconnect_delay_ms = 0;
+	stub_connect_results.clear();
 
 	printf("%d passed, %d failed\n", passed, failed);
 	return failed ? 1 : 0;

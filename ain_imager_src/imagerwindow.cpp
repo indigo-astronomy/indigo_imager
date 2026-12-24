@@ -782,6 +782,8 @@ ImagerWindow::~ImagerWindow () {
 	conf.window_width = wsize.width();
 	conf.window_height = wsize.height();
 	write_conf();
+	// the workers that wait for a property give up
+	ain_exiting() = true;
 	// nothing of the client reaches the window any more, a thread of the client blocked on a signal to it goes on
 	QObject::disconnect(&IndigoClient::instance(), nullptr, this, nullptr);
 	QObject::disconnect(&Logger::instance(), nullptr, this, nullptr);

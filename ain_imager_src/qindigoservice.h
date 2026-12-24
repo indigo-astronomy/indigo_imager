@@ -21,6 +21,7 @@
 #define INDIGOSERVICE_H
 
 #include <QObject>
+#include <QMutex>
 #include <indigo/indigo_client.h>
 
 
@@ -31,14 +32,18 @@ public:
 	QIndigoService(QByteArray name, QByteArray host, int port, bool connect, bool is_manual_service = true);
 	virtual ~QIndigoService();
 
+	// connect() and disconnect() wait for INDIGO: the model calls them in a worker of its own, not in the main thread
 	bool connect();
 	bool connected() const;
 	bool disconnect();
+	// the result of the last connect(), INDIGO_DUPLICATED while the old connection to the server still closes
+	indigo_result lastResult() const { return m_last_result; }
 
 	QByteArray name() const { return m_name; }
-	QByteArray host() const { return m_host; }
+	// the host is changed in the main thread and read by the worker that connects
+	QByteArray host() const { QMutexLocker lock(&m_host_mutex); return m_host; }
 	int port() const { return m_port; }
-	void setHost(QByteArray host) { m_host = host; }
+	void setHost(QByteArray host) { QMutexLocker lock(&m_host_mutex); m_host = host; }
 
 	QByteArray m_name;
 	QByteArray m_host;
@@ -56,6 +61,9 @@ public:
 	int prev_socket;
 #endif
 
+private:
+	mutable QMutex m_host_mutex;
+	indigo_result m_last_result = INDIGO_OK;
 };
 
 #endif // INDIGOSERVICE_H

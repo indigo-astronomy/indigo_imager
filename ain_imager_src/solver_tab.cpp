@@ -48,6 +48,7 @@ void ImagerWindow::create_solver_tab(QFrame *solver_frame) {
 	int row = 0;
 
 	m_agent_solver_select = new QComboBox();
+	m_selected_solver_agent.follow(m_agent_solver_select);
 	m_agent_solver_select->setObjectName("SolverAgentSelect");
 	solver_frame_layout->addWidget(m_agent_solver_select, row, 0, 1, 4);
 	connect(m_agent_solver_select, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ImagerWindow::on_solver_agent_selected);
@@ -306,6 +307,8 @@ void ImagerWindow::update_solver_widgets_at_start(const char *imager_agent, cons
 				indigo_usleep(100000);
 				wait_busy --;
 				indigo_debug("%s(): WAIT_BUSY = %d", __FUNCTION__, wait_busy);
+				// AIN exits, the window is taken apart after the workers end
+				if (ain_exiting()) return;
 			}
 		}
 		if (wait_busy == 0) {

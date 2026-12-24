@@ -35,6 +35,7 @@ void ImagerWindow::create_sequence_tab(QFrame *sequence_frame) {
 	int row = 0;
 
 	m_agent_scripting_select = new QComboBox();
+	m_selected_scripting_agent.follow(m_agent_scripting_select);
 	m_agent_scripting_select->setObjectName("SequenceAgentSelect");
 	sequence_frame_layout->addWidget(m_agent_scripting_select, row, 0, 1, 4);
 	connect(m_agent_scripting_select, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ImagerWindow::on_scripting_agent_selected);

@@ -63,14 +63,16 @@ bool QIndigoService::connect() {
 	prev_socket = -1;
 #endif
 
-	indigo_debug("%s(): %s %s %d\n",__FUNCTION__, m_name.constData(), m_host.constData(), m_port);
+	QByteArray host_name = host();
+	indigo_debug("%s(): %s %s %d\n",__FUNCTION__, m_name.constData(), host_name.constData(), m_port);
 	indigo_server_entry *own_entry = m_server_entry;
 #ifdef INDIGO_VERSION_3
-	indigo_result res = indigo_connect_server(m_name.constData(), m_host.constData(), m_port, &m_server_entry, &m_connection_status);
+	indigo_result res = indigo_connect_server(m_name.constData(), host_name.constData(), m_port, &m_server_entry, &m_connection_status);
 #else
-	indigo_result res = indigo_connect_server(m_name.constData(), m_host.constData(), m_port, &m_server_entry);
+	indigo_result res = indigo_connect_server(m_name.constData(), host_name.constData(), m_port, &m_server_entry);
 #endif
-	indigo_debug("%s(): %s %s %d server_entry=%p\n",__FUNCTION__, m_name.constData(), m_host.constData(), m_port, m_server_entry);
+	m_last_result = res;
+	indigo_debug("%s(): %s %s %d server_entry=%p\n",__FUNCTION__, m_name.constData(), host_name.constData(), m_port, m_server_entry);
 	if (res != INDIGO_OK) {
 		// a server connected already gives its entry back with INDIGO_DUPLICATED: of another service, e.g. one in
 		// the list that the discovery finds too, its disconnect would close that connection; a failed connect leaves
@@ -81,7 +83,7 @@ bool QIndigoService::connect() {
 	while (!connected() && i--) {
 		indigo_usleep(100000);
 	}
-	indigo_debug("%s(): %s %s %d -> m_server_entry=%p\n",__FUNCTION__, m_name.constData(), m_host.constData(), m_port, m_server_entry);
+	indigo_debug("%s(): %s %s %d -> m_server_entry=%p\n",__FUNCTION__, m_name.constData(), host_name.constData(), m_port, m_server_entry);
 	return connected();
 }
 
@@ -103,7 +105,7 @@ bool QIndigoService::connected() const {
 bool QIndigoService::disconnect() {
 	indigo_debug("%s(): called m_server_entry= %p\n",__FUNCTION__, m_server_entry);
 	if (m_server_entry) {
-		indigo_debug("%s(): %s %s %d\n",__FUNCTION__, m_name.constData(), m_host.constData(), m_port);
+		indigo_debug("%s(): %s %s %d\n",__FUNCTION__, m_name.constData(), host().constData(), m_port);
 		bool res = (indigo_disconnect_server(m_server_entry) == INDIGO_OK);
 		int count = 20; /* 2.0 seconds */
 		while (connected() && count--) {

@@ -12,5 +12,13 @@ QStringList stub_errors();
 void stub_clear_errors();
 extern bool stub_duplicated;
 extern int stub_disconnects;
+extern int stub_connect_delay_ms;
+extern int stub_disconnect_delay_ms;
+#include <QList>
+#include <QAtomicInt>
+#include <indigo/indigo_bus.h>
+extern QList<indigo_result> stub_connect_results;
+extern QAtomicInt stub_connects;
+extern QAtomicInt stub_connect_in_main;
 
 #endif

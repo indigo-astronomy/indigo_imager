@@ -1394,7 +1394,7 @@ void ImagerWindow::change_scripting_agent_sequence(const char *agent, QString se
 				indigo_usleep(SLEEP_TIME);
 			}
 			retrys++;
-		} while (!found && retrys < MAX_RETRYS);
+		} while (!found && retrys < MAX_RETRYS && !ain_exiting());
 	}
 }
 

@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <QByteArray>
+#include <QCoreApplication>
+#include <QThread>
 #include <QMutex>
 #include <QStringList>
 #include <indigo/indigo_bus.h>
@@ -48,20 +50,47 @@ indigo_result indigo_resolve_service(const char *name, uint32_t interface_index,
 
 bool stub_duplicated = false;
 int stub_disconnects = 0;
+int stub_connect_delay_ms = 0;
+int stub_disconnect_delay_ms = 0;
+QList<indigo_result> stub_connect_results;
+QAtomicInt stub_connects = 0;
+QAtomicInt stub_connect_in_main = 0;
 static indigo_server_entry connected_entry;
+static indigo_server_entry own_entry;
+static bool *own_state = nullptr;
 
-// a connection is refused; with stub_duplicated the server is connected already and, as INDIGO does, its entry is given back
+static bool in_main() {
+	return QCoreApplication::instance() && QThread::currentThread() == QCoreApplication::instance()->thread();
+}
+
+// a connection is refused; with stub_duplicated the server is connected already and, as INDIGO does, its entry is given
+// back; with stub_connect_results the results of the next connects, INDIGO_OK connects, after stub_connect_delay_ms
 indigo_result indigo_connect_server(const char *name, const char *host, int port, indigo_server_entry **server, bool *connection_state) {
-	(void)name; (void)host; (void)port; (void)connection_state;
+	(void)name; (void)host; (void)port;
+	if (in_main()) stub_connect_in_main++;
 	if (stub_duplicated) {
 		if (server) *server = &connected_entry;
 		return INDIGO_DUPLICATED;
 	}
-	return INDIGO_FAILED;
+	if (stub_connect_results.isEmpty()) return INDIGO_FAILED;
+	stub_connects++;
+	QThread::msleep(stub_connect_delay_ms);
+	indigo_result result = stub_connect_results.takeFirst();
+	if (server) *server = result == INDIGO_OK ? &own_entry : &connected_entry;
+	if (result == INDIGO_OK && connection_state) {
+		own_state = connection_state;
+		*connection_state = true;
+	}
+	return result;
 }
 
 indigo_result indigo_disconnect_server(indigo_server_entry *server) {
 	if (server == &connected_entry) stub_disconnects++;
+	if (in_main()) stub_connect_in_main++;
+	if (server == &own_entry) {
+		QThread::msleep(stub_disconnect_delay_ms);
+		if (own_state) *own_state = false;
+	}
 	return INDIGO_OK;
 }
 

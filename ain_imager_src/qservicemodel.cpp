@@ -93,8 +93,25 @@ void discover_callback(indigo_service_discovery_event event, const char *service
 }
 
 
+// how often and how far apart a connect is tried while the old connection to the server still closes
+#define CONNECT_ATTEMPTS 10
+#define CONNECT_RETRY_MS 500
+
+namespace {
+class Work : public QRunnable {
+public:
+	explicit Work(std::function<void()> work) : m_work(work) {}
+	void run() override { m_work(); }
+private:
+	std::function<void()> m_work;
+};
+}
+
 QServiceModel::QServiceModel() {
 	m_logger = &Logger::instance();
+	// one worker, the connects and the disconnects of a server are made in the order they are asked for
+	m_connector.setMaxThreadCount(1);
+	m_connector.setExpiryTimeout(-1);
 	m_auto_connect = true;
 	QTimer *m_timer = new QTimer(this);
 	connect(m_timer, &QTimer::timeout, this, QOverload<>::of(&QServiceModel::onTimer));
@@ -108,6 +125,8 @@ QServiceModel::~QServiceModel() {
 	// no callback of the discovery comes while the model is taken apart
 	indigo_stop_service_browser();
 	indigo_debug("Service discovery stopped");
+	// the connects and the disconnects asked for end before the services are deleted
+	m_connector.waitForDone();
 	saveManualServices();
 	while (!m_services.isEmpty()) delete m_services.takeFirst();
 }
@@ -120,8 +139,7 @@ void QServiceModel::addServicePreferLocalhost(QByteArray service_name, bool is_l
 		if (i != -1 && m_services.at(i)->host() != QByteArray("localhost")) {
 			QIndigoService *stored_service = m_services.at(i);
 			if (stored_service->connected() && stored_service->port() == port) {
-				// connected to this server already: it keeps its connection, a disconnect ends after the
-				// reconnect to localhost started, which then finds the old connection and fails
+				// connected to this server already: it keeps its connection, there is no need to connect again
 				stored_service->setHost(QByteArray("localhost"));
 			} else {
 				onServiceRemoved(service_name);
@@ -189,26 +207,74 @@ void QServiceModel::loadManualServices() {
 }
 
 
+void QServiceModel::runOnConnector(std::function<void()> work) {
+	Work *runnable = new Work(work);
+	runnable->setAutoDelete(true);
+	m_connector.start(runnable);
+}
+
+
+void QServiceModel::queueConnect(QIndigoService *service, int attempt) {
+	in_main_thread(__FUNCTION__);
+	runOnConnector([this, service, attempt]() {
+		bool again = !service->connected() && !service->connect() && service->lastResult() == INDIGO_DUPLICATED;
+		QMetaObject::invokeMethod(this, [this, service, attempt, again]() {
+			if (!m_services.contains(service)) return;
+			reportConnection(service);
+			// the old connection still closes, e.g. of a server that left and came back: a little later again
+			if (again && attempt + 1 < CONNECT_ATTEMPTS) {
+				QTimer::singleShot(CONNECT_RETRY_MS, this, [this, service, attempt]() {
+					if (m_services.contains(service) && service->auto_connect && !service->connected()) {
+						queueConnect(service, attempt + 1);
+					}
+				});
+			}
+		}, Qt::QueuedConnection);
+	});
+}
+
+
+void QServiceModel::queueDisconnect(QIndigoService *service, bool remove) {
+	in_main_thread(__FUNCTION__);
+	runOnConnector([this, service, remove]() {
+		service->disconnect();
+		QMetaObject::invokeMethod(this, [this, service, remove]() {
+			// a removed service is deleted after its disconnect, no other work of it is queued then
+			if (remove) delete service;
+			else if (m_services.contains(service)) reportConnection(service);
+		}, Qt::QueuedConnection);
+	});
+}
+
+
+// the list of the servers shows the state at once, not at the next tick of the timer
+void QServiceModel::reportConnection(QIndigoService *service) {
+	emit serviceConnectionChange(service->name(), service->connected());
+}
+
+
 void QServiceModel::onTimer() {
 	for (auto i = m_services.constBegin(); i != m_services.constEnd(); ++i) {
 		if (i == nullptr) continue;
-		if ((*i)->m_server_entry == nullptr) continue;
+		// the worker that connects changes the entry, it is read once
+		indigo_server_entry *entry = (*i)->m_server_entry;
+		if (entry == nullptr) continue;
 #ifdef INDIGO_VERSION_3
 		// The handle is assigned before the connection state is set, so compare the
 		// state too - otherwise a tick in between reports "disconnected" for good.
-		indigo_uni_handle *handle = (*i)->m_server_entry->handle;
+		indigo_uni_handle *handle = entry->handle;
 		bool is_connected = (*i)->connected();
 		if (handle != (*i)->prev_handle || is_connected != (*i)->prev_connected) {
-			indigo_debug("SERVICE Handles '%s' '%s' [%p] %p connected = %d\n",(*i)->m_server_entry->name, (*i)->m_server_entry->host, handle, (*i)->prev_handle, is_connected);
+			indigo_debug("SERVICE Handles '%s' '%s' [%p] %p connected = %d\n", entry->name, entry->host, handle, (*i)->prev_handle, is_connected);
 			(*i)->prev_handle = handle;
 			(*i)->prev_connected = is_connected;
 			emit(serviceConnectionChange((*i)->name(), is_connected));
 		}
 #else
-		int socket = (*i)->m_server_entry->socket;
+		int socket = entry->socket;
 		bool is_connected = (*i)->connected();
 		if (socket != (*i)->prev_socket || is_connected != (*i)->prev_connected) {
-			indigo_debug("SERVICE Sockets '%s' '%s' [%d] %d connected = %d\n",(*i)->m_server_entry->name, (*i)->m_server_entry->host, socket, (*i)->prev_socket, is_connected);
+			indigo_debug("SERVICE Sockets '%s' '%s' [%d] %d connected = %d\n", entry->name, entry->host, socket, (*i)->prev_socket, is_connected);
 			(*i)->prev_socket = socket;
 			(*i)->prev_connected = is_connected;
 			emit(serviceConnectionChange((*i)->name(), is_connected));
@@ -243,7 +309,7 @@ bool QServiceModel::addService(QByteArray name, QByteArray host, int port, bool 
 	endInsertRows();
 
 	if (indigo_service->auto_connect && !indigo_service->is_auto_service) {
-		indigo_service->connect();
+		queueConnect(indigo_service);
 	}
 	if (!indigo_service->is_auto_service) {
 		emit(
@@ -273,9 +339,8 @@ bool QServiceModel::removeService(QByteArray name) {
 		beginRemoveRows(QModelIndex(), i, i);
 		m_services.removeAt(i);
 		endRemoveRows();
-		indigo_service->disconnect();
 		emit(serviceRemoved(indigo_service->name()));
-		delete indigo_service;
+		queueDisconnect(indigo_service, true);
 		indigo_debug("SERVICE REMOVED [%s]\n", name.constData());
 		return true;
 	}
@@ -293,7 +358,8 @@ bool QServiceModel::connectService(QByteArray name) {
 	QIndigoService* indigo_service = m_services.at(i);
 	indigo_service->auto_connect = true;
 	indigo_debug("CONNECTING TO SERVICE [%s] on %s:%d\n", name.constData(), indigo_service->host().constData(), indigo_service->port());
-	return indigo_service->connect();
+	queueConnect(indigo_service);
+	return true;
 }
 
 
@@ -307,7 +373,8 @@ bool QServiceModel::disconnectService(QByteArray name) {
 	indigo_service->auto_connect = false;
 	indigo_debug("DISCONNECTING FROM SERVICE [%s] on %s:%d auto_connect=%d\n", name.constData(), indigo_service->host().constData(), indigo_service->port(), indigo_service->auto_connect);
 
-	return indigo_service->disconnect();
+	queueDisconnect(indigo_service);
+	return true;
 }
 
 
@@ -363,7 +430,7 @@ void QServiceModel::onServiceAdded(QByteArray name, QByteArray host, int port) {
 	}
 
 	if (stored_service->auto_connect) {
-		stored_service->connect();
+		queueConnect(stored_service);
 	}
 	emit(
 		serviceAdded(
@@ -385,7 +452,7 @@ void QServiceModel::onServiceRemoved(QByteArray name) {
 	if (i != -1) {
 		QIndigoService* indigo_service = m_services.at(i);
 		indigo_debug("SERVICE REMOVED [%s]\n", name.constData());
-		if (indigo_service->connected()) indigo_service->disconnect();
+		if (indigo_service->connected()) queueDisconnect(indigo_service);
 		emit(serviceRemoved(indigo_service->name()));
 	}
 }
