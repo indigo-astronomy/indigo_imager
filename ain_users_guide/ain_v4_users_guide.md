@@ -669,7 +669,7 @@ Task files written by hand or by other programs can be opened in the editor too.
 
 ![](images_v4/scheduler_plan.png)
 
-The forecast of the rest of the night: the planned runs of the tasks and their order. The plan assumes that every run succeeds and takes its expected duration, and it is updated as the night goes on. Each card shows in its time column the state LED and the start and end time (UTC) of the run, with the date below when the run is not tonight, then the task name, the run ID and on the right the state of the run (**PLANNED** or **RUNNING**). The second line shows the priority, the run number, the quality of the slot, and the reason for the planning, if any (e.g. a meridian flip). The bar under each card shows the night, with the twilight in sky blue, the run and the current time.
+The forecast of the rest of the night: the planned runs of the tasks and their order. The plan assumes that every run succeeds and takes its expected duration, and it is updated as the night goes on. Each card shows in its time column the state LED and the start and end time (UTC) of the run, with the date below when the run is not tonight, then the task name, the run ID and on the right the state of the run (**PLANNED** or **RUNNING**). The second line shows the priority, the run number, the quality of the slot, and the reason for the planning, if any (e.g. a meridian flip), and on the right, under the state, the J2000 coordinates of the run, for example "00:42:44 +41:16:09": the position of `@target`, or of `@orbit` at the start of the run. The bar under each card shows the night, with the twilight in sky blue, the run and the current time.
 
 Selecting a run selects its task in the **Tasks** tab and highlights it in the chart. **Double-Click** on a run opens its task in the editor.
 
@@ -677,7 +677,7 @@ Selecting a run selects its task in the **Tasks** tab and highlights it in the c
 
 ![](images_v4/scheduler_history.png)
 
-The finished runs, oldest first. Each card shows in its time column the state LED and the start and end time (UTC) of the run, with the date below when it was not tonight, then the task name, the run ID and on the right the result of the run: **green** for succeeded, **red** for failed, aborted or preempted runs. The second line shows the priority, the run number and the quality. The unsafe holds and the stops of the scheduler are listed too, with their reason in italics. The list follows the newest entry, like a log. **Double-Click** on a run opens its task in the editor.
+The finished runs, oldest first. Each card shows in its time column the state LED and the start and end time (UTC) of the run, with the date below when it was not tonight, then the task name, the run ID and on the right the result of the run: **green** for succeeded, **red** for failed, aborted or preempted runs. The second line shows the priority, the run number and the quality, and on the right, under the result, the J2000 coordinates the run was given. The unsafe holds and the stops of the scheduler are listed too, with their reason in italics. The list follows the newest entry, like a log. **Double-Click** on a run opens its task in the editor.
 
 The field at the bottom left filters the history as you type. Text shows only the runs of the tasks whose name contains it, ignoring case, for example "jelly" shows the runs of "Jellyfish Nebula". A task ID shows every run of that task: "#15" or "#15." shows the runs of the task #15 (not of #150), and a run ID like "#15.1" shows only that run. The (✕) button clears the filter.
 

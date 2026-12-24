@@ -331,8 +331,8 @@ static QList<QStringList> table_rows(const QString& header, const QStringList& l
 /* The rows of the task list, the night plan and the history drawn as cards like the properties of
    the INDIGO Control Panel: a panel tinted by the state light, on the left a column with the light,
    the start and the end of the run on one line, its date below when it is not tonight, then
-   the name in bold and the state on the right, the other columns below it and the reason on a line
-   of its own.
+   the name in bold and the state on the right, the other columns below it with the coordinates of a
+   run on the right, under the state, and the reason on a line of its own.
    The columns stay in the model, hidden, so the lists keep their selection, their activation and
    their context menu. */
 class SchedulerCardDelegate : public QStyledItemDelegate {
@@ -442,8 +442,19 @@ public:
 			painter->drawText(QRect(id_left, name_rect.top(), name_rect.right() - id_left, name_rect.height()), Qt::AlignLeft | Qt::AlignVCenter, metrics.elidedText(id, Qt::ElideRight, name_rect.right() - id_left));
 		}
 
-		// second line: the other columns, a label only where the value does not say what it is
+		// second line: the other columns, a label only where the value does not say what it is, on the right
+		// the coordinates of the run under its state; the details are cut first, the coordinates are shown
+		// whole or not at all
 		QRect second(content.left(), content.top() + line, content.width(), metrics.height());
+		QString where = target(index);
+		if (!where.isEmpty()) {
+			int where_width = metrics.horizontalAdvance(where) + 2;
+			if (where_width + 12 + metrics.horizontalAdvance("Priority") <= second.width()) {
+				painter->setPen(text);
+				painter->drawText(second, Qt::AlignRight | Qt::AlignVCenter, where);
+				second.setRight(second.right() - where_width - 12);
+			}
+		}
 		int x = second.left();
 		bool first_part = true;
 		for (const auto& part : details(index)) {
@@ -468,7 +479,7 @@ public:
 		// third line: the reason, the tooltip has all of it
 		QString why = reason(index);
 		if (!why.isEmpty()) {
-			QRect third(second.left(), content.top() + (hasDetails(index) ? 2 : 1) * line, second.width(), metrics.height());
+			QRect third(content.left(), content.top() + (hasDetails(index) ? 2 : 1) * line, content.width(), metrics.height());
 			QFont italic = option.font;
 			italic.setItalic(true);
 			painter->setFont(italic);
@@ -478,7 +489,7 @@ public:
 
 		if (hasRun(index)) {
 			// right under the details, also when the date in the time column makes the card higher
-			QRect bar(second.left(), content.top() + 2 * metrics.height() + LINE_GAP + BAR_GAP, second.width(), BAR_HEIGHT);
+			QRect bar(content.left(), content.top() + 2 * metrics.height() + LINE_GAP + BAR_GAP, content.width(), BAR_HEIGHT);
 			paintNight(painter, option, index, bar, text, light);
 		}
 		painter->restore();
@@ -663,7 +674,13 @@ private:
 		}
 	}
 
+	/* the position of a run of the plan or the history, "03:12:44 +41:16:09", as the agent gives it */
+	QString target(const QModelIndex& index) const {
+		return m_kind == TaskCard ? QString() : column(index, R_TARGET).simplified();
+	}
+
 	bool hasDetails(const QModelIndex& index) const {
+		if (!target(index).isEmpty()) return true;
 		for (const auto& part : details(index)) {
 			if (!part.second.isEmpty()) return true;
 		}
