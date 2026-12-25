@@ -25,6 +25,9 @@
 #include <QStringList>
 #include <QPair>
 #include <QMap>
+#include <QHash>
+#include <QPainterPath>
+#include <QRect>
 
 class QTimer;
 
@@ -126,6 +129,15 @@ private:
 	QStringList m_highlighted;
 	qint64 m_now = 0;
 	QTimer *m_timer;
+	/* the curve of a target over the night and its highest point, by its position: a repaint with many targets
+	   only draws them; valid for the plot, the site and the night of m_curves_key */
+	struct Curve {
+		QPainterPath path;
+		qint64 best = 0;
+		double bestAltitude = -90;
+	};
+	QHash<QPair<double, double>, Curve> m_curves;
+	QString m_curves_key;
 };
 
 #endif // __SCHEDULERSKYCHART_H

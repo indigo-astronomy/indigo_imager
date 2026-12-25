@@ -141,11 +141,13 @@ static bool isTaskProperty(const QString& name) {
 }
 
 static QIcon led(int state) {
+	// loaded once: a list of a thousand tasks has a light on every row
+	static const QIcon green(":resource/led-green.png"), orange(":resource/led-orange.png"), red(":resource/led-red.png"), grey(":resource/led-grey.png");
 	switch (state) {
-		case SCHEDULER_OK: return QIcon(":resource/led-green.png");
-		case SCHEDULER_BUSY: return QIcon(":resource/led-orange.png");
-		case SCHEDULER_ALERT: return QIcon(":resource/led-red.png");
-		default: return QIcon(":resource/led-grey.png");
+		case SCHEDULER_OK: return green;
+		case SCHEDULER_BUSY: return orange;
+		case SCHEDULER_ALERT: return red;
+		default: return grey;
 	}
 }
 
@@ -1770,7 +1772,7 @@ void SchedulerWidget::deleteProperty(const QString& device, const QString& prope
 		} else {
 			m_properties.remove(name);
 			m_rows.remove(name);
-			if (isTaskProperty(name)) updateHookChoices();
+			if (isTaskProperty(name)) scheduleRefresh(REFRESH_HOOKS);
 		}
 		// the task list is deleted to be defined again with a new task, it is shown again then
 		if (name.isEmpty()) {
@@ -1834,26 +1836,24 @@ void SchedulerWidget::handleProperty(const SchedulerProperty& property) {
 		updateState();
 		updateEditorRunning();
 		updateTaskProgress();
-		updateChart();
+		scheduleRefresh(REFRESH_CHART);
 	} else if (name == P_TASKS) {
-		updateTasks();
-		updateChart();
+		scheduleRefresh(REFRESH_TASKS | REFRESH_CHART);
 	} else if (name == P_PLAN) {
 		updatePlan();
 		updateState();
-		updateChart();
+		scheduleRefresh(REFRESH_CHART);
 	} else if (name == P_HISTORY) {
 		updateHistory();
-		updateChart();
+		scheduleRefresh(REFRESH_CHART);
 	} else if (name == P_SETTINGS) {
 		updateSettings();
-		updateChart();
+		scheduleRefresh(REFRESH_CHART);
 	} else if (name == P_HOOKS || name == P_DURATIONS || name == P_NIGHT || name == P_STRATEGY || name == P_SAFETY_MISSING || name == P_DATA || name == P_DATA_DIR) {
 		updateSettings();
 	} else if (isTaskProperty(name)) {
-		updateChart();
 		// a renamed task is defined again under its new name, after the task list may have come
-		updateHookChoices();
+		scheduleRefresh(REFRESH_CHART | REFRESH_HOOKS);
 		// a stored task changed elsewhere, show it again unless it has local changes
 		if (m_editor->serverName() == property.label && !m_editor->isModified() && name != m_pending_property) {
 			QString text = property.text(AGENT_SCHEDULER_TASK_TASK_ITEM_NAME);
@@ -1865,6 +1865,24 @@ void SchedulerWidget::handleProperty(const SchedulerProperty& property) {
 		}
 	}
 	checkPendingResult(property);
+}
+
+void SchedulerWidget::scheduleRefresh(int what) {
+	// each property comes in its own event: a short wait gathers the properties of a burst, the
+	// list and the chart are built again a few times a second at most however fast the tasks come
+	if (m_refresh == 0) {
+		QTimer::singleShot(REFRESH_DELAY_MS, this, &SchedulerWidget::refresh);
+	}
+	m_refresh |= what;
+}
+
+void SchedulerWidget::refresh() {
+	int what = m_refresh;
+	m_refresh = 0;
+	// updateTasks() also gives the hook choices again
+	if (what & REFRESH_TASKS) updateTasks();
+	else if (what & REFRESH_HOOKS) updateHookChoices();
+	if (what & REFRESH_CHART) updateChart();
 }
 
 void SchedulerWidget::checkPendingResult(const SchedulerProperty& property) {
@@ -1951,9 +1969,10 @@ void SchedulerWidget::updateChart() {
 
 
 	// the @target of the stored tasks by name, J2000 "HH:MM:SS +DD:MM:SS"
+	const QMap<QString, QString> texts = storedTaskTexts();
 	QMap<QString, QString> task_targets;
-	for (const QString& name : storedTaskNames()) {
-		task_targets[name] = SchedulerTask::fromText(taskText(name)).value("target");
+	for (auto it = texts.begin(); it != texts.end(); ++it) {
+		task_targets[it.key()] = SchedulerTask::fromText(it.value()).value("target");
 	}
 	// the runs of the plan and the history, an event has no target; a run is drawn where it observes: at the target
 	// of the run the agent gives, which for @orbit is the position of the orbit at the run and differs from run to
@@ -1995,7 +2014,7 @@ void SchedulerWidget::updateChart() {
 	QList<SchedulerSkyChart::Target> targets;
 	for (const QString& name : storedTaskNames()) {
 		if (!tonight.contains(name)) continue;
-		SchedulerTask task = SchedulerTask::fromText(taskText(name));
+		SchedulerTask task = SchedulerTask::fromText(texts.value(name));
 		SchedulerSkyChart::Target target;
 		target.name = name;
 		if (!parse_target(task.value("target"), &target.ra, &target.dec)) continue;
@@ -2634,6 +2653,16 @@ QStringList SchedulerWidget::storedTaskNames() const {
 	}
 	names.sort(Qt::CaseInsensitive);
 	return names;
+}
+
+QMap<QString, QString> SchedulerWidget::storedTaskTexts() const {
+	QMap<QString, QString> texts;
+	for (const SchedulerProperty& property : m_properties) {
+		if (isTaskProperty(property.name)) {
+			texts[property.label] = property.text(AGENT_SCHEDULER_TASK_TASK_ITEM_NAME);
+		}
+	}
+	return texts;
 }
 
 QString SchedulerWidget::taskProperty(const QString& taskName) const {

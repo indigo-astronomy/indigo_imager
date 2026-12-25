@@ -387,6 +387,30 @@ void SchedulerSkyChart::paintEvent(QPaintEvent *event) {
 		double ra = run.ra, dec = run.dec;
 		return [=](qint64 t) { return SchedulerSky::targetAltitude(ra, dec, t, m_latitude, m_longitude); };
 	};
+	// the curves stay as long as the plot, the site and the night do
+	QString curves_key = QString("%1 %2 %3 %4 %5 %6 %7 %8").arg(r.left()).arg(r.top()).arg(r.width()).arg(r.height()).arg(m_latitude, 0, 'g', 12).arg(m_longitude, 0, 'g', 12).arg(window.first).arg(window.second);
+	// and as long as they are not many more than the targets, after the tasks of the night came and went
+	if (curves_key != m_curves_key || m_curves.size() > 2 * m_targets.size() + 64) {
+		m_curves.clear();
+		m_curves_key = curves_key;
+	}
+	auto target_curve = [&](const Target& target) -> const Curve& {
+		QPair<double, double> position(target.ra, target.dec);
+		auto found = m_curves.constFind(position);
+		if (found != m_curves.constEnd()) return *found;
+		auto altitude_at = [&](qint64 t) { return SchedulerSky::targetAltitude(target.ra, target.dec, t, m_latitude, m_longitude); };
+		Curve made;
+		made.path = curve(altitude_at, window.first, window.second);
+		made.best = window.first;
+		for (qint64 t = window.first; t <= window.second; t += sample) {
+			double altitude = altitude_at(t);
+			if (altitude > made.bestAltitude) {
+				made.bestAltitude = altitude;
+				made.best = t;
+			}
+		}
+		return *m_curves.insert(position, made);
+	};
 	for (const Target *target : order) {
 		bool marked = m_highlighted.contains(target->name);
 		bool busy = running(*target);
@@ -401,8 +425,9 @@ void SchedulerSkyChart::paintEvent(QPaintEvent *event) {
 			p.setPen(QPen(limit, 1, Qt::DotLine));
 			p.drawLine(QPointF(r.left(), y_of(target->minAltitude)), QPointF(r.right(), y_of(target->minAltitude)));
 		}
+		const Curve& cached = target_curve(*target);
 		p.setPen(QPen(color, marked ? 2.0 : 1.2));
-		p.drawPath(curve(altitude_at, window.first, window.second));
+		p.drawPath(cached.path);
 		for (const Run& run : m_history_runs) {
 			if (run.name != target->name || run.end < window.first || run.start > window.second) continue;
 			p.setPen(QPen(stateColor(run.state, color), marked ? 5.0 : 4.0, Qt::SolidLine, Qt::RoundCap));
@@ -414,15 +439,8 @@ void SchedulerSkyChart::paintEvent(QPaintEvent *event) {
 			p.drawPath(curve(run.hasTarget ? run_altitude(run) : std::function<double(qint64)>(altitude_at), qMax(run.start, window.first), qMin(run.end, window.second)));
 		}
 		// the name at the highest point
-		qint64 best = window.first;
-		double best_altitude = -90;
-		for (qint64 t = window.first; t <= window.second; t += sample) {
-			double altitude = altitude_at(t);
-			if (altitude > best_altitude) {
-				best_altitude = altitude;
-				best = t;
-			}
-		}
+		qint64 best = cached.best;
+		double best_altitude = cached.bestAltitude;
 		// only the selected and the running task are named
 		if (best_altitude > 0 && (marked || busy)) {
 			QString name = metrics.elidedText(target->name, Qt::ElideRight, r.width() / 3);

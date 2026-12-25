@@ -60,6 +60,15 @@ that solve-field keeps working on it.
 
 See `COVERAGE.md` for which parts of AIN the tests cover, and `make coverage` to measure it again.
 
+## Stress test
+
+`stress/run_stress.sh [rounds]` is not a case of `run_tests.sh`, it takes about half an hour. In the same
+isolation as the cases, `stress/pump.py`, a plain INDIGO client, fills the task list of the Scheduler Agent to
+its limit of 1024 tasks and Delete all empties it, in each round, in a burst and paced in turn; it deletes 200
+tasks one by one, runs a night of 300 short tasks with one-off urgent tasks while the tabs are switched, and
+reconnects with a full list. It checks that AIN stays up and shows what the agent has, and prints the memory
+and the CPU time of AIN after each step. `stress/sample.sh` samples the main thread of its AIN with gdb.
+
 ## How it works
 
 - `harness/ain_harness.cpp` is preloaded into `ain_imager` and drives the real widgets from a command

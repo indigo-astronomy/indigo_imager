@@ -115,6 +115,12 @@ private:
 	void handleImager(const SchedulerProperty& property);
 	void handleMount(const SchedulerProperty& property);
 	void updateChart();
+	/* the task list, the chart and the hook choices are shown again once after a burst of properties,
+	   an add, a delete or a connection to an agent with many tasks, not once per property */
+	enum Refresh { REFRESH_TASKS = 1, REFRESH_CHART = 2, REFRESH_HOOKS = 4 };
+	static const int REFRESH_DELAY_MS = 150;
+	void scheduleRefresh(int what);
+	void refresh();
 	void selectionChanged(QTreeWidget *from);
 	void updateTaskProgress();
 	void updateExposureProgress();
@@ -144,6 +150,8 @@ private:
 	QString hookDisplay(const QString& value) const;
 	QString hookValue(const QString& text) const;
 	QStringList storedTaskNames() const;
+	/* the texts of the stored tasks by name */
+	QMap<QString, QString> storedTaskTexts() const;
 	/* the task ID of the selected task, "#12" */
 	QString selectedTask() const;
 
@@ -231,6 +239,8 @@ private:
 
 	// the properties of the selected scheduler agent by name
 	QMap<QString, SchedulerProperty> m_properties;
+	// the REFRESH_ flags waiting for refresh()
+	int m_refresh = 0;
 	// the rows of the text tables of the task list, the plan and the history, by property name
 	QMap<QString, QList<QStringList>> m_rows;
 	// the sequence state of the Scripting Agent on its server
