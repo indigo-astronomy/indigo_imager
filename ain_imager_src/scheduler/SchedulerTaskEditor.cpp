@@ -88,7 +88,7 @@ protected:
 			// a header line: "// @key value"
 			int start = 0;
 			while (start < n && text[start].isSpace()) start++;
-			if (text.midRef(start, 4) == QLatin1String("// @")) {
+			if (text.mid(start, 4) == QLatin1String("// @")) {
 				int key_end = start + 4;
 				while (key_end < n && !text[key_end].isSpace()) key_end++;
 				setFormat(start, 3, m_comment);
