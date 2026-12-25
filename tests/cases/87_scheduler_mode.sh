@@ -133,13 +133,13 @@ ain_do sched_open "$CASE_DIR/long.task"
 ain_do sched_click Submit
 check "a long task is stored" wait_for 10 sched_has "| Long | PLANNED"
 ain_do sched_click Start
-check "it runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
+check "it runs" wait_for 30 sched_has "SCHED SchedulerNow Long"
 ain_do tab Sequence
 check "the tab is shown when another one is selected" tab_shown
 mark=$(wc -l < "$CASE_DIR/ain.out")
 ain_do button Run
 check "Run in the Sequence tab is refused, pointing to the Scheduler tab" bash -c "tail -n +$((mark + 1)) '$CASE_DIR/ain.out' | grep -qF \"WARNING The running sequence is the task 'Long' of the scheduler.  Stop or abort it in the Scheduler tab.\""
-check "the scheduler task still runs" sched_has "SCHED SchedulerCurrent Running: Long"
+check "the scheduler task still runs" sched_has "SCHED SchedulerNow Long"
 prop_set "Scheduler Agent.AGENT_ABORT_PROCESS.ABORT=ON"
 check "an abort from another client is followed" wait_for 30 sched_has "SCHED SchedulerState Stopped"
 

@@ -163,12 +163,12 @@ ain_do sched_open "$CASE_DIR/long.task"
 ain_do sched_click Submit
 check "a long task is stored" wait_for 10 sched_has "| Long | PLANNED"
 ain_do sched_click Start
-check "it runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
+check "it runs" wait_for 30 sched_has "SCHED SchedulerNow Long"
 check "its sequence runs in the Scripting Agent" wait_for 10 state_is "Scripting Agent.SEQUENCE_STATE" BUSY
 ain_do click INDIGO Solver
 check_solver platesolver astrometry "Platesolver Agent"
 check "the running sequence solves the images of the imager" wait_for 15 related "Platesolver Agent" "Imager Agent"
-check "the task still runs" sched_has "SCHED SchedulerCurrent Running: Long"
+check "the task still runs" sched_has "SCHED SchedulerNow Long"
 check "the scheduler is busy" state_is "Scheduler Agent.AGENT_SCHEDULER_STATE" BUSY
 check "the Scheduler Agent stays loaded" driver_is scheduler ON
 prop_set "Scheduler Agent.AGENT_ABORT_PROCESS.ABORT=ON"

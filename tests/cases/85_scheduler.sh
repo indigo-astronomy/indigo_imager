@@ -48,6 +48,10 @@ sched_lacks() {
 	! sched_has "$1"
 }
 
+task_status_y() {	# where the task progress starts in the window: the status above it keeps its height
+	sched | sed -n 's/^SCHED SchedulerTaskStatusY //p'
+}
+
 task_row() {	# name, regex of the columns after the name: a row of the task list
 	sched_match "^SCHED SchedulerTasks #[0-9]+ \| $1 \| $2"
 }
@@ -313,6 +317,11 @@ ain_do tab Scheduler
 section "the agent is found"
 check "the scheduler is selected and not started" wait_for 20 sched_has "SCHED SchedulerState Not started"
 check "no task progress is shown" sched_has_all "SCHED SchedulerTaskStatus Idle" "SCHED SchedulerExposure Exposure: Idle" "SCHED SchedulerBatch Batch: Idle" "SCHED SchedulerProgress Task: Idle"
+check "nothing runs, nothing is next" sched_has_all "SCHED SchedulerNow nothing runs" "SCHED SchedulerNext –"
+check "nothing is planned tonight, the night of the site is shown" sched_match "^SCHED SchedulerTonight no runs planned( sunset [0-9]{2}:[0-9]{2}, sunrise [0-9]{2}:[0-9]{2} UTC)?$"
+check "the tiles count the tasks of the list and the one-off tasks" sched_has "SCHED SchedulerCounts Tasks=0 Done=0 Failed=0 OneOffDone=0 OneOffFailed=0"
+y_agent=$(task_status_y)
+check "the task progress has a place" test -n "$y_agent" -a "$y_agent" != "?"
 
 section "a task from a file is added"
 ain_do sched_click New
@@ -381,7 +390,9 @@ ain_do sched_edit Test
 ain_do sched_page Scheduling
 check "the editor shows the steps of the stored task" sched_has "SCHED EditorSteps idle idle"
 ain_do sched_click Start
-check "the task runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Test"
+check "the task runs" wait_for 30 sched_has "SCHED SchedulerNow Test"
+check "Now has the run, its times and the time left" wait_for 10 sched_match "^SCHED SchedulerNow Test #[0-9]+\\.1 [0-9]{2}:[0-9]{2} – [0-9]{2}:[0-9]{2} UTC, ([0-9]+m left|over by [0-9]+m)$"
+check "the task progress stays where it was" equals "$(task_status_y)" "$y_agent"
 check "the state of the agent says a task runs" wait_for 10 state_is "Running"
 check "the editor shows it running and read only, the title has only the name" wait_for 10 sched_has_all "SCHED EditorState Running, read only" "SCHED SchedulerEditorTitle Test"
 check "the editor switches to the steps" sched_has "SCHED EditorMode visual"
@@ -395,6 +406,7 @@ ain_do sched_deselect
 check "Escape clears the selection, the running task is not highlighted unless selected" sched_has_all "SCHED SchedulerTasksSelected none" "| highlighted  |"
 check "the history shows the run with its run ID" wait_for 30 sched_match "^SCHED SchedulerHistory [-0-9]+ \\| [-0-9T:Z]+ \\| [-0-9T:Z]+ \\| #[0-9]+\\.1 \\| Test \\| task \\| normal 50 \\| SUCCEEDED \\| 1/1 \\|"
 check "the task is done, with its last run" wait_for 10 task_row Test "DONE \\| .* \\| #[0-9]+\\.1 SUCCEEDED \\|"
+check "the tile of the done tasks counts it" wait_for 10 sched_has "SCHED SchedulerCounts Tasks=1 Done=1 Failed=0 OneOffDone=0 OneOffFailed=0"
 check "the chart shows the finished run in green" sched_has "| ran Test:ok"
 check "the editor allows edits again" wait_for 10 sched_lacks "Running, read only"
 check "the panel shows the end of the task" sched_has_all "SCHED SchedulerTaskStatus Complete" "SCHED SchedulerProgress Task: 100% complete"
@@ -480,7 +492,7 @@ ain_do sched_open "$CASE_DIR/capture.task"
 ain_do sched_click Submit
 check "the scheduler accepts it" wait_for 10 task_row Capture "PLANNED \\|"
 ain_do sched_click Start
-check "the task runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Capture"
+check "the task runs" wait_for 30 sched_has "SCHED SchedulerNow Capture"
 check "the panel shows the exposure and the batch" wait_for 30 sched_has_all "SCHED SchedulerTaskStatus In progress" "seconds elapsed" "SCHED SchedulerBatch Batch: exposure" "of 2 complete"
 ain_do shot "$CASE_DIR/exposure.png"
 check "and the end of them" wait_for 30 sched_has_all "SCHED SchedulerTaskStatus Complete" "SCHED SchedulerExposure Exposure: Complete" "SCHED SchedulerBatch Batch: Complete" "SCHED SchedulerProgress Task: 100% complete"
@@ -514,7 +526,7 @@ ain_do sched_open "$CASE_DIR/long.task"
 ain_do sched_click Submit
 check "the long task is stored" wait_for 10 task_row Long "PLANNED \\|"
 ain_do sched_click Start
-check "it runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
+check "it runs" wait_for 30 sched_has "SCHED SchedulerNow Long"
 check "the editor shows it read only" wait_for 10 sched_has_all "SCHED EditorState Running, read only" "SCHED SchedulerEditorTitle Long"
 check "all its pages can be shown" sched_has "SCHED EditorTabs Scheduling:on Steps:on Extra:on Text:on"
 ain_do sched_page Text
@@ -536,7 +548,7 @@ ain_do sched_page Text
 ain_do sched_text
 check "the scheduler has the edit" bash -c "grep '^SCHED_TEXT' '$CASE_DIR/ain.out' | tail -1 | grep 'Standby' | grep -qv 'duration'"
 check "Submit was never disabled" bash -c "! grep -q '^DISABLED Submit' '$CASE_DIR/ain.out'"
-check "the long task still runs" sched_has "SCHED SchedulerCurrent Running: Long"
+check "the long task still runs" sched_has "SCHED SchedulerNow Long"
 ain_do sched_edit Long
 check "and is read only when shown again" wait_for 10 sched_has "SCHED EditorState Running, read only"
 ain_do sched_click Submit
@@ -561,7 +573,7 @@ ain_do sched_click "Let the running task finish, then run the shutdown hook and 
 check "Stop waits for the running task" wait_for 10 sched_has "SCHED SchedulerState Stopping after the running task"
 check "through GRACEFUL_STOP of AGENT_ABORT_PROCESS" equals "$(item 'Scheduler Agent.AGENT_ABORT_PROCESS' GRACEFUL_STOP)" ON
 check "which is busy during the stop" equals "$(state_of 'Scheduler Agent.AGENT_ABORT_PROCESS')" BUSY
-check "the task still runs" sched_has "SCHED SchedulerCurrent Running: Long"
+check "the task still runs" sched_has "SCHED SchedulerNow Long"
 ain_do sched_click Start
 check "Start during the stop keeps the scheduler running" wait_for 10 state_is "Running"
 check "and ends the graceful stop" equals "$(item 'Scheduler Agent.AGENT_ABORT_PROCESS' GRACEFUL_STOP)" OFF
@@ -1191,7 +1203,7 @@ check "a task from a file is not in the scheduler" sched_has_all "SCHED EditorSt
 check "the status says it is loaded, the log has the file" sched_has "SCHED SchedulerEditorStatus Task loaded"
 check "the log has the file" wait_for 10 log_has "Task editor: Task loaded from $CASE_DIR/urgent.task"
 ain_do answer Yes
-ain_do sched_click "Submit urgent"
+ain_do sched_click "Submit one-off"
 check "the urgent task is accepted, a submit clears the answer of the last one" wait_for 10 sched_has "SCHED SchedulerEditorStatus Accepted"
 check "it is not taken for a stored task" sched_has_all "SCHED EditorState Not in the scheduler" "SCHED SchedulerEditorTitle Urgent"
 check "it is queued as a one-off urgent run" task_row Urgent "PLANNED \\|  \\| urgent \\|"
@@ -1269,7 +1281,7 @@ ain_do sched_click Submit
 check "Long is stored" wait_for 10 task_row Long "PLANNED \\|"
 ain_do tab Tasks
 ain_do sched_click Start
-check "Long runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
+check "Long runs" wait_for 30 sched_has "SCHED SchedulerNow Long"
 ain_do sched_menu One
 ain_do popup_pick Reset
 check "Reset of the context menu queues the task again" wait_for 10 task_row One "PLANNED \\|"
@@ -1282,7 +1294,7 @@ check "No resets nothing" task_row Two "DONE \\|"
 ain_do answer Yes
 all_tasks "Reset all..."
 check "Yes resets the done tasks" wait_for 10 task_row Two "PLANNED \\|"
-check "the running task is left alone" sched_has "SCHED SchedulerCurrent Running: Long"
+check "the running task is left alone" sched_has "SCHED SchedulerNow Long"
 check "the agent says so" wait_for 10 log_has "'Long' is running and was not reset"
 check "the tasks are ordered by state by default, as the bar says" sched_has_all "SCHED SchedulerTasksOrderLabel Order by" "SCHED SchedulerTasksOrder State | ID, State"
 ain_do sched_combo State ID
@@ -1347,7 +1359,7 @@ ain_do tab Tasks
 ain_do sched_click Start
 check "the state says the scheduler waits" wait_for 30 state_is "Waiting for a task"
 check "as the agent says" equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_CURRENT' STATE)" '"WAITING"'
-check "the reason is shown, nothing runs" sched_has_all "SCHED SchedulerReason Waiting: " "SCHED SchedulerCurrent Running: none"
+check "the reason is shown, nothing runs" sched_has "SCHED SchedulerNow waiting: "
 ain_do sched_click "Abort the running task at once, run the shutdown hook and stop"
 check "the scheduler is aborted" wait_for 30 sched_has "SCHED SchedulerState Stopped"
 
@@ -1374,7 +1386,7 @@ check "Long is stored again" wait_for 10 task_row Long "PLANNED \\|"
 ain_do tab Tasks
 check "Abort task is disabled while the scheduler is stopped" abort_task_disabled
 ain_do sched_click Start
-check "Long runs" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
+check "Long runs" wait_for 30 sched_has "SCHED SchedulerNow Long"
 check "the state says a task runs" wait_for 10 state_is "Running"
 aborted_before=$(long_aborted_runs)
 ain_do answer Yes
@@ -1388,7 +1400,7 @@ check "Abort task is disabled as no task runs" abort_task_disabled
 check "the history has the aborted run" wait_for 10 more_aborted_runs "$aborted_before"
 ain_do sched_menu Long
 ain_do popup_pick Reset
-check "Reset of the aborted task runs it again" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
+check "Reset of the aborted task runs it again" wait_for 30 sched_has "SCHED SchedulerNow Long"
 check "the state says a task runs again" wait_for 10 state_is "Running"
 ain_do answer Yes
 ain_do sched_menu Long
@@ -1397,7 +1409,7 @@ check "Abort of the context menu of the running task aborts it" wait_for 30 task
 check "the scheduler goes on again" wait_for 30 state_is "Waiting for a task"
 ain_do sched_menu Long
 ain_do popup_pick Reset
-check "Long runs once more" wait_for 30 sched_has "SCHED SchedulerCurrent Running: Long"
+check "Long runs once more" wait_for 30 sched_has "SCHED SchedulerNow Long"
 check "the state says it" wait_for 10 state_is "Running"
 ain_do sched_click "Let the running task finish, then run the shutdown hook and stop"
 check "Stop waits for it" wait_for 10 sched_has "SCHED SchedulerState Stopping after the running task"
@@ -1406,6 +1418,13 @@ ain_do sched_click "Abort task"
 check "Abort task works during the stop" wait_for 30 task_row Long "ABORTED \\|"
 check "and the scheduler stops normally" wait_for 30 state_is "Stopped"
 check "the graceful stop has ended" wait_for 10 abort_process_ok
+
+section "the status without an agent"
+stop_server
+check "the state says there is no agent" wait_for 20 sched_has "SCHED SchedulerState No scheduler agent"
+check "every row is a dash" sched_has_all "SCHED SchedulerNow –" "SCHED SchedulerNext –" "SCHED SchedulerTonight –"
+check "and every tile" sched_has "SCHED SchedulerCounts Tasks=– Done=– Failed=– OneOffDone=– OneOffFailed=–"
+check "nothing moves, the task progress stays where it was" equals "$(task_status_y)" "$y_agent"
 
 check "every task file was opened in the editor the user sees" bash -c "! grep -qE '^(HIDDEN open|ERROR no scheduler)' '$CASE_DIR/ain.out'"
 

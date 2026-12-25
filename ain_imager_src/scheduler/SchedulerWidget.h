@@ -171,10 +171,13 @@ private:
 	QPushButton *m_abort_button;
 	QPushButton *m_abort_task_button;
 	QLabel *m_state_label;
-	QLabel *m_current_label;
-	QLabel *m_reason_label;
-	QLabel *m_counters_label;
+	// the status above the progress: rows of two lines and the tiles of the results
+	QLabel *m_now_label;
 	QLabel *m_next_label;
+	QLabel *m_tonight_label;
+	QWidget *m_tiles;
+	QList<QLabel *> m_tile_values;
+	void updateStatus(bool connected);
 	QLabel *m_task_status;
 	QLabel *m_sequence_label;
 	QProgressBar *m_exposure_progress;

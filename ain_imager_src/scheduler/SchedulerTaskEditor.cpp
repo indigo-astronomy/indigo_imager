@@ -207,13 +207,13 @@ SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 	});
 	toolbar->addWidget(m_apply_button);
 
-	m_urgent_button = new QPushButton("Submit urgent");
+	m_urgent_button = new QPushButton("Submit one-off");
 	m_urgent_button->setStyleSheet(button_style);
-	m_urgent_button->setToolTip("Run this task once as urgent: it interrupts the running task as soon as its own constraints hold.\nIt is not stored and is removed after its run.");
+	m_urgent_button->setToolTip("Run this task once, as urgent: it interrupts the running task as soon as its own constraints hold.\nIt is not stored and is removed after its run, it is counted in one-off done or one-off failed.");
 	connect(m_urgent_button, &QPushButton::clicked, this, [this]() {
 		if (warnPositionMissing(true)) return;
-		if (QMessageBox::question(this, "Submit urgent task",
-			"The urgent task interrupts the running task as soon as its constraints hold.\n\nSubmit it?") == QMessageBox::Yes) {
+		if (QMessageBox::question(this, "Submit one-off task",
+			"The one-off task is urgent: it interrupts the running task as soon as its constraints hold.\n\nSubmit it?") == QMessageBox::Yes) {
 			m_submitted_text = taskText();
 			m_submitted_stored = false;
 			setStatus(QString());

@@ -223,10 +223,20 @@ static void seq_dump() {
 // SCHED lines: the state, the lists and the editor
 static void sched_dump() {
 	out("SCHED_DUMP");
-	for (const char *name : { "SchedulerState", "SchedulerCurrent", "SchedulerReason", "SchedulerEditorTitle", "SchedulerEditorStatus", "SchedulerTaskStatus", "SchedulerTasksOrderLabel" }) {
+	for (const char *name : { "SchedulerState", "SchedulerNow", "SchedulerNext", "SchedulerTonight", "SchedulerEditorTitle", "SchedulerEditorStatus", "SchedulerTaskStatus", "SchedulerTasksOrderLabel" }) {
 		QLabel *label = qobject_cast<QLabel *>(named(name));
 		out(QString("SCHED %1 %2").arg(name, label ? plain(label->text()) : QString("?")));
 	}
+	// the tiles of the results, and where the task progress starts: the status above it keeps its height
+	QStringList counts;
+	for (const char *name : { "SchedulerCountTasks", "SchedulerCountDone", "SchedulerCountFailed", "SchedulerCountOneOffDone", "SchedulerCountOneOffFailed" }) {
+		QLabel *label = qobject_cast<QLabel *>(named(name));
+		counts << QString("%1=%2").arg(QString(name).mid(14), label ? plain(label->text()) : QString("?"));
+	}
+	out("SCHED SchedulerCounts " + counts.join(" "));
+	QWidget *task_status = named("SchedulerTaskStatus");
+	QWidget *panel = task_status ? task_status->parentWidget() : nullptr;
+	out(QString("SCHED SchedulerTaskStatusY %1").arg(task_status && panel ? QString::number(task_status->mapTo(panel->window(), QPoint(0, 0)).y()) : QString("?")));
 	// the order of the task list: the choice shown and the choices, as the user reads them
 	QComboBox *order = qobject_cast<QComboBox *>(named("SchedulerTasksOrder"));
 	QStringList orders;

@@ -529,7 +529,7 @@ The drop-down menu at the top lists all available *Scheduler Agents*.
   | Starting a task | yellow | A task is being started. |
   | Running | yellow | A task is running. |
   | Running a hook | yellow | A hook is running. |
-  | Waiting for a task | yellow | Started, but no task runs: no task can run now, a planned run waits for its time, or another sequence is running. **Waiting** below tells why. |
+  | Waiting for a task | yellow | Started, but no task runs: no task can run now, a planned run waits for its time, or another sequence is running. **Now** below tells why. |
   | Standby, waiting for a task | yellow | As above, but the equipment is put away by the **Idle** or **Night end** hook. |
   | Holding, unsafe conditions | red | The conditions are unsafe and nothing runs until they are safe again. |
   | Paused | yellow | Paused with **Pause**. |
@@ -537,10 +537,23 @@ The drop-down menu at the top lists all available *Scheduler Agents*.
   | Aborting, Aborting the task | yellow | **Abort** or **Abort task** was pressed and the task is being stopped. |
   | Stopped | green | The scheduler stopped normally. |
   | Stopped, see the log | red | The scheduler was aborted or stopped because of a problem. |
-- **Running** - the name and the run ID of the running task. The run ID consists of the task ID and the run number, e.g. "#3.2" is the second run of task #3.
-- **Waiting** - the reason why no task is running, for example the darkness or the altitude of the targets.
-- **Next** - the next run in the night plan with its start time in UTC and its duration, for example "Next: **M31** at 23:07 UTC, 2h 00m". The date, with the year, is added when the run is not tonight.
-- **Done / Failed / Tasks** - the number of finished and failed runs and the number of tasks.
+- **Now** - the name and the run ID of the running task and, on the second line, its planned start and end in UTC and the time left (or by how much it is over), for example "**Rosette Nebula** #4.22" and "23:57 – 01:37 UTC, 14m left". The run ID consists of the task ID and the run number, e.g. "#3.2" is the second run of task #3. When no task runs, it says why, for example "waiting: target below the altitude limit", or "nothing runs" when the scheduler is not started or is stopped.
+- **Next** - the next run in the night plan with its run ID and, on the second line, its start and end in UTC and how soon it starts, for example "**Thors helmet** #21.11" and "01:37 – 02:22 UTC, in 14m". The date, with the year, is added when the run is not tonight.
+- **Tonight** - the number of runs left in the night plan and their total time and, on the second line, the sunset and the sunrise at the site in UTC.
+
+Every row has two lines and is shown also when no *Scheduler Agent* is selected, with a dash for every value, so nothing below it moves when the agent comes or goes.
+
+Below the rows, the tiles show the counters of the scheduler:
+
+| Tile | Meaning |
+|---|---|
+| tasks | The number of tasks in the list. |
+| done | The tasks of the list that are done, urgent ones too. |
+| failed | The tasks of the list that failed, urgent ones too. Shown in red when it is not zero. |
+| one-off done | The one-off tasks (see **Submit one-off** in [Task Editor](#task-editor)) that succeeded. A one-off task leaves the list when it ends, so it is counted here and not in **done**. |
+| one-off failed | The one-off tasks that failed. Shown in red when it is not zero. |
+
+The one-off counters are reset by **Clear history** in the **History** tab.
 
 ##### Task Progress
 The status, the exposure, batch and task progress bars and the total exposure of the running task are shown in the same way as in the **Sequence** tab. The **Task** bar shows the elapsed part of the expected duration of the task. The progress of the last task stays visible until the next task starts.
@@ -600,7 +613,7 @@ The top line of the editor shows whether the edited task is the same as the one 
 - **Open** (folder icon) - opens a task file for editing.
 - **Save** (disk icon) - saves the task to a file.
 - **Submit** - stores the task in the scheduler. If the task was opened from the scheduler, or a task with the same name exists, it is updated and keeps its state and counters; otherwise it is added as a new task.
-- **Submit urgent** - runs the task once as an urgent task: it interrupts the running task as soon as its own constraints hold. It is not stored and is removed after its run.
+- **Submit one-off** - runs the task once as an urgent task: it interrupts the running task as soon as its own constraints hold. It is not stored and is removed after its run, and it is counted in the **one-off done** or **one-off failed** tile.
 
 The second line shows the name of the task and the result of the last operation, for example "Accepted" or "Rejected" after **Submit**. The full answer of the scheduler, like the reason why a task is rejected, is shown in the log.
 
@@ -724,7 +737,7 @@ The finished runs, oldest first. Each card shows in its time column the state LE
 
 The field at the bottom left filters the history as you type. Text shows only the runs of the tasks whose name contains it, ignoring case, for example "jelly" shows the runs of "Jellyfish Nebula". A task ID shows every run of that task: "#15" or "#15." shows the runs of the task #15 (not of #150), and a run ID like "#15.1" shows only that run. The (✕) button clears the filter.
 
-**Clear history** starts a new history and resets the counters of the urgent tasks.
+**Clear history** starts a new history and resets the counters of the one-off tasks.
 
 ### Hooks Tab
 

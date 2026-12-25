@@ -274,11 +274,6 @@ static QString duration_text(qint64 seconds) {
 	return QString("%1h %2m").arg(minutes / 60).arg(minutes % 60, 2, 10, QChar('0'));
 }
 
-/* "at 23:07 UTC", "at 18 Dec 2026 23:07 UTC" when it is not tonight */
-static QString start_text(qint64 start, double longitude) {
-	return QString("at %1%2 UTC").arg(is_tonight(start, longitude) ? QString() : short_date(start) + " ", clock_time(start));
-}
-
 /* a run is Ok when it succeeded, Busy while it runs, Alert for every other result; a planned
    run and an event are Idle */
 static int row_light(const QStringList& row) {
@@ -1067,26 +1062,70 @@ void SchedulerWidget::buildControlPanel() {
 	m_state_label->setObjectName("SchedulerState");
 	layout->addWidget(m_state_label, row++, 1, 1, 2);
 
-	m_current_label = new QLabel();
-	m_current_label->setObjectName("SchedulerCurrent");
-	m_current_label->setWordWrap(true);
-	m_current_label->setTextInteractionFlags(Qt::TextSelectableByMouse);
-	layout->addWidget(m_current_label, row++, 0, 1, 3);
+	// the rows of the status are always there, a value that is not known is a dash: nothing below moves
+	auto value_label = [](const char *name) {
+		QLabel *label = new QLabel();
+		label->setObjectName(name);
+		label->setTextFormat(Qt::RichText);
+		label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+		return label;
+	};
+	m_now_label = value_label("SchedulerNow");
+	m_now_label->setToolTip("The running run, its times in UTC and the time left, or why nothing runs");
+	m_next_label = value_label("SchedulerNext");
+	m_next_label->setToolTip("The next run of the night plan, its times in UTC and when it starts");
+	m_tonight_label = value_label("SchedulerTonight");
+	m_tonight_label->setToolTip("The runs left in the night plan and their time, the sunset and the sunrise at the site");
+	const QList<QPair<QString, QLabel *>> rows = { { "Now", m_now_label }, { "Next", m_next_label }, { "Tonight", m_tonight_label } };
+	for (const auto& entry : rows) {
+		QLabel *name = new QLabel(entry.first);
+		name->setStyleSheet("color: #8c8c8c;");
+		name->setContentsMargins(12, 0, 0, 0);
+		layout->addWidget(name, row, 0, Qt::AlignTop);
+		layout->addWidget(entry.second, row++, 1, 1, 2, Qt::AlignTop);
+	}
 
-	m_reason_label = new QLabel();
-	m_reason_label->setObjectName("SchedulerReason");
-	m_reason_label->setWordWrap(true);
-	m_reason_label->setTextInteractionFlags(Qt::TextSelectableByMouse);
-	layout->addWidget(m_reason_label, row++, 0, 1, 3);
-
-	m_next_label = new QLabel();
-	m_next_label->setWordWrap(true);
-	m_next_label->setToolTip("The next run of the night plan, times in UTC");
-	layout->addWidget(m_next_label, row++, 0, 1, 3);
-
-	m_counters_label = new QLabel();
-	m_counters_label->setWordWrap(true);
-	layout->addWidget(m_counters_label, row++, 0, 1, 3);
+	// the results as tiles of the same width, one number each
+	layout->addItem(new QSpacerItem(1, 4), row++, 0);
+	m_tiles = new QWidget();
+	QHBoxLayout *tiles = new QHBoxLayout(m_tiles);
+	tiles->setContentsMargins(0, 0, 0, 0);
+	tiles->setSpacing(6);
+	struct Tile { const char *name, *caption, *tip; };
+	const QList<Tile> captions = {
+		{ "SchedulerCountTasks", "tasks", "The tasks of the list" },
+		{ "SchedulerCountDone", "done", "The tasks of the list that are done, urgent ones too" },
+		{ "SchedulerCountFailed", "failed", "The tasks of the list that failed, urgent ones too" },
+		{ "SchedulerCountOneOffDone", "one-off done", "The one-off tasks that succeeded: submitted once, they leave the list when they end" },
+		{ "SchedulerCountOneOffFailed", "one-off failed", "The one-off tasks that failed: submitted once, they leave the list when they end" },
+	};
+	for (const Tile& caption : captions) {
+		QFrame *tile = new QFrame();
+		tile->setToolTip(caption.tip);
+		tile->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+		tile->setStyleSheet("QFrame { background: #2c2c2c; border: 1px solid #3a3a3a; border-radius: 4px; }");
+		QVBoxLayout *tile_layout = new QVBoxLayout(tile);
+		tile_layout->setContentsMargins(2, 1, 2, 1);
+		tile_layout->setSpacing(0);
+		QLabel *value = new QLabel();
+		value->setObjectName(caption.name);
+		QFont number = value->font();
+		number.setBold(true);
+		value->setFont(number);
+		value->setAlignment(Qt::AlignCenter);
+		value->setStyleSheet("border: none; background: transparent; padding: 0px;");
+		QLabel *name = new QLabel(caption.caption);
+		QFont small = name->font();
+		small.setPointSizeF(small.pointSizeF() * 0.85);
+		name->setFont(small);
+		name->setAlignment(Qt::AlignCenter);
+		name->setStyleSheet("border: none; background: transparent; padding: 0px; color: #8c8c8c;");
+		tile_layout->addWidget(value);
+		tile_layout->addWidget(name);
+		tiles->addWidget(tile, 1);
+		m_tile_values.append(value);
+	}
+	layout->addWidget(m_tiles, row++, 0, 1, 3);
 
 	layout->addItem(new QSpacerItem(1, 8), row++, 0);
 
@@ -1304,7 +1343,7 @@ QWidget *SchedulerWidget::buildHistoryPage() {
 	buttons->addStretch();
 	QToolButton *clear = new QToolButton();
 	clear->setText("Clear history");
-	clear->setToolTip("Start a new history and reset the urgent task counters; the agent keeps the old history in a file");
+	clear->setToolTip("Start a new history and reset the one-off task counters; the agent keeps the old history in a file");
 	connect(clear, &QToolButton::clicked, this, [this]() {
 		if (QMessageBox::question(this, "Clear history", "Start a new run history?\n\nThe agent keeps the old history in a file beside its configuration.") == QMessageBox::Yes) {
 			send({ SchedulerRequest::switches1(selectedAgent(), P_CLEAR_HISTORY, AGENT_SCHEDULER_CLEAR_HISTORY_CLEAR_ITEM_NAME) });
@@ -2146,6 +2185,96 @@ void SchedulerWidget::updateExposureProgress() {
 
 // MARK: Views
 
+/* the status above the progress: what runs now and until when, the next run, the rest of the night and the results;
+   every row is shown also without an agent, a value that is not known is a dash */
+void SchedulerWidget::updateStatus(bool connected) {
+	const QString dash = "<span style=\"color: #8c8c8c;\">\u2013</span>";
+	const QString dim = "<span style=\"color: #8c8c8c;\">%1</span>";
+	const SchedulerProperty state = m_properties.value(P_STATE);
+	const SchedulerProperty current = m_properties.value(P_CURRENT);
+	QString running = current.text(AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME);
+	QString reason = current.text(AGENT_SCHEDULER_CURRENT_REASON_ITEM_NAME);
+	QPair<QString, QString> run = current_run(running);
+	qint64 now = QDateTime::currentSecsSinceEpoch();
+
+	// now: the running run, its times from the night plan and what is left, or why nothing runs
+	QString now_value = dash, now_detail = "&nbsp;";
+	int planned = 0;
+	qint64 planned_time = 0;
+	QString next_value = dash, next_detail;
+	double longitude = m_plan->property("longitude").toDouble();
+	for (const QStringList& row : m_rows.value(P_PLAN)) {
+		qint64 start = iso_time(row[R_START]), end = iso_time(row[R_END]);
+		if (row[R_STATE] == "RUNNING" && start > 0 && end > start) {
+			now_detail = QString("%1 \u2013 %2 UTC, ").arg(clock_time(start), clock_time(end)) +
+				(end > now ? duration_text(end - now) + " left" : QString("over by %1").arg(duration_text(now - end)));
+		} else if (row[R_STATE] == "PLANNED") {
+			if (planned == 0) {
+				// as the run of now: the name and the number, then the times and when it starts
+				next_value = QString("<b>%1</b>").arg(row[R_NAME].toHtmlEscaped());
+				if (!row[R_ID].isEmpty()) next_value += " " + dim.arg((row[R_ID].startsWith("#") ? "" : "#") + row[R_ID].toHtmlEscaped());
+				if (start > 0) {
+					next_detail = (is_tonight(start, longitude) ? QString() : short_date(start) + " ") + clock_time(start);
+					if (end > start) next_detail += " \u2013 " + clock_time(end);
+					next_detail += " UTC, " + (start > now ? "in " + duration_text(start - now) : QString("now"));
+				}
+			}
+			planned++;
+			if (end > start) planned_time += end - start;
+		}
+	}
+	if (connected) {
+		if (!running.isEmpty()) {
+			now_value = QString("<b>%1</b> ").arg(run.second.toHtmlEscaped()) + dim.arg(run.first.toHtmlEscaped());
+		} else {
+			// the reason is why nothing runs now, it is stale while the scheduler is stopped
+			bool waiting = state.state == SCHEDULER_BUSY && !reason.isEmpty();
+			now_value = dim.arg(waiting ? "waiting: " + reason.toHtmlEscaped() : QString("nothing runs"));
+		}
+	} else {
+		next_value = dash;
+	}
+
+	// tonight: the planned runs left and the night of the site
+	QString tonight = dash, night_text;
+	if (connected) {
+		tonight = planned ? QString("%1 %2 planned, %3").arg(planned).arg(planned == 1 ? "run" : "runs").arg(duration_text(planned_time)) : QString("no runs planned");
+		if (m_plan->property("siteKnown").toBool()) {
+			double latitude = m_plan->property("latitude").toDouble();
+			QPair<qint64, qint64> window = SchedulerSky::nightWindow(now, latitude, longitude);
+			// the sunset and the sunrise in the window of the chart, the Sun's upper limb at the refracted horizon
+			qint64 sunset = 0, sunrise = 0;
+			for (qint64 t = window.first; t <= window.second; t += 60) {
+				if (SchedulerSky::sunAltitude(t, latitude, longitude) < -0.833) {
+					if (!sunset) sunset = t;
+					sunrise = t;
+				}
+			}
+			if (sunset) night_text = QString("sunset %1, sunrise %2 UTC").arg(clock_time(sunset), clock_time(sunrise + 60));
+		}
+	}
+
+	int done = int(state.number(AGENT_SCHEDULER_STATE_DONE_ITEM_NAME)), failed = int(state.number(AGENT_SCHEDULER_STATE_FAILED_ITEM_NAME));
+	int total = int(state.number(AGENT_SCHEDULER_STATE_TOTAL_ITEM_NAME));
+	int urgent_done = int(state.number(AGENT_SCHEDULER_STATE_URGENT_DONE_ITEM_NAME)), urgent_failed = int(state.number(AGENT_SCHEDULER_STATE_URGENT_FAILED_ITEM_NAME));
+
+	// two lines in each row always, so nothing below moves
+	auto two = [](const QString& first, const QString& second) { return first + "<br>" + (second.isEmpty() ? QString("&nbsp;") : second); };
+	m_now_label->setText(two(now_value, connected && !running.isEmpty() ? dim.arg(now_detail) : QString()));
+	m_next_label->setText(two(next_value, connected ? dim.arg(next_detail) : QString()));
+	m_tonight_label->setText(two(tonight, dim.arg(night_text)));
+	for (QLabel *label : { m_now_label, m_next_label, m_tonight_label }) label->setEnabled(connected);
+
+	// a failed count above zero is red
+	const QList<int> values = { total, done, failed, urgent_done, urgent_failed };
+	for (int i = 0; i < m_tile_values.size(); i++) {
+		m_tile_values[i]->setText(connected ? QString::number(values[i]) : "\u2013");
+		bool bad = connected && (i == 2 || i == 4) && values[i] > 0;
+		m_tile_values[i]->setStyleSheet(QString("border: none; background: transparent; padding: 0px;%1").arg(bad ? " color: #e64545;" : ""));
+	}
+	m_tiles->setEnabled(connected);
+}
+
 void SchedulerWidget::updateState() {
 	bool connected = !selectedAgent().isEmpty() && m_properties.contains(P_STATE);
 	const SchedulerProperty state = m_properties.value(P_STATE);
@@ -2204,35 +2333,7 @@ void SchedulerWidget::updateState() {
 	}
 	m_state_label->setText(ledHtml(light) + " " + text);
 
-	QString running = current.text(AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME);
-	QString reason = current.text(AGENT_SCHEDULER_CURRENT_REASON_ITEM_NAME);
-	QPair<QString, QString> run = current_run(running);
-	m_current_label->setText(running.isEmpty() ? QString("Running: <i>none</i>") : QString("Running: <b>%1</b> <span style=\"color: #8c8c8c;\">%2</span>").arg(run.second.toHtmlEscaped(), run.first.toHtmlEscaped()));
-	m_current_label->setVisible(connected);
-	m_reason_label->setText(QString("Waiting: %1").arg(reason.toHtmlEscaped()));
-	// the reason is why nothing runs now, it is stale while the scheduler is stopped
-	m_reason_label->setVisible(connected && state.state == SCHEDULER_BUSY && running.isEmpty() && !reason.isEmpty());
-
-	QString next;
-	for (const QStringList& row : m_rows.value(P_PLAN)) {
-		if (row[R_STATE] == "PLANNED") {
-			// "Next: Jellyfish Nebula at 23:07 UTC, 2h 00m", the date only when it is not tonight
-			qint64 start = iso_time(row[R_START]), end = iso_time(row[R_END]);
-			double longitude = m_plan->property("longitude").toDouble();
-			next = QString("Next: <b>%1</b>").arg(row[R_NAME].toHtmlEscaped());
-			if (start > 0) next += " " + start_text(start, longitude);
-			if (start > 0 && end > start) next += ", " + duration_text(end - start);
-			break;
-		}
-	}
-	m_next_label->setText(next);
-	m_next_label->setVisible(connected && !next.isEmpty());
-
-	m_counters_label->setText(QString("Done: %1 &nbsp; Failed: %2 &nbsp; Tasks: %3<br>Urgent done: %4 &nbsp; failed: %5")
-		.arg(int(state.number(AGENT_SCHEDULER_STATE_DONE_ITEM_NAME))).arg(int(state.number(AGENT_SCHEDULER_STATE_FAILED_ITEM_NAME)))
-		.arg(int(state.number(AGENT_SCHEDULER_STATE_TOTAL_ITEM_NAME)))
-		.arg(int(state.number(AGENT_SCHEDULER_STATE_URGENT_DONE_ITEM_NAME))).arg(int(state.number(AGENT_SCHEDULER_STATE_URGENT_FAILED_ITEM_NAME))));
-	m_counters_label->setVisible(connected);
+	updateStatus(connected);
 
 	// START during a graceful stop keeps the scheduler running
 	m_start_button->setEnabled(connected && (!busy || stopping));
@@ -2588,7 +2689,7 @@ void SchedulerWidget::editTask(const QString& id, const QString& name, bool urge
 	QString property = taskPropertyById(id);
 	if (property.isEmpty()) {
 		if (urgent) {
-			QMessageBox::information(this, "Edit task", QString("'%1' is a one-off urgent task, it is not stored and can not be edited.").arg(name));
+			QMessageBox::information(this, "Edit task", QString("'%1' is a one-off task, it is not stored and can not be edited.").arg(name));
 		} else {
 			QMessageBox::information(this, "Edit task", QString("There is no task %1 '%2' any more, it was deleted after this run.").arg(id, name));
 		}
