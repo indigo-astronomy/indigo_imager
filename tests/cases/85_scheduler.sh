@@ -438,6 +438,19 @@ ain_do sched_click "Back to Tasks, the editor keeps the task"
 check "back shows the list" sched_has "SCHED TasksView list"
 check "with a bar about the changes in the editor" sched_has "SCHED UnsavedBar shown | Task <b>Test</b> is changed but not submitted"
 ain_do shot "$CASE_DIR/unsaved.png"
+check "the bar is in the Tasks tab" sched_has "SCHED UnsavedBarTab Tasks"
+ain_do tab "Night plan"
+check "the night plan shows the same bar" sched_has_all "SCHED UnsavedBar shown | Task <b>Test</b> is changed but not submitted" "SCHED UnsavedBarTab Night plan"
+ain_do tab History
+check "and the history" sched_has_all "SCHED UnsavedBar shown | Task <b>Test</b> is changed but not submitted" "SCHED UnsavedBarTab History"
+ain_do sched_click "Back to the editor and its changes"
+check "its Edit opens the editor, back leads to the history" sched_has_all "SCHED TasksView editor" "SCHED CurrentTab Tasks" "SCHED UnsavedBar hidden" "SCHED EditorBack History | Back to History, the editor keeps the task"
+ain_do sched_click "Back to History, the editor keeps the task"
+check "the history has the bar again" sched_has_all "SCHED CurrentTab History" "SCHED UnsavedBar shown | Task <b>Test</b> is changed but not submitted" "SCHED UnsavedBarTab History"
+ain_do tab Hooks
+check "the hooks are no list, they have no bar" sched_has "SCHED UnsavedBar hidden"
+ain_do tab Tasks
+check "the Tasks tab has it again" sched_has_all "SCHED TasksView list" "SCHED UnsavedBar shown | Task <b>Test</b> is changed but not submitted" "SCHED UnsavedBarTab Tasks"
 ain_do sched_click "Back to the editor and its changes"
 check "the bar leads back to them" sched_has_all "SCHED TasksView editor" "SCHED UnsavedBar hidden" "SCHED EditorBack Tasks | Back to Tasks, the editor keeps the task"
 ain_do sched_click Repeat

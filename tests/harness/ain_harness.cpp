@@ -316,6 +316,12 @@ static void sched_dump() {
 	QWidget *unsaved = named("SchedulerUnsavedBar");
 	QLabel *unsaved_label = qobject_cast<QLabel *>(named("SchedulerUnsavedLabel"));
 	out(QString("SCHED UnsavedBar %1 | %2").arg(unsaved ? (unsaved->isHidden() ? "hidden" : "shown") : "?", unsaved_label ? unsaved_label->text() : QString()));
+	// the tab whose page has the bar: it goes with the list that is shown
+	QString unsaved_tab = "?";
+	for (int i = 0; unsaved && sched_tabs && i < sched_tabs->count(); i++) {
+		if (sched_tabs->widget(i)->isAncestorOf(unsaved)) unsaved_tab = sched_tabs->tabText(i);
+	}
+	out(QString("SCHED UnsavedBarTab %1").arg(unsaved_tab));
 	// whether the task of the editor differs from the one in the scheduler, without the LED
 	QLabel *edit_state = qobject_cast<QLabel *>(named("SchedulerEditorState"));
 	out("SCHED EditorState " + (edit_state ? edit_state->text().remove(QRegularExpression("<[^>]*>")).trimmed() : QString("?")));

@@ -197,6 +197,8 @@ private:
 	// the tab the editor was opened from, the back button returns to it
 	QWidget *m_editor_origin = nullptr;
 	QFrame *m_unsaved_bar;
+	QWidget *m_plan_page;
+	QWidget *m_history_page;
 	QLabel *m_unsaved_label;
 	// the parts of the task list that need the agent; New works without it
 	QList<QWidget*> m_tasks_agent_widgets;

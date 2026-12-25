@@ -902,11 +902,15 @@ SchedulerWidget::SchedulerWidget(QWidget *parent) : QWidget(parent) {
 	m_tabs = new QTabWidget();
 	m_tabs->setObjectName("SchedulerTabs");
 	m_tabs->addTab(m_tasks_stack, "Tasks");
-	m_tabs->addTab(buildPlanPage(), "Night plan");
-	m_tabs->addTab(buildHistoryPage(), "History");
+	m_plan_page = buildPlanPage();
+	m_tabs->addTab(m_plan_page, "Night plan");
+	m_history_page = buildHistoryPage();
+	m_tabs->addTab(m_history_page, "History");
 	m_tabs->addTab(buildHooksPage(), "Hooks");
 	m_tabs->addTab(buildSettingsPage(), "Settings");
 	layout->addWidget(m_tabs);
+	// the bar of the changes in the editor goes with the list that is shown
+	connect(m_tabs, &QTabWidget::currentChanged, this, &SchedulerWidget::updateUnsavedBar);
 	// a click on the Tasks tab that is shown returns from the editor to the list
 	connect(m_tabs, &QTabWidget::tabBarClicked, this, [this](int index) {
 		if (index == m_tabs->currentIndex() && m_tabs->widget(index) == m_tasks_stack && m_tasks_stack->currentWidget() == m_editor) {
@@ -2745,7 +2749,14 @@ void SchedulerWidget::showTaskList() {
 }
 
 void SchedulerWidget::updateUnsavedBar() {
-	bool unsaved = m_tasks_stack->currentWidget() != m_editor && m_editor->isModified();
+	// one bar, at the top of the task list, the night plan or the history, whichever is shown
+	QWidget *page = m_tabs->currentWidget() == m_tasks_stack ? m_tasks_list : m_tabs->currentWidget();
+	bool listed = page == m_tasks_list || page == m_plan_page || page == m_history_page;
+	QBoxLayout *layout = listed ? qobject_cast<QBoxLayout *>(page->layout()) : nullptr;
+	if (layout && m_unsaved_bar->parentWidget() != page) {
+		layout->insertWidget(0, m_unsaved_bar);
+	}
+	bool unsaved = layout && m_tasks_stack->currentWidget() != m_editor && m_editor->isModified();
 	if (unsaved) {
 		QString name = SchedulerTask::fromText(m_editor->taskText()).name().trimmed();
 		if (name.isEmpty()) name = m_editor->serverName();
