@@ -52,7 +52,7 @@ class ElementSpinBox : public QDoubleSpinBox {
 public:
 	QString textFromValue(double value) const override {
 		QString text = locale().toString(value, 'f', decimals());
-		QChar point = locale().decimalPoint();
+		QString point = locale().decimalPoint();
 		if (text.contains(point)) {
 			while (text.endsWith('0')) text.chop(1);
 			if (text.endsWith(point)) text.chop(1);
