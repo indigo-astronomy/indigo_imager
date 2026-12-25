@@ -727,6 +727,28 @@ static void run(const QString &line) {
 		} else {
 			out("ERROR no value " + arg);
 		}
+	} else if (cmd == "rows") {
+		// rows NAME: ROW y height x class text, the visible children of the widget NAME top to bottom, to measure the
+		// spacing; rows ^NAME: those of the parent of NAME
+		QWidget *parent = arg.startsWith("^") ? named(arg.mid(1)) : named(arg);
+		if (parent && arg.startsWith("^")) parent = parent->parentWidget();
+		if (!parent) {
+			out("ERROR no widget " + arg);
+			return;
+		}
+		QList<QWidget *> children;
+		for (QWidget *child : parent->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly)) {
+			if (child->isVisible()) children.append(child);
+		}
+		std::stable_sort(children.begin(), children.end(), [](QWidget *a, QWidget *b) { return a->y() < b->y() || (a->y() == b->y() && a->x() < b->x()); });
+		for (QWidget *child : children) {
+			QString text;
+			if (QLabel *label = qobject_cast<QLabel *>(child)) text = plain(label->text());
+			else if (QAbstractButton *button = qobject_cast<QAbstractButton *>(child)) text = bare(button->text());
+			else if (QProgressBar *progress = qobject_cast<QProgressBar *>(child)) text = progress->text();
+			out(QString("ROW %1 %2 %3 %4 %5").arg(child->y()).arg(child->height()).arg(child->x()).arg(child->metaObject()->className(), text.left(30)));
+		}
+		out("ROWS_END");
 	} else if (cmd == "widget") {
 		// widget NAME: WIDGET NAME enabled=0|1 visible=0|1 then what the user sees in it: the text of a spin box,
 		// a label or a button, a button checked or not, the choice and the items of a combo box, the size of

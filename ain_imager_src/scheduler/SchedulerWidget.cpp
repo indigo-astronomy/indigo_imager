@@ -1059,14 +1059,15 @@ void SchedulerWidget::buildControlPanel() {
 		}
 	});
 
-	layout->addItem(new QSpacerItem(1, 8), row++, 0);
+	// the gap between the sections, 10 px with the spacing of the rows as in the other tabs
+	layout->addItem(new QSpacerItem(1, 4), row++, 0);
 
 	QLabel *title = new QLabel("Scheduler:");
 	title->setStyleSheet("font-weight: bold;");
 	layout->addWidget(title, row, 0);
 	m_state_label = new QLabel();
 	m_state_label->setObjectName("SchedulerState");
-	layout->addWidget(m_state_label, row++, 1, 1, 2);
+	layout->addWidget(m_state_label, row++, 1, 1, 2, Qt::AlignRight);
 
 	// the rows of the status are always there, a value that is not known is a dash: nothing below moves
 	auto value_label = [](const char *name) {
@@ -1092,7 +1093,6 @@ void SchedulerWidget::buildControlPanel() {
 	}
 
 	// the results as tiles of the same width, one number each
-	layout->addItem(new QSpacerItem(1, 4), row++, 0);
 	m_tiles = new QWidget();
 	QHBoxLayout *tiles = new QHBoxLayout(m_tiles);
 	tiles->setContentsMargins(0, 0, 0, 0);
@@ -1133,14 +1133,14 @@ void SchedulerWidget::buildControlPanel() {
 	}
 	layout->addWidget(m_tiles, row++, 0, 1, 3);
 
-	layout->addItem(new QSpacerItem(1, 8), row++, 0);
+	layout->addItem(new QSpacerItem(1, 4), row++, 0);
 
 	title = new QLabel("Task progress:");
 	title->setStyleSheet("font-weight: bold;");
 	layout->addWidget(title, row, 0);
 	m_task_status = new QLabel();
 	m_task_status->setObjectName("SchedulerTaskStatus");
-	layout->addWidget(m_task_status, row++, 1, 1, 2);
+	layout->addWidget(m_task_status, row++, 1, 1, 2, Qt::AlignRight);
 	m_exposure_progress = new QProgressBar();
 	m_exposure_progress->setObjectName("SchedulerExposure");
 	layout->addWidget(m_exposure_progress, row++, 0, 1, 3);
@@ -1156,7 +1156,7 @@ void SchedulerWidget::buildControlPanel() {
 	layout->addWidget(m_sequence_label, row++, 0, 1, 3);
 	resetProgress();
 
-	layout->addItem(new QSpacerItem(1, 8), row++, 0);
+	layout->addItem(new QSpacerItem(1, 4), row++, 0);
 	title = new QLabel("Tonight:");
 	title->setStyleSheet("font-weight: bold;");
 	layout->addWidget(title, row++, 0, 1, 3);

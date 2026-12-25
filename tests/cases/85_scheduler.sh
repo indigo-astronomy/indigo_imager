@@ -320,6 +320,14 @@ check "no task progress is shown" sched_has_all "SCHED SchedulerTaskStatus Idle"
 check "nothing runs, nothing is next" sched_has_all "SCHED SchedulerNow nothing runs" "SCHED SchedulerNext –"
 check "nothing is planned tonight, the night of the site is shown" sched_match "^SCHED SchedulerTonight no runs planned( sunset [0-9]{2}:[0-9]{2}, sunrise [0-9]{2}:[0-9]{2} UTC)?$"
 check "the tiles count the tasks of the list and the one-off tasks" sched_has "SCHED SchedulerCounts Tasks=0 Done=0 Failed=0 OneOffDone=0 OneOffFailed=0"
+section_gaps() {	# the gaps above the titles of the sections of the control panel: 10 px as in the other tabs
+	ain_do rows SchedulerControl
+	tac "$CASE_DIR/ain.out" | awk '/^ROWS_END/{n++} n==1' | tac | grep '^ROW' |
+		awk '{ title = $6 == "Task" ? $6 " " $7 : $6
+			if ($5 == "QLabel" && $4 < 20 && (title == "Scheduler:" || title == "Task progress:" || title == "Tonight:")) printf "%s%s %d", (out++ ? ", " : ""), title, $2 - bottom
+			if ($2 + $3 > bottom) bottom = $2 + $3 } END { print "" }'
+}
+check "the sections of the panel are 10 px apart" equals "$(section_gaps)" "Scheduler: 10, Task progress: 10, Tonight: 10"
 y_agent=$(task_status_y)
 check "the task progress has a place" test -n "$y_agent" -a "$y_agent" != "?"
 
