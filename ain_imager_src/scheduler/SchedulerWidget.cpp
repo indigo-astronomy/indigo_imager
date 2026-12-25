@@ -894,6 +894,8 @@ SchedulerWidget::SchedulerWidget(QWidget *parent) : QWidget(parent) {
 	m_editor->addLeadingWidget(m_editor_back);
 	m_tasks_stack = new QStackedWidget();
 	m_tasks_stack->setObjectName("SchedulerTasksStack");
+	// the style pads and frames a stacked widget: without it the task list has the margins of the night plan and the history
+	m_tasks_stack->setStyleSheet("#SchedulerTasksStack { padding: 0px; border: none; }");
 	m_tasks_list = buildTasksPage();
 	m_tasks_stack->addWidget(m_tasks_list);
 	m_tasks_stack->addWidget(m_editor);
