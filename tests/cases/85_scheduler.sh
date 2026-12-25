@@ -295,6 +295,16 @@ sequence.wait(1);
 sequence.start();
 EOF
 
+# a header line indented, one without the space after //, and code that keeps it in the text page
+cat > "$CASE_DIR/colours.task" <<'EOF'
+  // @task     Colours
+// @priority normal
+//@duration 5
+var sequence = new Sequence(scheduler_task.name);
+if (sequence) sequence.wait(1);
+sequence.start();
+EOF
+
 cat > "$CASE_DIR/hook.task" <<'EOF'
 // @task     Park
 // @priority hook
@@ -378,6 +388,18 @@ ain_do sched_select Code
 ain_do answer Yes
 ain_do sched_click "Delete the task; a running task is aborted first"
 check "it is deleted" wait_for 10 task_lacks Code
+
+section "the colours of the task text"
+formats_line() {	# line: a SCHED_FORMATS line of a new look at the colours of the text is exactly it
+	ain_do sched_formats
+	tac "$CASE_DIR/ain.out" | awk '/^SCHED_FORMATS_END/{n++} n==1' | grep -qxF "$1"
+}
+ain_do sched_click New
+ain_do sched_open "$CASE_DIR/colours.task"
+check "a task with code is edited as text" wait_for 5 sched_has "SCHED EditorMode text"
+check "an indented header line: the comment grey, the key bold orange, the value pale" formats_line "SCHED_FORMATS 1 2+3:#808080 5+5:#e0a060b 10+12:#e0d0a0"
+check "a header line at the start" formats_line "SCHED_FORMATS 2 0+3:#808080 3+9:#e0a060b 12+7:#e0d0a0"
+check "without the space after // it is only a comment" formats_line "SCHED_FORMATS 3 0+13:#808080"
 
 section "the Sequence tab runs its own sequence"
 ain_do tab Sequence
@@ -963,6 +985,14 @@ ain_do set SchedulerOrbitEditor_node 20
 ain_do set SchedulerOrbitEditor_peri 30
 check "the elements typed in the fields are the value of @orbit" shows SchedulerOrbitEditor_value "text=q 0.5 e 0.6 i 10 node 20 peri 30 T "
 check "with the units in the fields" shows SchedulerOrbitEditor_q "value=0.5 AU"
+check "a whole number has no decimal point" shows SchedulerOrbitEditor_i "value=10°"
+ain_do set_locale SchedulerOrbitEditor_q bg_BG
+check "with a decimal comma the trailing zeros go the same way" shows SchedulerOrbitEditor_q "value=0,5 AU"
+ain_do set SchedulerOrbitEditor_q 2
+check "and so does the comma of a whole number" shows SchedulerOrbitEditor_q "value=2 AU"
+ain_do set SchedulerOrbitEditor_q 0.5
+ain_do set_locale SchedulerOrbitEditor_q -
+check "the locale of Ain has the point again" shows SchedulerOrbitEditor_q "value=0.5 AU"
 check "the editor says what they are" shows SchedulerOrbitEditor_status "text=elements from the perihelion: q 0.5 AU, e 0.6, i 10.0°"
 check "OK takes them" shows SchedulerOrbitEditor_ok "enabled=1"
 ain_do set SchedulerOrbitEditor_q 0

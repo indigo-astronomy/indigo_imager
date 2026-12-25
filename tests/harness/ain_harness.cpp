@@ -972,6 +972,29 @@ static void run(const QString &line) {
 		// the text of the editor in text mode, on one line
 		QPlainTextEdit *text = qobject_cast<QPlainTextEdit *>(named("SchedulerEditorText"));
 		out("SCHED_TEXT " + (text ? text->toPlainText().replace('\n', "\\n") : QString()));
+	} else if (cmd == "sched_formats") {
+		// the colours the highlighter gives the text of the editor: SCHED_FORMATS line start+length:colour[b] ...,
+		// b for bold, a line without any format is left out
+		QPlainTextEdit *text = qobject_cast<QPlainTextEdit *>(named("SchedulerEditorText"));
+		for (QTextBlock block = text ? text->document()->firstBlock() : QTextBlock(); block.isValid(); block = block.next()) {
+			QStringList ranges;
+			for (const QTextLayout::FormatRange &range : block.layout()->formats()) {
+				ranges << QString("%1+%2:%3%4").arg(range.start).arg(range.length).arg(range.format.foreground().color().name(), range.format.fontWeight() == QFont::Bold ? "b" : "");
+			}
+			if (!ranges.isEmpty()) out(QString("SCHED_FORMATS %1 %2").arg(block.blockNumber() + 1).arg(ranges.join(" ")));
+		}
+		out("SCHED_FORMATS_END");
+	} else if (cmd == "set_locale") {
+		// set_locale NAME LOCALE: the locale of a named widget, as on a system in that language; - for the one of the
+		// application again
+		QWidget *widget = named(arg.section(' ', 0, 0));
+		QString locale = arg.section(' ', 1);
+		if (!widget) {
+			out("ERROR no widget " + arg);
+			return;
+		}
+		if (locale == "-") widget->unsetLocale();
+		else widget->setLocale(QLocale(locale));
 	} else if (cmd == "log") {
 		QString text;
 		QFile file(arg);
