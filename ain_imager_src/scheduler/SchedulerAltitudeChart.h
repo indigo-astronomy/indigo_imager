@@ -16,8 +16,8 @@
 // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-#ifndef __SCHEDULERSKYCHART_H
-#define __SCHEDULERSKYCHART_H
+#ifndef __SCHEDULERALTITUDECHART_H
+#define __SCHEDULERALTITUDECHART_H
 
 #include <QWidget>
 #include <QColor>
@@ -56,7 +56,7 @@ namespace SchedulerSky {
 
 /* The altitude of the targets of the tasks over the night, with the twilight, the Moon,
    the runs of the night plan and the present time. */
-class SchedulerSkyChart : public QWidget {
+class SchedulerAltitudeChart : public QWidget {
 	Q_OBJECT
 public:
 	struct Target {
@@ -79,7 +79,7 @@ public:
 		double dec = 0;
 	};
 
-	explicit SchedulerSkyChart(QWidget *parent = nullptr);
+	explicit SchedulerAltitudeChart(QWidget *parent = nullptr);
 
 	void setSite(bool known, double latitude = 0, double longitude = 0);
 	bool siteKnown() const { return m_site_known; }
@@ -140,4 +140,4 @@ private:
 	QString m_curves_key;
 };
 
-#endif // __SCHEDULERSKYCHART_H
+#endif // __SCHEDULERALTITUDECHART_H

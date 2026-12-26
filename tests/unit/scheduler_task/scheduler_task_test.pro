@@ -18,7 +18,7 @@ SOURCES += \
 	$$SRC/scheduler/SchedulerOrbitEditor.cpp \
 	$$SRC/scheduler/SchedulerTaskForm.cpp \
 	$$SRC/scheduler/SchedulerTaskEditor.cpp \
-	$$SRC/scheduler/SchedulerSkyChart.cpp \
+	$$SRC/scheduler/SchedulerAltitudeChart.cpp \
 	$$SRC/sequencer/IndigoSequence.cpp \
 	$$SRC/sequencer/IndigoSequenceItem.cpp \
 	$$SRC/sequencer/IndigoSequenceParser.cpp \
@@ -30,7 +30,7 @@ HEADERS += \
 	$$SRC/scheduler/SchedulerTask.h \
 	$$SRC/scheduler/SchedulerTaskForm.h \
 	$$SRC/scheduler/SchedulerTaskEditor.h \
-	$$SRC/scheduler/SchedulerSkyChart.h \
+	$$SRC/scheduler/SchedulerAltitudeChart.h \
 	$$SRC/scheduler/SchedulerOrbit.h \
 	$$SRC/scheduler/SchedulerOrbitSearch.h \
 	$$SRC/scheduler/SchedulerOrbitEditor.h \

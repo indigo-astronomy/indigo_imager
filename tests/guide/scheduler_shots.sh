@@ -143,7 +143,7 @@ section "the shots"
 ain_do tab Tasks
 shot window scheduler_main.png
 shot SchedulerControl scheduler_control.png
-shot SchedulerSkyChart scheduler_chart.png
+shot SchedulerAltitudeChart scheduler_chart.png
 shot SchedulerTabs scheduler_tasks.png
 ain_do sched_menu "Jellyfish Nebula"
 sleep 1

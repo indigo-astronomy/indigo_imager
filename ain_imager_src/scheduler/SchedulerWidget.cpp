@@ -20,7 +20,7 @@
 #include "SchedulerTaskEditor.h"
 #include "SchedulerTask.h"
 #include "SchedulerTaskForm.h"
-#include "SchedulerSkyChart.h"
+#include "SchedulerAltitudeChart.h"
 #include "SexagesimalConverter.h"
 #include "widget_state.h"
 
@@ -1162,7 +1162,7 @@ void SchedulerWidget::buildControlPanel() {
 	title = new QLabel("Tonight:");
 	title->setStyleSheet("font-weight: bold;");
 	layout->addWidget(title, row++, 0, 1, 3);
-	m_chart = new SchedulerSkyChart();
+	m_chart = new SchedulerAltitudeChart();
 	layout->addWidget(m_chart, row, 0, 1, 3);
 	layout->setRowStretch(row++, 1);
 }
@@ -1979,10 +1979,10 @@ void SchedulerWidget::updateChart() {
 	// of the run the agent gives, which for @orbit is the position of the orbit at the run and differs from run to
 	// run for a near Earth object, else at the @target of its task, else it has only its bar
 	auto runs = [this, &task_targets](const char *property) {
-		QList<SchedulerSkyChart::Run> runs;
+		QList<SchedulerAltitudeChart::Run> runs;
 		for (const QStringList& row : m_rows.value(property)) {
 			if (row[R_KIND] == "hold" || row[R_KIND] == "stopped") continue;
-			SchedulerSkyChart::Run run;
+			SchedulerAltitudeChart::Run run;
 			run.name = row[R_NAME];
 			run.start = iso_time(row[R_START]);
 			run.end = iso_time(row[R_END]);
@@ -1996,27 +1996,27 @@ void SchedulerWidget::updateChart() {
 		}
 		return runs;
 	};
-	QList<SchedulerSkyChart::Run> plan_runs = runs(P_PLAN);
-	QList<SchedulerSkyChart::Run> history_runs = runs(P_HISTORY);
+	QList<SchedulerAltitudeChart::Run> plan_runs = runs(P_PLAN);
+	QList<SchedulerAltitudeChart::Run> history_runs = runs(P_HISTORY);
 	m_chart->setRuns(plan_runs);
 	m_chart->setHistoryRuns(history_runs);
 
 	// only the targets of the tasks of tonight: with a run in the night plan or a finished run in the night of the chart
 	QSet<QString> tonight;
-	for (const SchedulerSkyChart::Run& run : plan_runs) {
+	for (const SchedulerAltitudeChart::Run& run : plan_runs) {
 		tonight.insert(run.name);
 	}
 	if (m_chart->siteKnown()) {
 		qint64 night_start = SchedulerSky::nightWindow(QDateTime::currentSecsSinceEpoch(), m_chart->latitude(), m_chart->longitude()).first;
-		for (const SchedulerSkyChart::Run& run : history_runs) {
+		for (const SchedulerAltitudeChart::Run& run : history_runs) {
 			if (run.end >= night_start) tonight.insert(run.name);
 		}
 	}
-	QList<SchedulerSkyChart::Target> targets;
+	QList<SchedulerAltitudeChart::Target> targets;
 	for (const QString& name : storedTaskNames()) {
 		if (!tonight.contains(name)) continue;
 		SchedulerTask task = SchedulerTask::fromText(texts.value(name));
-		SchedulerSkyChart::Target target;
+		SchedulerAltitudeChart::Target target;
 		target.name = name;
 		if (!parse_target(task.value("target"), &target.ra, &target.dec)) continue;
 		QString altitude = task.value("altitude");

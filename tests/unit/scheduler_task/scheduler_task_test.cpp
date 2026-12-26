@@ -19,7 +19,7 @@
 #include "SchedulerTask.h"
 #include "SchedulerTaskForm.h"
 #include "SchedulerTaskEditor.h"
-#include "SchedulerSkyChart.h"
+#include "SchedulerAltitudeChart.h"
 #include "SchedulerOrbit.h"
 #include "SchedulerOrbitSearch.h"
 #include "SchedulerOrbitEditor.h"

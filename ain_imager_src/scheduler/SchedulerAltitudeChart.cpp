@@ -16,7 +16,7 @@
 // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-#include "SchedulerSkyChart.h"
+#include "SchedulerAltitudeChart.h"
 #include "widget_state.h"
 #include "SchedulerProperty.h"
 
@@ -141,8 +141,8 @@ QPair<qint64, qint64> SchedulerSky::nightWindow(qint64 now, double latitude, dou
 
 // MARK: Chart
 
-SchedulerSkyChart::SchedulerSkyChart(QWidget *parent) : QWidget(parent) {
-	setObjectName("SchedulerSkyChart");
+SchedulerAltitudeChart::SchedulerAltitudeChart(QWidget *parent) : QWidget(parent) {
+	setObjectName("SchedulerAltitudeChart");
 	setMouseTracking(true);
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 	m_timer = new QTimer(this);
@@ -151,7 +151,7 @@ SchedulerSkyChart::SchedulerSkyChart(QWidget *parent) : QWidget(parent) {
 	m_timer->start();
 }
 
-void SchedulerSkyChart::setSite(bool known, double latitude, double longitude) {
+void SchedulerAltitudeChart::setSite(bool known, double latitude, double longitude) {
 	if (known == m_site_known && latitude == m_latitude && longitude == m_longitude) return;
 	m_site_known = known;
 	m_latitude = latitude;
@@ -159,29 +159,29 @@ void SchedulerSkyChart::setSite(bool known, double latitude, double longitude) {
 	update();
 }
 
-void SchedulerSkyChart::setTargets(const QList<Target>& targets) {
+void SchedulerAltitudeChart::setTargets(const QList<Target>& targets) {
 	m_targets = targets;
 	update();
 }
 
-void SchedulerSkyChart::setAltitudeLimits(double minimum, double maximum) {
+void SchedulerAltitudeChart::setAltitudeLimits(double minimum, double maximum) {
 	if (minimum == m_min_altitude && maximum == m_max_altitude) return;
 	m_min_altitude = minimum;
 	m_max_altitude = maximum;
 	update();
 }
 
-void SchedulerSkyChart::setRuns(const QList<Run>& runs) {
+void SchedulerAltitudeChart::setRuns(const QList<Run>& runs) {
 	m_runs = runs;
 	update();
 }
 
-void SchedulerSkyChart::setHistoryRuns(const QList<Run>& runs) {
+void SchedulerAltitudeChart::setHistoryRuns(const QList<Run>& runs) {
 	m_history_runs = runs;
 	update();
 }
 
-void SchedulerSkyChart::setTaskStates(const QMap<QString, int>& states) {
+void SchedulerAltitudeChart::setTaskStates(const QMap<QString, int>& states) {
 	if (states == m_task_states) return;
 	m_task_states = states;
 	update();
@@ -206,18 +206,18 @@ static const char *stateName(int state) {
 	}
 }
 
-void SchedulerSkyChart::setHighlighted(const QStringList& names) {
+void SchedulerAltitudeChart::setHighlighted(const QStringList& names) {
 	if (names == m_highlighted) return;
 	m_highlighted = names;
 	update();
 }
 
-void SchedulerSkyChart::setNow(qint64 now) {
+void SchedulerAltitudeChart::setNow(qint64 now) {
 	m_now = now;
 	update();
 }
 
-QString SchedulerSkyChart::describe() const {
+QString SchedulerAltitudeChart::describe() const {
 	if (!m_site_known) {
 		return "no site";
 	}
@@ -242,7 +242,7 @@ QString SchedulerSkyChart::describe() const {
 		.arg(m_min_altitude, 0, 'f', 0).arg(m_max_altitude, 0, 'f', 0).arg(positions.join(","));
 }
 
-bool SchedulerSkyChart::hasOwnCurve(const Run& run) const {
+bool SchedulerAltitudeChart::hasOwnCurve(const Run& run) const {
 	if (!run.hasTarget) return false;
 	for (const Target& target : m_targets) {
 		if (target.name == run.name) return false;
@@ -250,19 +250,19 @@ bool SchedulerSkyChart::hasOwnCurve(const Run& run) const {
 	return true;
 }
 
-qint64 SchedulerSkyChart::now() const {
+qint64 SchedulerAltitudeChart::now() const {
 	return m_now ? m_now : QDateTime::currentSecsSinceEpoch();
 }
 
-QSize SchedulerSkyChart::sizeHint() const {
+QSize SchedulerAltitudeChart::sizeHint() const {
 	return QSize(300, 200);
 }
 
-QSize SchedulerSkyChart::minimumSizeHint() const {
+QSize SchedulerAltitudeChart::minimumSizeHint() const {
 	return QSize(160, 120);
 }
 
-QRect SchedulerSkyChart::plotRect() const {
+QRect SchedulerAltitudeChart::plotRect() const {
 	QFontMetrics metrics(font());
 	int left = metrics.horizontalAdvance("90°") + 8;
 	int bottom = metrics.height() + 10;
@@ -271,7 +271,7 @@ QRect SchedulerSkyChart::plotRect() const {
 	return QRect(left, metrics.height() / 2 + 2, width() - left - right, height() - bottom - metrics.height() / 2 - 2);
 }
 
-void SchedulerSkyChart::paintEvent(QPaintEvent *event) {
+void SchedulerAltitudeChart::paintEvent(QPaintEvent *event) {
 	Q_UNUSED(event);
 	QPainter p(this);
 	p.setRenderHint(QPainter::Antialiasing, true);
@@ -514,13 +514,13 @@ void SchedulerSkyChart::paintEvent(QPaintEvent *event) {
 	p.drawRect(r);
 }
 
-void SchedulerSkyChart::mouseMoveEvent(QMouseEvent *event) {
+void SchedulerAltitudeChart::mouseMoveEvent(QMouseEvent *event) {
 	showInfo(event->pos(), event->globalPos());
 }
 
 /* the hover delay brings a tooltip event, it shows the same text as the mouse moves, not a fixed tooltip
    of this widget or of its parents over it */
-bool SchedulerSkyChart::event(QEvent *event) {
+bool SchedulerAltitudeChart::event(QEvent *event) {
 	if (event->type() == QEvent::ToolTip) {
 		QHelpEvent *help = static_cast<QHelpEvent *>(event);
 		showInfo(help->pos(), help->globalPos());
@@ -529,7 +529,7 @@ bool SchedulerSkyChart::event(QEvent *event) {
 	return QWidget::event(event);
 }
 
-void SchedulerSkyChart::showInfo(const QPoint& pos, const QPoint& global) {
+void SchedulerAltitudeChart::showInfo(const QPoint& pos, const QPoint& global) {
 	QRect r = plotRect();
 	if (!m_site_known || !r.contains(pos)) {
 		QToolTip::hideText();

@@ -38,7 +38,7 @@ class QCheckBox;
 class QDoubleSpinBox;
 class QGridLayout;
 class SchedulerTaskEditor;
-class SchedulerSkyChart;
+class SchedulerAltitudeChart;
 
 /* The user interface of the INDIGO Scheduler Agent: a control panel with the
    state of the scheduler, and a view with the task list, the night plan, the
@@ -191,7 +191,7 @@ private:
 	QProgressBar *m_exposure_progress;
 	QProgressBar *m_batch_progress;
 	QProgressBar *m_sequence_progress;
-	SchedulerSkyChart *m_chart;
+	SchedulerAltitudeChart *m_chart;
 
 	QTabWidget *m_tabs;
 	QTreeWidget *m_tasks = nullptr;

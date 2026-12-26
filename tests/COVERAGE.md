@@ -43,7 +43,7 @@ These cover:
 | Focus tab, focus graph | 96–100% | 37/41, 4/4 | 65%, 2/40 |
 | Guide tab | 90% | 68/80 | 62%, 5/80 |
 | Telescope tab | 90% | 77/95 | 56%, 3/95 |
-| Scheduler sky chart | 89% | 32/41 | the same |
+| Scheduler altitude chart | 89% | 32/41 | the same |
 | Sequence parser, item model, `syncutils` | 88–100% | all or nearly all | the same |
 | Sequence tab | 84% | 8/10 | the same |
 | Property updates from the server (`handlepropertychange`) | 88% | 102/106 | 74%, 84/106 |
