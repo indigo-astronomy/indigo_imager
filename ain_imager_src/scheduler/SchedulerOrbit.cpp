@@ -465,10 +465,11 @@ QString SchedulerOrbit::summary() const {
 	switch (this->kind) {
 		case Asteroid: kind = "asteroid " + object; break;
 		case Comet: kind = "comet " + object; break;
-		case Perihelion: kind = "elements from the perihelion"; break;
-		default: kind = "elements from the mean anomaly"; break;
+		case Perihelion: kind = "perihelion form"; break;
+		default: kind = "mean anomaly form"; break;
 	}
-	QString text = QString("%1: q %2 AU, e %3, i %4°").arg(kind).arg(q, 0, 'g', 6).arg(e, 0, 'g', 6).arg(i, 0, 'f', 1);
+	// four digits are enough to tell what the orbit is, the elements keep all of them
+	QString text = QString("%1: q %2 AU, e %3, i %4°").arg(kind).arg(q, 0, 'g', 4).arg(e, 0, 'g', 4).arg(i, 0, 'f', 1);
 	if (epoch > 0) {
 		text += ", epoch " + dateText(epoch);
 	}

@@ -1029,7 +1029,7 @@ check "and so does the comma of a whole number" shows SchedulerOrbitEditor_q "va
 ain_do set SchedulerOrbitEditor_q 0.5
 ain_do set_locale SchedulerOrbitEditor_q -
 check "the locale of Ain has the point again" shows SchedulerOrbitEditor_q "value=0.5 AU"
-check "the editor says what they are" shows SchedulerOrbitEditor_status "text=elements from the perihelion: q 0.5 AU, e 0.6, i 10.0°"
+check "the editor says what they are" shows SchedulerOrbitEditor_status "text=perihelion form: q 0.5 AU, e 0.6, i 10.0°"
 check "OK takes them" shows SchedulerOrbitEditor_ok "enabled=1"
 ain_do set SchedulerOrbitEditor_q 0
 check "what the scheduler refuses is said" shows SchedulerOrbitEditor_status "text=The scheduler will refuse it: the perihelion distance must be above 0 AU"
@@ -1053,7 +1053,7 @@ ain_do press SchedulerOrbitEditor_ok
 check "OK closes the editor" wait_for 5 gone SchedulerOrbitEditor
 check "the task gets the elements" form_has orbit "FORM orbit Orbit on enabled | q 0.5 e 0.6 i 10 node 20 peri 30 T "
 check "they are written as @orbit" text_has "@orbit +q 0.5 e 0.6 i 10 node 20 peri 30 T 20[0-9][0-9]-"
-check "the note under it says what they are" shows TaskField_orbit_info "text=elements from the perihelion: q 0.5 AU"
+check "the note under it says what they are" shows TaskField_orbit_info "text=perihelion form: q 0.5 AU"
 ain_do pick TaskField_position_kind coordinates
 check "the coordinates check the target instead of the orbit" form_has target "FORM target Target on"
 check "the orbit is not written" text_lacks "@orbit"

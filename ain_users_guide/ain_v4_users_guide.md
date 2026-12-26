@@ -673,7 +673,7 @@ The **Orbit** field takes the elements in three forms:
 - the elements of a comet by keyword, from the perihelion: `q AU e ecc i deg node deg peri deg T date [epoch date]`,
 - the elements of an asteroid by keyword, from the mean anomaly: `a AU e ecc i deg node deg peri deg M deg epoch date`, for an elliptic orbit only (e < 1).
 
-The dates are `YYYY-MM-DD.ddd` in TT, or a Julian date. Below the elements *Ain* shows what it reads from them, for example "elements from the perihelion: q 0.782102 AU, e 0.954797, i 74.1°, epoch 2026-12-24". In orange it says why the scheduler will refuse them, or that their epoch is more than 120 days away from tonight, so the positions may be off and newer elements should be used.
+The dates are `YYYY-MM-DD.ddd` in TT, or a Julian date. Below the elements *Ain* shows what it reads from them, for example "perihelion form: q 0.7821 AU, e 0.9548, i 74.1°, epoch 2026-12-24". In orange it says why the scheduler will refuse them, or that their epoch is more than 120 days away from tonight, so the positions may be off and newer elements should be used.
 
 Checking **Orbit** adds the slew or the precise goto to the position of the object and the **Set Object Motion** step after it, both with their **Task** button checked, so they use the position and the motion the scheduler computes for the run. Unchecking **Orbit** removes **Set Object Motion**:
 

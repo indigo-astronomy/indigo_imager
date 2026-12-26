@@ -557,7 +557,7 @@ static void testOrbit() {
 	CHECK(mean.kind == SchedulerOrbit::MeanAnomaly && mean.epoch == 2460800.5 && qAbs(mean.q - 1.458 * (1 - 0.2228)) < 1e-9, "from the mean anomaly, any case, a julian date");
 	CHECK(qAbs(SchedulerOrbit::julianDate(2000, 1, 1.5) - 2451545.0) < 1e-9, "J2000 is JD 2451545.0");
 	CHECK(comet.name == "12P/Pons-Brooks" && eros.name == "(433) Eros", "the names of the lines: '%s' '%s'", u(comet.name).constData(), u(eros.name).constData());
-	CHECK(comet.summary().startsWith("comet 12P/Pons-Brooks: q 0.782051 AU") && eros.summary().startsWith("asteroid (433) Eros: q "), "the summary has the name: %s", u(comet.summary()).constData());
+	CHECK(comet.summary().startsWith("comet 12P/Pons-Brooks: q 0.7821 AU") && eros.summary().startsWith("asteroid (433) Eros: q "), "the summary has the name: %s", u(comet.summary()).constData());
 	CHECK(SchedulerOrbit::parse(comet_line.mid(0, 4) + comet_line.mid(4).trimmed().prepend(' ')).valid(), "a line with fewer blanks is read");
 
 	// what is wrong is said, and what it should be
@@ -670,15 +670,29 @@ static void testOrbit() {
 	QLabel *info = form->findChild<QLabel*>("TaskField_orbit_info");
 	CHECK(elements && info && checkBox(form, "Orbit")->isChecked() && form->hasOrbit() && form->hasPosition() && form->hasRates(), "the orbit is checked");
 	if (!elements || !info) return;
-	CHECK(!info->isHidden() && info->text().startsWith("comet 12P/Pons-Brooks: q 0.782051 AU, e 0.954755, i 74.1°, epoch 2026-12-21"), "what it is is shown: %s", u(info->text()).constData());
+	CHECK(!info->isHidden() && info->text().startsWith("comet 12P/Pons-Brooks: q 0.7821 AU, e 0.9548, i 74.1°, epoch 2026-12-21"), "what it is is shown: %s", u(info->text()).constData());
 	CHECK(form->findChild<QToolButton*>("TaskField_orbit_edit"), "with the button of the elements editor");
 	// SCHEDULER_ORBIT_STALE_DAYS
 	double days = SchedulerOrbit::julianDateOf(QDateTime::currentSecsSinceEpoch()) - comet.epoch;
-	CHECK(info->text().contains("get newer ones with the button") == (qAbs(days) > 120), "old elements are pointed out: %s", u(info->text()).constData());
+	CHECK(info->text().contains("update them with the button") == (qAbs(days) > 120), "old elements are pointed out: %s", u(info->text()).constData());
 	CHECK(info->styleSheet() == (qAbs(days) > 120 ? QString("color: %1;").arg(STATE_BUSY_TEXT.name()) : QString()), "in the color of a warning of the theme: %s", u(info->styleSheet()).constData());
 	elements->setText("q 0.78 e 0.95");
 	CHECK(info->text() == "The scheduler will refuse it: i, node, peri, T are missing, the perihelion form 'q e i node peri T [epoch]'", "elements that are not an orbit say why: %s", u(info->text()).constData());
 	CHECK(info->styleSheet() == QString("color: %1;").arg(STATE_ALERT_TEXT.name()), "in the color of an alert of the theme: %s", u(info->styleSheet()).constData());
+	// the note wraps at the right edge of the elements, also in a wide editor, and is as high as its lines:
+	// the row of the form is not asked again for the height at that width, none of them is cut
+	editor.resize(1400, 700);
+	editor.show();
+	QTabWidget *pages = editor.findChild<QTabWidget*>("SchedulerEditorPages");
+	for (int i = 0; pages && i < pages->count(); i++) if (pages->tabText(i) == "Scheduling") pages->setCurrentIndex(i);
+	for (int i = 0; i < 5; i++) QApplication::processEvents();
+	int one_line = info->fontMetrics().lineSpacing();
+	CHECK(info->isVisible() && info->height() >= info->heightForWidth(info->width()) && info->height() >= 2 * one_line && info->parentWidget()->height() >= info->height(),
+		"the wrapped note has the height of its lines: %d for %d px wide, needs %d, its row %d", info->height(), info->width(), info->heightForWidth(info->width()), info->parentWidget()->height());
+	elements->setText(comet_line);
+	for (int i = 0; i < 5; i++) QApplication::processEvents();
+	CHECK(info->height() == info->heightForWidth(info->width()), "and follows a shorter note: %d, needs %d", info->height(), info->heightForWidth(info->width()));
+	editor.hide();
 	elements->setText(comet_line);
 
 	// exclusive with the target and the motion

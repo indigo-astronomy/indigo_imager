@@ -1145,8 +1145,8 @@ void SchedulerTaskForm::updateOrbitInfo() {
 		double days = orbit.daysFromEpoch(SchedulerOrbit::julianDateOf(QDateTime::currentSecsSinceEpoch()));
 		// SCHEDULER_ORBIT_STALE_DAYS of the agent
 		if (std::fabs(days) > 120) {
-			info += QString("\nThe elements are for %1, %2 days %3: the positions may be off, get newer ones with the button")
-				.arg(SchedulerOrbit::dateText(orbit.epoch)).arg(qRound(std::fabs(days))).arg(days > 0 ? "ago" : "from now");
+			info += QString("\nElements %1 days %2, positions may be off: update them with the button")
+				.arg(qRound(std::fabs(days))).arg(days > 0 ? "old" : "ahead");
 			color = STATE_BUSY_TEXT;
 		}
 	}
@@ -1162,7 +1162,11 @@ void SchedulerTaskForm::alignOrbitInfo() {
 	if (!m_orbit_info->isVisible() || !m_orbit->isVisible()) return;
 	int left = m_orbit_info->parentWidget()->mapTo(this, QPoint(0, 0)).x();
 	int right = m_orbit->mapTo(this, QPoint(m_orbit->width(), 0)).x();
-	if (right > left) m_orbit_info->setFixedWidth(right - left);
+	if (right > left) {
+		// the height of the wrapped lines at that width, the row of the grid does not ask the label again
+		m_orbit_info->setFixedWidth(right - left);
+		m_orbit_info->setFixedHeight(m_orbit_info->heightForWidth(right - left));
+	}
 }
 
 void SchedulerTaskForm::resizeEvent(QResizeEvent *event) {
