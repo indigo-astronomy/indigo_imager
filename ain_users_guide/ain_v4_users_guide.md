@@ -537,9 +537,9 @@ The drop-down menu at the top lists all available *Scheduler Agents*.
   | Aborting, Aborting the task | yellow | **Abort** or **Abort task** was pressed and the task is being stopped. |
   | Stopped | green | The scheduler stopped normally. |
   | Stopped, see the log | red | The scheduler was aborted or stopped because of a problem. |
-- **Now** - the name and the run ID of the running task and, on the second line, its planned start and end in UTC and the time left (or by how much it is over), for example "**Rosette Nebula** #4.22" and "23:57 – 01:37 UTC, 14m left". The run ID consists of the task ID and the run number, e.g. "#3.2" is the second run of task #3. When no task runs, it says why, for example "waiting: target below the altitude limit", or "nothing runs" when the scheduler is not started or is stopped.
-- **Next** - the next run in the night plan with its run ID and, on the second line, its start and end in UTC and how soon it starts, for example "**Thors helmet** #21.11" and "01:37 – 02:22 UTC, in 14m". The date, with the year, is added when the run is not tonight.
-- **Tonight** - the number of runs left in the night plan and their total time and, on the second line, the sunset and the sunrise at the site in UTC.
+- **Now** - the name and the run ID of the running task and, on the second line, its planned start and end in UTC and the time left (or by how much it is over), for example "**NGC628 (M74)** #212.1" and "18:15 – 20:04 UTC, 55m left". The run ID consists of the task ID and the run number, e.g. "#3.2" is the second run of task #3. When no task runs, it says why, for example "waiting: target below the altitude limit", or "nothing runs" when the scheduler is not started or is stopped.
+- **Next** - the next run in the night plan with its run ID and, on the second line, its start and end in UTC and how soon it starts, for example "**NGC1647** #86.1" and "20:04 – 22:12 UTC, in 55m". The date, with the year, is added when the run is not tonight.
+- **Tonight** - the runs left in the night plan, the runs of the tasks and the runs of the hooks counted apart, and their total time, for example "7 runs, 1 hook planned, 8h 05m", and, on the second line, the sunset and the sunrise at the site in UTC.
 
 Every row has two lines and is shown also when no *Scheduler Agent* is selected, with a dash for every value, so nothing below it moves when the agent comes or goes.
 
@@ -547,7 +547,7 @@ Below the rows, the tiles show the counters of the scheduler:
 
 | Tile | Meaning |
 |---|---|
-| tasks | The number of tasks in the list. |
+| tasks | The number of tasks in the list, without the hook tasks. |
 | done | The tasks of the list that are done, urgent ones too. |
 | failed | The tasks of the list that failed, urgent ones too. Shown in red when it is not zero. |
 | one-off done | The one-off tasks (see **Submit one-off** in [Task Editor](#task-editor)) that succeeded. A one-off task leaves the list when it ends, so it is counted here and not in **done**. |
@@ -565,10 +565,10 @@ The chart at the bottom, titled **Tonight**, shows the night from one hour befor
 
 - The background is shaded in sky blue for the daylight and the civil, nautical and astronomical twilight, darker towards the night.
 - The dotted horizontal lines are the global minimum and maximum altitude from the **Settings** tab.
-- The dashed curve is the Moon.
+- The pale blue dotted curve is the Moon.
 - The thin curves are the targets of the tasks that run tonight, and the thick parts of the curves are their runs: planned runs in the color of the target, finished runs in green (succeeded) or red (failed). A run is drawn at the position the scheduler gives for it. For a task with `@orbit`, which has no curve of its own, this is the position of the orbit at that run, so each run of a fast moving object, like a near Earth asteroid, shows only its own thick part. A run without any position has only its mark in the strip below the time axis, which shows all runs.
 - The task selected in the **Tasks** list or in the **Night plan** is highlighted and labeled, with its own minimum altitude as a dotted line. The running task is labeled too.
-- The vertical line is the current time.
+- The red vertical line is the current time.
 
 Hovering the mouse over the chart shows the time, the altitude of the targets, the Moon and the Sun and the runs at this time.
 
@@ -725,7 +725,7 @@ Task files written by hand or by other programs can be opened in the editor too.
 
 ![](images_v4/scheduler_plan.png)
 
-The forecast of the rest of the night: the planned runs of the tasks and their order. The plan assumes that every run succeeds and takes its expected duration, and it is updated as the night goes on. Each card shows in its time column the state LED and the start and end time (UTC) of the run, with the date below when the run is not tonight, then the task name, the run ID and on the right the state of the run (**PLANNED** or **RUNNING**). The second line shows the priority, the run number, the quality of the slot, and the reason for the planning, if any (e.g. a meridian flip), and on the right, under the state, the J2000 coordinates of the run, for example "00:42:44 +41:16:09": the position of `@target`, or of `@orbit` at the start of the run. The bar under each card shows the night, with the twilight in sky blue, the run and the current time.
+The forecast of the rest of the night: the planned runs of the tasks and their order. The plan assumes that every run succeeds and takes its expected duration, and it is updated as the night goes on. Each card shows in its time column the state LED and the start and end time (UTC) of the run, with the date below when the run is not tonight, then the task name, the run ID and on the right the state of the run (**PLANNED** or **RUNNING**). The second line shows the priority, the run number, the quality of the slot, and the reason for the planning, if any (e.g. a meridian flip), and on the right, under the state, the J2000 coordinates of the run, for example "00:42:44 +41:16:09": the position of `@target`, or of `@orbit` at the start of the run. The bar under each card shows the night, with the twilight in sky blue, the run and the current time as a red line, as in the altitude chart.
 
 Selecting a run selects its task in the **Tasks** tab and highlights it in the chart. **Double-Click** on a run opens its task in the editor.
 
