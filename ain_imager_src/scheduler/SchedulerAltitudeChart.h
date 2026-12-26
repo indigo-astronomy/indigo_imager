@@ -52,6 +52,8 @@ namespace SchedulerSky {
 	/* the curve, the limit and the runs of the selected task, the pale blue accent of the scheduler of the
 	   INDIGO web UI; dark is the theme */
 	QColor markedColor(bool dark);
+	/* the dotted curve of the Moon, a pale blue apart from the grey targets and the colors of the states */
+	QColor moonColor(bool dark);
 }
 
 /* The altitude of the targets of the tasks over the night, with the twilight, the Moon,

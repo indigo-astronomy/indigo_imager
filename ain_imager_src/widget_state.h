@@ -44,6 +44,9 @@ static const QColor STATE_OK_TEXT(0x59, 0xe6, 0x39);
 static const QColor STATE_BUSY_TEXT(241, 183, 1);
 static const QColor STATE_ALERT_TEXT(241, 1, 1);
 
+// the present time in the altitude chart and in the bars of the plan cards of the scheduler, red
+static const QColor NOW_LINE(0xf0, 0x30, 0x30);
+
 // the dots of where an image is saved or downloaded
 #define INDICATOR_GREEN                "#3b9640"
 #define INDICATOR_BLUE                 "#3b96ff"

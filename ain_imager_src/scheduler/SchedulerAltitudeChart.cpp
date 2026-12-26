@@ -95,6 +95,10 @@ QColor SchedulerSky::markedColor(bool dark) {
 	return dark ? QColor(0x8b, 0xb9, 0xfe) : QColor(0x0d, 0x6e, 0xfd);
 }
 
+QColor SchedulerSky::moonColor(bool dark) {
+	return dark ? QColor(0xa8, 0xd8, 0xf0, 220) : QColor(0x4a, 0x90, 0xc0, 220);
+}
+
 QColor SchedulerSky::twilightShade(double sun, bool dark) {
 	// --scheduler-sky and the opacities of the shades of scheduler.html
 	QColor sky = dark ? QColor(0x6c, 0x9b, 0xe0) : QColor(0x3d, 0x7c, 0xcf);
@@ -366,10 +370,8 @@ void SchedulerAltitudeChart::paintEvent(QPaintEvent *event) {
 	p.save();
 	p.setClipRect(r.adjusted(0, -1, 0, 1));
 
-	// the Moon
-	QColor moon_color = text;
-	moon_color.setAlpha(170);
-	p.setPen(QPen(moon_color, 1.2, Qt::DashLine));
+	// the Moon dotted in pale blue, apart from the grey targets and the colors of the states
+	p.setPen(QPen(SchedulerSky::moonColor(dark), 1.5, Qt::DotLine));
 	p.drawPath(curve([&](qint64 t) { return SchedulerSky::moonAltitude(t, m_latitude, m_longitude); }, window.first, window.second));
 
 	// the targets, the running one over the others and the highlighted ones last; a planned or a finished
@@ -504,9 +506,9 @@ void SchedulerAltitudeChart::paintEvent(QPaintEvent *event) {
 		bar(run, stateColor(m_task_states.value(run.name, SCHEDULER_IDLE), m_highlighted.contains(run.name) ? highlight : other));
 	}
 
-	// now
+	// now in red, as the present time of a calendar
 	if (t_now >= window.first && t_now <= window.second) {
-		p.setPen(QPen(text, 1));
+		p.setPen(QPen(NOW_LINE, 1));
 		p.drawLine(QPointF(x_of(t_now), r.top()), QPointF(x_of(t_now), r.bottom()));
 	}
 	p.setPen(faint);
