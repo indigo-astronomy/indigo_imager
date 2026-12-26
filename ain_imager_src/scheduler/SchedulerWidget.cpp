@@ -538,8 +538,9 @@ private:
 		run.setAlpha(200);
 		painter->fillRect(QRectF(x1, bar.top() + 1, qMax(2.0, x2 - x1), bar.height() - 2), stateTextColor(light, run));
 		if (now >= m_night.first && now <= m_night.second) {
-			// the present time as in the altitude chart
-			painter->fillRect(QRectF(x_of(now), bar.top(), 1, bar.height()), NOW_LINE);
+			// the present time as in the altitude chart, inside the frame like the run
+			double x = qBound(bar.left() + 1.0, x_of(now), bar.left() + bar.width() - 2.0);
+			painter->fillRect(QRectF(x, bar.top() + 1, 1, bar.height() - 2), NOW_LINE);
 		}
 		painter->restore();
 		QColor frame = text;

@@ -506,10 +506,12 @@ void SchedulerAltitudeChart::paintEvent(QPaintEvent *event) {
 		bar(run, stateColor(m_task_states.value(run.name, SCHEDULER_IDLE), m_highlighted.contains(run.name) ? highlight : other));
 	}
 
-	// now in red, as the present time of a calendar
+	// now in red, as the present time of a calendar, inside the frame: the frame is drawn centered on the edges
+	// of the plot and takes half of the pixels on both sides of them, the line one column of whole pixels between
 	if (t_now >= window.first && t_now <= window.second) {
-		p.setPen(QPen(NOW_LINE, 1));
-		p.drawLine(QPointF(x_of(t_now), r.top()), QPointF(x_of(t_now), r.bottom()));
+		p.setPen(QPen(NOW_LINE, 1, Qt::SolidLine, Qt::FlatCap));
+		double x = std::floor(qBound(r.left() + 1.0, x_of(t_now), r.left() + r.width() - 2.0)) + 0.5;
+		p.drawLine(QPointF(x, r.top() + 1), QPointF(x, r.top() + r.height() - 1));
 	}
 	p.setPen(faint);
 	p.setBrush(Qt::NoBrush);
