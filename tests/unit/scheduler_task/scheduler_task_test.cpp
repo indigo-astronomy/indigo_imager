@@ -674,10 +674,13 @@ static void testOrbit() {
 	CHECK(form->findChild<QToolButton*>("TaskField_orbit_edit"), "with the button of the elements editor");
 	// SCHEDULER_ORBIT_STALE_DAYS
 	double days = SchedulerOrbit::julianDateOf(QDateTime::currentSecsSinceEpoch()) - comet.epoch;
-	CHECK(info->text().contains("update them with the button") == (qAbs(days) > 120), "old elements are pointed out: %s", u(info->text()).constData());
+	CHECK(comet.epochWarning(comet.epoch + 200) == "Orbital elements are 200 days old, the target may be off position.", "elements of long ago: %s", u(comet.epochWarning(comet.epoch + 200)).constData());
+	CHECK(comet.epochWarning(comet.epoch - 200) == "Orbital elements are for a date 200 days from now, the target may be off position.", "elements of a date far ahead: %s", u(comet.epochWarning(comet.epoch - 200)).constData());
+	CHECK(comet.epochWarning(comet.epoch + 119).isEmpty() && comet.epochWarning(comet.epoch - 119).isEmpty(), "no warning near the epoch");
+	CHECK(info->text().contains("the target may be off position.") == (qAbs(days) > 120), "old elements are pointed out: %s", u(info->text()).constData());
 	CHECK(info->styleSheet() == (qAbs(days) > 120 ? QString("color: %1;").arg(STATE_BUSY_TEXT.name()) : QString()), "in the color of a warning of the theme: %s", u(info->styleSheet()).constData());
 	elements->setText("q 0.78 e 0.95");
-	CHECK(info->text() == "The scheduler will refuse it: i, node, peri, T are missing, the perihelion form 'q e i node peri T [epoch]'", "elements that are not an orbit say why: %s", u(info->text()).constData());
+	CHECK(info->text() == "Invalid orbital elements: i, node, peri, T are missing, the perihelion form 'q e i node peri T [epoch]'", "elements that are not an orbit say why: %s", u(info->text()).constData());
 	CHECK(info->styleSheet() == QString("color: %1;").arg(STATE_ALERT_TEXT.name()), "in the color of an alert of the theme: %s", u(info->styleSheet()).constData());
 	// the note wraps at the right edge of the elements, also in a wide editor, and is as high as its lines:
 	// the row of the form is not asked again for the height at that width, none of them is cut
@@ -775,7 +778,7 @@ static void testOrbitEditor() {
 	number("i")->setValue(10);
 	CHECK(editor.value().startsWith("q 0.5 e 0.9 i 10 node 0 peri 0 T ") && !editor.value().contains("epoch") && ok->isEnabled(), "typed elements are the perihelion form, without an epoch: %s", u(editor.value()).constData());
 	number("q")->setValue(0);
-	CHECK(!ok->isEnabled() && status->text() == "The scheduler will refuse it: the perihelion distance must be above 0 AU" && status->styleSheet() == QString("color: %1;").arg(STATE_ALERT_TEXT.name()), "what the agent refuses is said: %s", u(status->text()).constData());
+	CHECK(!ok->isEnabled() && status->text() == "Invalid orbital elements: the perihelion distance must be above 0 AU" && status->styleSheet() == QString("color: %1;").arg(STATE_ALERT_TEXT.name()), "what the agent refuses is said: %s", u(status->text()).constData());
 
 	// a line of CometEls.txt fills the perihelion form and stays as it is
 	editor.setValue(comet_line);

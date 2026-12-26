@@ -325,7 +325,7 @@ void SchedulerTaskEditor::onPageChanged() {
 		QString error;
 		if (!showVisual(m_text->toPlainText(), &error, page, true)) {
 			showPage(m_text);
-			setStatus("Can not parse task", StatusAlert, QString("Task can not be parsed, edit it as text: %1").arg(error));
+			setStatus("Task can only be edited as text", StatusAlert, QString("Can not show the task as steps, edit it as text: %1").arg(error));
 			return;
 		}
 		setStatus(QString());
@@ -360,9 +360,9 @@ bool SchedulerTaskEditor::warnPositionMissing(bool refused) {
 		return false;
 	}
 	bool target = m_form->hasTarget();
-	QString reason = target ? "The target is checked but has no coordinates" : "The orbit is checked but has no elements";
+	QString reason = target ? "Target is enabled but has no coordinates" : "Orbit is enabled but has no orbital elements";
 	setStatus(target ? "Target not set" : "Orbit not set", refused ? StatusAlert : StatusWarning,
-		reason + (refused ? ", the task is not submitted" : ", it is not written in the task"));
+		refused ? "Task not submitted: " + reason : reason + ", it is left out of the task");
 	return true;
 }
 
@@ -631,7 +631,7 @@ void SchedulerTaskEditor::loadTask(const QString& text, const QString& serverNam
 	if (!showVisual(text, &error)) {
 		showText(text);
 		if (other || !was_text) {
-			setStatus("Task not parsed", StatusWarning, QString("Task shown as text, can not parse: %1").arg(error));
+			setStatus("Task can only be edited as text", StatusWarning, QString("Can not show the task as steps, edit it as text: %1").arg(error));
 		}
 	} else if (other) {
 		showPage(m_body);
@@ -679,9 +679,9 @@ bool SchedulerTaskEditor::confirmDiscard() {
 	// the name the task has in the editor, it may have been renamed
 	QString name = SchedulerTask::fromText(taskText()).name().trimmed();
 	if (name.isEmpty()) name = m_server_name;
-	QString task = name.isEmpty() ? QString("The task being edited") : QString("The task '%1' is being edited and").arg(name);
+	QString task = name.isEmpty() ? QString("The edited task") : QString("Task '%1'").arg(name);
 	return QMessageBox::question(this, "Task modified",
-		QString("%1 has changes that are not sent to the scheduler or saved.\n\nAre you sure you want to discard them?").arg(task)) == QMessageBox::Yes;
+		QString("%1 has changes that are not submitted or saved.\n\nDiscard them?").arg(task)) == QMessageBox::Yes;
 }
 
 void SchedulerTaskEditor::onNew() {

@@ -390,13 +390,13 @@ check "it is not stored" task_lacks Bad
 section "a task with code besides steps"
 ain_do sched_open "$CASE_DIR/code.task"
 check "it is edited as text" sched_has "SCHED EditorMode text"
-check "the status says it in a few words" sched_has "SCHED SchedulerEditorStatus Task not parsed"
-check "the log says why" wait_for 10 log_has "Task editor: Task shown as text, can not parse:"
+check "the status says it in a few words" sched_has "SCHED SchedulerEditorStatus Task can only be edited as text"
+check "the log says why" wait_for 10 log_has "Task editor: Can not show the task as steps, edit it as text:"
 check "and that the file is loaded" log_has "Task editor: Task loaded from $CASE_DIR/code.task"
 ain_do sched_page Steps
 check "the forms refuse it and say why" sched_has "SCHED EditorMode text"
-check "the status is short" sched_has "SCHED SchedulerEditorStatus Can not parse task"
-check "the reason is in the log" wait_for 10 log_has "Task editor: Task can not be parsed, edit it as text:"
+check "the status is short" sched_has "SCHED SchedulerEditorStatus Task can only be edited as text"
+check "the reason is in the log" wait_for 10 log_has "Task editor: Can not show the task as steps, edit it as text:"
 ain_do sched_click Submit
 check "it is stored" wait_for 10 task_row Code "PLANNED \\|"
 ain_do tab Tasks
@@ -673,7 +673,7 @@ check "the object search has its frame" bash -c "grep '^POPUP frame' '$CASE_DIR/
 ain_do sched_click Repeat
 ain_do answer No
 ain_do sched_click New
-check "a new task asks to discard the changes of the task by its name" bash -c "grep '^QUESTION' '$CASE_DIR/ain.out' | tail -1 | grep -qF \"The task 'Test' is being edited and has changes\""
+check "a new task asks to discard the changes of the task by its name" bash -c "grep '^QUESTION' '$CASE_DIR/ain.out' | tail -1 | grep -qF \"Task 'Test' has changes\""
 check "and keeps them when not agreed" sched_has "SCHED SchedulerEditorTitle Test"
 ain_do sched_click Repeat
 ain_do sched_click Submit
@@ -1032,7 +1032,7 @@ check "the locale of Ain has the point again" shows SchedulerOrbitEditor_q "valu
 check "the editor says what they are" shows SchedulerOrbitEditor_status "text=perihelion form: q 0.5 AU, e 0.6, i 10.0°"
 check "OK takes them" shows SchedulerOrbitEditor_ok "enabled=1"
 ain_do set SchedulerOrbitEditor_q 0
-check "what the scheduler refuses is said" shows SchedulerOrbitEditor_status "text=The scheduler will refuse it: the perihelion distance must be above 0 AU"
+check "what the scheduler refuses is said" shows SchedulerOrbitEditor_status "text=Invalid orbital elements: the perihelion distance must be above 0 AU"
 check "and OK waits" shows SchedulerOrbitEditor_ok "enabled=0"
 ain_do set SchedulerOrbitEditor_q 0.5
 ain_do pick SchedulerOrbitEditor_form "a and M, mean anomaly (asteroids)"
@@ -1045,7 +1045,7 @@ check "Find... opens the search of the elements by name" wait_for 5 shows Schedu
 ain_do toggle SchedulerOrbitSearch_online off
 ain_do type SchedulerOrbitSearch_name Eros
 ain_do press SchedulerOrbitSearch_search
-check "without JPL and element files it says what to do" shows SchedulerOrbitSearch_status "text=Check Online at JPL, or choose element files of the Minor Planet Center to search."
+check "without JPL and element files it says what to do" shows SchedulerOrbitSearch_status "text=Nowhere to search: enable \"Online at JPL\" or choose files with \"Element files\"."
 ain_do press SchedulerOrbitSearch_close
 check "it closes" wait_for 5 gone SchedulerOrbitSearch
 check "and the elements stay" shows SchedulerOrbitEditor_value "text=q 0.5 e 0.6 i 10 node 20 peri 30 T "
@@ -1426,7 +1426,7 @@ ain_do tab Tasks
 ain_do sched_select One
 ain_do answer Yes
 ain_do sched_click Duplicate
-check "the Duplicate button asks before the copy in the editor is dropped" last_question_is "has changes that are not sent to the scheduler or saved"
+check "the Duplicate button asks before the copy in the editor is dropped" last_question_is "has changes that are not submitted or saved"
 check "and opens a copy too" sched_has "SCHED SchedulerEditorTitle One copy"
 ain_do sched_click Submit
 check "the copy is stored as a task of its own" wait_for 10 task_row "One copy" "PLANNED \\|"

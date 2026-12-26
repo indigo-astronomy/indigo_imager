@@ -312,7 +312,7 @@ void SchedulerOrbitSearch::search() {
 	}
 	QStringList paths = files();
 	if (!m_online->isChecked() && paths.isEmpty()) {
-		setStatus("Check Online at JPL, or choose element files of the Minor Planet Center to search.");
+		setStatus("Nowhere to search: enable \"Online at JPL\" or choose files with \"Element files\".");
 		return;
 	}
 	if (!paths.isEmpty()) {
@@ -380,7 +380,7 @@ void SchedulerOrbitSearch::lookup(const QString& designation, bool use) {
 			m_notes.append(QString("JPL: %1.").arg(message.isEmpty() ? "nothing found" : message));
 		} else if (found.first().elements.isEmpty()) {
 			addFound(found);
-			m_notes.append(QString("%1 objects match '%2' at JPL: pick one.").arg(found.size()).arg(designation));
+			m_notes.append(QString("JPL has %1 objects matching '%2'.").arg(found.size()).arg(designation));
 		} else {
 			horizons(found.first(), spkid, comet, use);
 		}
@@ -413,7 +413,7 @@ void SchedulerOrbitSearch::horizons(const SchedulerOrbitFound& sbdb, const QStri
 		SchedulerOrbitFound found = sbdb;
 		QString elements = reply->error() == QNetworkReply::NoError ? fromHorizons(reply->readAll(), comet) : QString();
 		if (elements.isEmpty()) {
-			m_notes.append(QString("JPL Horizons has no elements of %1 for today: the elements of the database are used.").arg(sbdb.name));
+			m_notes.append(QString("JPL has no current elements for %1, using older ones from its database.").arg(sbdb.name));
 		} else {
 			found.elements = elements;
 		}
@@ -438,7 +438,7 @@ void SchedulerOrbitSearch::finishedOne() {
 		if (!m_list->item(k)->data(Qt::UserRole).toString().isEmpty()) ready++;
 	}
 	if (ready > 0) {
-		text.prepend(ready == 1 ? "Found one, Use puts its elements into the task." : QString("Found %1, pick one and Use it.").arg(ready));
+		text.prepend(ready == 1 ? "Found 1 object. Press Use to take its elements." : QString("Found %1 objects. Select one and press Use.").arg(ready));
 	} else if (m_list->count() == 0 && text.isEmpty()) {
 		text.append("Nothing found.");
 	}
@@ -468,11 +468,11 @@ void SchedulerOrbitSearch::showSelected() {
 	}
 	QString elements = item->data(Qt::UserRole).toString();
 	if (elements.isEmpty()) {
-		m_details->setText(QString("Use gets the elements of %1 from JPL.").arg(item->data(Qt::UserRole + 1).toString()));
+		m_details->setText(QString("Press Use to get the elements of %1 from JPL.").arg(item->data(Qt::UserRole + 1).toString()));
 		return;
 	}
 	SchedulerOrbit orbit = SchedulerOrbit::parse(elements);
-	QString text = orbit.valid() ? orbit.summary() : "The scheduler will refuse them: " + orbit.error;
+	QString text = orbit.valid() ? orbit.summary() : "Invalid orbital elements: " + orbit.error;
 	m_details->setText(text + "\n" + elements);
 }
 

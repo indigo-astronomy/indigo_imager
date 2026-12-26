@@ -52,6 +52,8 @@ struct SchedulerOrbit {
 	QString keywordText() const;
 	/* the days from the epoch to the julian date, 0 without an epoch */
 	double daysFromEpoch(double jd) const;
+	/* the warning that the epoch is too long before or after the julian date, empty when it is not */
+	QString epochWarning(double jd) const;
 
 	/* the julian date of a calendar date, the day with its fraction, as indigocat_calendar_to_jd() */
 	static double julianDate(int year, int month, double day);

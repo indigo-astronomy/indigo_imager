@@ -257,7 +257,7 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 	// them as for @target and @motion; one line of the Minor Planet Center pasted as is, or the elements by keyword
 	m_orbit = new QLineEdit();
 	m_orbit->setMaxLength(500);
-	m_orbit->setPlaceholderText("edit with the button, paste an MPC line, or e.g. q 0.782 e 0.955 i 74.14 node 255.87 peri 199.04 T 2024-04-21.2");
+	m_orbit->setPlaceholderText("paste an MPC line or type elements, e.g. q 0.782 e 0.955 i 74.14 node 255.87 peri 199.04 T 2024-04-21.2");
 	QToolButton *edit_orbit = new QToolButton();
 	edit_orbit->setObjectName("TaskField_orbit_edit");
 	edit_orbit->setIcon(QIcon(":resource/edit.png"));
@@ -958,7 +958,7 @@ bool SchedulerTaskForm::setHeader(const QList<QPair<QString, QString>>& header, 
 			break;
 		}
 		if (!f->parse(entry.second)) {
-			problem = QString("@%1 %2 can not be shown").arg(entry.first, entry.second);
+			problem = QString("@%1 has a value the form can not show: %2").arg(entry.first, entry.second);
 			break;
 		}
 		if (f->enable) f->enable->setChecked(true);
@@ -1138,15 +1138,13 @@ void SchedulerTaskForm::updateOrbitInfo() {
 	QString info;
 	QColor color;
 	if (!orbit.valid()) {
-		info = "The scheduler will refuse it: " + orbit.error;
+		info = "Invalid orbital elements: " + orbit.error;
 		color = STATE_ALERT_TEXT;
 	} else {
 		info = orbit.summary();
-		double days = orbit.daysFromEpoch(SchedulerOrbit::julianDateOf(QDateTime::currentSecsSinceEpoch()));
-		// SCHEDULER_ORBIT_STALE_DAYS of the agent
-		if (std::fabs(days) > 120) {
-			info += QString("\nElements %1 days %2, positions may be off: update them with the button")
-				.arg(qRound(std::fabs(days))).arg(days > 0 ? "old" : "ahead");
+		QString warning = orbit.epochWarning(SchedulerOrbit::julianDateOf(QDateTime::currentSecsSinceEpoch()));
+		if (!warning.isEmpty()) {
+			info += "\n" + warning;
 			color = STATE_BUSY_TEXT;
 		}
 	}

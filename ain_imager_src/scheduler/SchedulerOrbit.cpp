@@ -89,6 +89,16 @@ double SchedulerOrbit::daysFromEpoch(double jd) const {
 	return epoch > 0 ? jd - epoch : 0;
 }
 
+QString SchedulerOrbit::epochWarning(double jd) const {
+	double days = daysFromEpoch(jd);
+	// SCHEDULER_ORBIT_STALE_DAYS of the agent
+	if (std::fabs(days) <= 120) {
+		return QString();
+	}
+	return QString(days > 0 ? "Orbital elements are %1 days old, the target may be off position." :
+		"Orbital elements are for a date %1 days from now, the target may be off position.").arg(qRound(std::fabs(days)));
+}
+
 /* plain decimal numbers only, no exponent, as the agent reads them */
 static bool decimal(const QString& token, double *value) {
 	static const QRegularExpression plain("^[0-9+.-]*[0-9][0-9+.-]*$");

@@ -2925,10 +2925,10 @@ void SchedulerWidget::useAsHook(const QString& id, const QString& name, const QS
 		for (const auto& entry : task.header()) {
 			if (SchedulerTaskForm::hookRejectedKeys().contains(entry.first)) dropped.append("@" + entry.first);
 		}
-		QString question = QString("Mark '%1' as a hook-only task with @priority hook?\n\n"
-			"It is then never scheduled as an ordinary task, also when no hook names it.").arg(name);
+		QString question = QString("Make '%1' a hook-only task?\n\n"
+			"It will run only as a hook, never as an ordinary task.").arg(name);
 		if (!dropped.isEmpty()) {
-			question += QString("\n\nA hook task has no scheduling keys: %1 will be removed.").arg(dropped.join(", "));
+			question += QString("\n\nThese settings do not apply to hooks and will be removed: %1").arg(dropped.join(", "));
 		}
 		QMessageBox::StandardButton answer = QMessageBox::question(this, "Use as hook", question,
 			QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Yes);

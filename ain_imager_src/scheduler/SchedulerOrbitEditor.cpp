@@ -339,15 +339,14 @@ void SchedulerOrbitEditor::update() {
 	QColor color;
 	QString status;
 	if (!orbit.valid()) {
-		status = "The scheduler will refuse it: " + orbit.error;
+		status = "Invalid orbital elements: " + orbit.error;
 		color = STATE_ALERT_TEXT;
 	} else {
 		status = orbit.summary();
 		if (!m_found_name.isEmpty() && orbit.name.isEmpty()) status = m_found_name + ", " + status;
-		double days = orbit.daysFromEpoch(SchedulerOrbit::julianDateOf(QDateTime::currentSecsSinceEpoch()));
-		// SCHEDULER_ORBIT_STALE_DAYS of the agent
-		if (std::fabs(days) > 120) {
-			status += QString("\nThe elements are for %1, %2 days %3: the positions may be off, get newer ones").arg(SchedulerOrbit::dateText(orbit.epoch)).arg(qRound(std::fabs(days))).arg(days > 0 ? "ago" : "from now");
+		QString warning = orbit.epochWarning(SchedulerOrbit::julianDateOf(QDateTime::currentSecsSinceEpoch()));
+		if (!warning.isEmpty()) {
+			status += "\n" + warning + " Use Find... to get current ones.";
 			color = STATE_BUSY_TEXT;
 		}
 	}
