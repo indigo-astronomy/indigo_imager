@@ -1084,7 +1084,7 @@ void SchedulerWidget::buildControlPanel() {
 	m_next_label = value_label("SchedulerNext");
 	m_next_label->setToolTip("The next run of the night plan, its times in UTC and when it starts");
 	m_tonight_label = value_label("SchedulerTonight");
-	m_tonight_label->setToolTip("The runs left in the night plan and their time, the sunset and the sunrise at the site");
+	m_tonight_label->setToolTip("The runs of the tasks and of the hooks left in the night plan and their time, the sunset and the sunrise at the site");
 	const QList<QPair<QString, QLabel *>> rows = { { "Now", m_now_label }, { "Next", m_next_label }, { "Tonight", m_tonight_label } };
 	for (const auto& entry : rows) {
 		QLabel *name = new QLabel(entry.first);
@@ -1101,7 +1101,7 @@ void SchedulerWidget::buildControlPanel() {
 	tiles->setSpacing(6);
 	struct Tile { const char *name, *caption, *tip; };
 	const QList<Tile> captions = {
-		{ "SchedulerCountTasks", "tasks", "The tasks of the list" },
+		{ "SchedulerCountTasks", "tasks", "The tasks of the list, the hook tasks left out" },
 		{ "SchedulerCountDone", "done", "The tasks of the list that are done, urgent ones too" },
 		{ "SchedulerCountFailed", "failed", "The tasks of the list that failed, urgent ones too" },
 		{ "SchedulerCountOneOffDone", "one-off done", "The one-off tasks that succeeded: submitted once, they leave the list when they end" },
@@ -1880,7 +1880,8 @@ void SchedulerWidget::refresh() {
 	int what = m_refresh;
 	m_refresh = 0;
 	// updateTasks() also gives the hook choices again
-	if (what & REFRESH_TASKS) updateTasks();
+	// the tile of the tasks leaves out the hook tasks of the list
+	if (what & REFRESH_TASKS) { updateTasks(); updateState(); }
 	else if (what & REFRESH_HOOKS) updateHookChoices();
 	if (what & REFRESH_CHART) updateChart();
 }
@@ -2224,7 +2225,7 @@ void SchedulerWidget::updateStatus(bool connected) {
 
 	// now: the running run, its times from the night plan and what is left, or why nothing runs
 	QString now_value = dash, now_detail = "&nbsp;";
-	int planned = 0;
+	int planned = 0, planned_hooks = 0;
 	qint64 planned_time = 0;
 	QString next_value = dash, next_detail;
 	double longitude = m_plan->property("longitude").toDouble();
@@ -2244,7 +2245,9 @@ void SchedulerWidget::updateStatus(bool connected) {
 					next_detail += " UTC, " + (start > now ? "in " + duration_text(start - now) : QString("now"));
 				}
 			}
-			planned++;
+			// the hook runs are counted apart from the runs of the tasks
+			if (row[R_KIND] == "hook") planned_hooks++;
+			else planned++;
 			if (end > start) planned_time += end - start;
 		}
 	}
@@ -2263,7 +2266,10 @@ void SchedulerWidget::updateStatus(bool connected) {
 	// tonight: the planned runs left and the night of the site
 	QString tonight = dash, night_text;
 	if (connected) {
-		tonight = planned ? QString("%1 %2 planned, %3").arg(planned).arg(planned == 1 ? "run" : "runs").arg(duration_text(planned_time)) : QString("no runs planned");
+		QStringList counts;
+		if (planned) counts << QString("%1 %2").arg(planned).arg(planned == 1 ? "run" : "runs");
+		if (planned_hooks) counts << QString("%1 %2").arg(planned_hooks).arg(planned_hooks == 1 ? "hook" : "hooks");
+		tonight = counts.isEmpty() ? QString("no runs planned") : counts.join(", ") + QString(" planned, %1").arg(duration_text(planned_time));
 		if (m_plan->property("siteKnown").toBool()) {
 			double latitude = m_plan->property("latitude").toDouble();
 			QPair<qint64, qint64> window = SchedulerSky::nightWindow(now, latitude, longitude);
@@ -2280,7 +2286,12 @@ void SchedulerWidget::updateStatus(bool connected) {
 	}
 
 	int done = int(state.number(AGENT_SCHEDULER_STATE_DONE_ITEM_NAME)), failed = int(state.number(AGENT_SCHEDULER_STATE_FAILED_ITEM_NAME));
+	// the total of the agent has the hook tasks too, the tile counts the tasks that are scheduled, as done and failed do
 	int total = int(state.number(AGENT_SCHEDULER_STATE_TOTAL_ITEM_NAME));
+	for (const QStringList& row : m_rows.value(P_TASKS)) {
+		if (row.size() > T_FLAGS && row[T_FLAGS].contains("hook")) total--;
+	}
+	total = qMax(total, 0);
 	int urgent_done = int(state.number(AGENT_SCHEDULER_STATE_URGENT_DONE_ITEM_NAME)), urgent_failed = int(state.number(AGENT_SCHEDULER_STATE_URGENT_FAILED_ITEM_NAME));
 
 	// two lines in each row always, so nothing below moves

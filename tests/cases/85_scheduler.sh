@@ -71,6 +71,22 @@ added() {	# name, the editor says Accepted, the answer of the agent with the tas
 	sched_has "SCHED SchedulerEditorStatus Accepted" && ain_log | grep -qE "Task #[0-9]+ '$1' added"
 }
 
+tasks_tile_is() {	# the tile of the tasks is the total of the agent without the hook tasks of the list
+	local total hooks
+	total=$(item 'Scheduler Agent.AGENT_SCHEDULER_STATE' TOTAL)
+	hooks=$(sched | grep -cE '^SCHED SchedulerTasks #[0-9]+ \| [^|]* \| [^|]* \| [^|]*hook')
+	sched_has "SCHED SchedulerCounts Tasks=$(( ${total%.*} - hooks )) "
+}
+plan_hooks() {	# the hook runs of the night plan
+	sched | grep -cE '^SCHED SchedulerPlan [^|]*(\|[^|]*){4}\| hook \|'
+}
+has_plan_hooks() {
+	[ "$(plan_hooks)" -gt 0 ]
+}
+
+hook_by_id() {	# item, the hook names a task by its ID
+	item 'Scheduler Agent.AGENT_SCHEDULER_HOOKS' "$1" | grep -q '^"#'
+}
 hook_is() {	# item, value as indigo_prop_tool prints it
 	equals "$(item 'Scheduler Agent.AGENT_SCHEDULER_HOOKS' "$1")" "$2"
 }
@@ -923,6 +939,26 @@ ain_do sched_select M31
 check "it shows the target of the task, the selected task over the others" wait_for 10 sched_has_all "| targets M31 |" "| highlighted M31"
 check "and its run in the night plan" wait_for 10 sched_has "| runs M31 |"
 check "the run is drawn at the target the agent gives for it" sched_match '\| positions M31:run(,|$)'
+ain_do sched_click New
+ain_do sched_open "$CASE_DIR/hook.task"
+ain_do sched_click Submit
+check "a hook task is stored" wait_for 10 task_row Park "HOOK \\| hook \\|"
+check "the tile of the tasks leaves the hook task out" wait_for 10 tasks_tile_is
+ain_do tab Hooks
+ain_do sched_hook NIGHT_START Park
+ain_do sched_hook NIGHT_END Park
+check "the night hooks are set" wait_for 10 hook_by_id NIGHT_END
+check "the night hooks are planned around the run" wait_for 10 has_plan_hooks
+check "tonight counts the run of the task and the hook runs apart" sched_match "^SCHED SchedulerTonight 1 run, $(plan_hooks) hooks? planned, "
+ain_do sched_hook NIGHT_START ""
+ain_do sched_hook NIGHT_END ""
+check "the night hooks are cleared" wait_for 10 hook_is NIGHT_END '""'
+check "without the night hooks tonight counts the run alone" wait_for 10 sched_match "^SCHED SchedulerTonight 1 run planned, "
+ain_do tab Tasks
+ain_do answer Yes
+ain_do sched_select Park
+ain_do sched_click "Delete the task; a running task is aborted first"
+check "the hook task is deleted" wait_for 10 task_lacks Park
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/south.task"
 ain_do sched_click Submit
