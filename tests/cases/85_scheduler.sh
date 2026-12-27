@@ -499,6 +499,18 @@ ain_do tab Tasks
 check "the Tasks tab has it again" sched_has_all "SCHED TasksView list" "SCHED UnsavedBar shown | Task <b>Test</b> is changed but not submitted" "SCHED UnsavedBarTab Tasks"
 ain_do sched_click "Back to the editor and its changes"
 check "the bar leads back to them" sched_has_all "SCHED TasksView editor" "SCHED UnsavedBar hidden" "SCHED EditorBack Tasks | Back to Tasks, the editor keeps the task"
+ain_do tab "Night plan"
+check "another tab has the bar also while the editor is open" sched_has_all "SCHED TasksView editor" "SCHED UnsavedBar shown | Task <b>Test</b> is changed but not submitted" "SCHED UnsavedBarTab Night plan"
+ain_do tab Tasks
+check "the Tasks tab still has the editor, without the bar" sched_has_all "SCHED TasksView editor" "SCHED UnsavedBar hidden"
+ain_do tab History
+check "the history has the bar too" sched_has_all "SCHED UnsavedBar shown | Task <b>Test</b> is changed but not submitted" "SCHED UnsavedBarTab History"
+ain_do sched_click "Back to the editor and its changes"
+check "its Edit leads to the open editor, back to the history" sched_has_all "SCHED TasksView editor" "SCHED CurrentTab Tasks" "SCHED UnsavedBar hidden" "SCHED EditorBack History | Back to History, the editor keeps the task"
+ain_do sched_click "Back to History, the editor keeps the task"
+ain_do tab Tasks
+ain_do sched_click "Back to the editor and its changes"
+check "and from the list back to the list" sched_has_all "SCHED TasksView editor" "SCHED EditorBack Tasks | Back to Tasks, the editor keeps the task"
 ain_do sched_click Repeat
 check "without the edit it is the one in the scheduler again" wait_for 5 sched_has "SCHED EditorState Same as in the scheduler"
 ain_do tab Tasks

@@ -625,7 +625,7 @@ The second line shows the name of the task and the result of the last operation,
 
 The running task can be viewed but not edited: the steps show their progress as in the **Sequence** tab. All other tasks can be edited and submitted while the scheduler runs.
 
-If the editor is left with changes that are not submitted, a bar above the task list reminds of them. **Edit** (pencil icon) returns to the editor and **Discard** (trash icon) discards the changes:
+If the editor is left with changes that are not submitted, with its back button or by selecting another tab, a bar above the task list, the night plan and the history reminds of them. **Edit** (pencil icon) returns to the editor and **Discard** (trash icon) discards the changes:
 
 ![](images_v4/scheduler_unsaved.png)
 

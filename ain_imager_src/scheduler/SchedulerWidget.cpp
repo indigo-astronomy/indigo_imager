@@ -2989,7 +2989,9 @@ void SchedulerWidget::updateUnsavedBar() {
 	if (layout && m_unsaved_bar->parentWidget() != page) {
 		layout->insertWidget(0, m_unsaved_bar);
 	}
-	bool unsaved = layout && m_tasks_stack->currentWidget() != m_editor && m_editor->isModified();
+	// not over the editor itself; another tab has it also while the editor is open in the Tasks tab
+	bool editor_shown = m_tabs->currentWidget() == m_tasks_stack && m_tasks_stack->currentWidget() == m_editor;
+	bool unsaved = layout && !editor_shown && m_editor->isModified();
 	if (unsaved) {
 		QString name = SchedulerTask::fromText(m_editor->taskText()).name().trimmed();
 		if (name.isEmpty()) name = m_editor->serverName();
