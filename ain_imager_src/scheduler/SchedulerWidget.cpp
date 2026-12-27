@@ -64,6 +64,8 @@
 #include <QStyledItemDelegate>
 #include <QImage>
 #include <QTimer>
+#include <QtMath>
+#include <cmath>
 #include <cstring>
 #include <functional>
 #include <indigo/indigo_names.h>
@@ -194,10 +196,10 @@ static void setComboItems(QComboBox *combo, const SchedulerProperty& property) {
 /* The columns of the text tables of the agent, see SCHEDULER_DATA_MODEL.md: the task list, and the
    rows of the night plan, the timeline and the history. The lists have these columns in this order,
    they are found by name in the HEADER the agent sends, so columns it adds later are left out. */
-static const QStringList task_columns = { "ID", "NAME", "STATE", "FLAGS", "PRIORITY", "RUNS", "RETRIES", "DURATION", "NEXT", "LAST", "REASON" };
-enum TaskColumn { T_ID, T_NAME, T_STATE, T_FLAGS, T_PRIORITY, T_RUNS, T_RETRIES, T_DURATION, T_NEXT, T_LAST, T_REASON };
-static const QStringList row_columns = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "TARGET", "REASON" };
-enum RowColumn { R_NIGHT, R_START, R_END, R_ID, R_NAME, R_KIND, R_PRIORITY, R_STATE, R_REPEAT, R_QUALITY, R_TARGET, R_REASON };
+static const QStringList task_columns = { "ID", "NAME", "STATE", "FLAGS", "PRIORITY", "RUNS", "RETRIES", "DURATION", "NEXT", "LAST", "TARGET_TYPE", "REASON" };
+enum TaskColumn { T_ID, T_NAME, T_STATE, T_FLAGS, T_PRIORITY, T_RUNS, T_RETRIES, T_DURATION, T_NEXT, T_LAST, T_TARGET_TYPE, T_REASON };
+static const QStringList row_columns = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "TARGET_TYPE", "TARGET", "REASON" };
+enum RowColumn { R_NIGHT, R_START, R_END, R_ID, R_NAME, R_KIND, R_PRIORITY, R_STATE, R_REPEAT, R_QUALITY, R_TARGET_TYPE, R_TARGET, R_REASON };
 
 /* the data of a row of a list besides its columns */
 enum SchedulerRole {
@@ -217,6 +219,13 @@ static QString row_title(const QString& kind, const QString& name) {
 	if (kind == "hold") return "Unsafe hold";
 	if (kind == "stopped") return "Stopped";
 	return name;
+}
+
+/* the TARGET_TYPE column as the task editor names it, a type of a later agent as it is */
+static QString target_type_text(const QString& type) {
+	if (type == "radec") return "coordinates";
+	if (type == "orbit") return "orbital elements";
+	return type;
 }
 
 /* "#12.3" is a run of the task "#12", "E17" an event of no task */
@@ -329,7 +338,7 @@ static QList<QStringList> table_rows(const QString& header, const QStringList& l
    the INDIGO Control Panel: a panel tinted by the state light, on the left a column with the light,
    the start and the end of the run on one line, its date below when it is not tonight, then
    the name in bold and the state on the right, the other columns below it with the coordinates of a
-   run on the right, under the state, and the reason on a line of its own.
+   run on the right, under the state, after the icon of the target type, and the reason on a line of its own.
    The columns stay in the model, hidden, so the lists keep their selection, their activation and
    their context menu. */
 class SchedulerCardDelegate : public QStyledItemDelegate {
@@ -450,7 +459,18 @@ public:
 				painter->setPen(text);
 				painter->drawText(second, Qt::AlignRight | Qt::AlignVCenter, where);
 				second.setRight(second.right() - where_width - 12);
+			} else {
+				where.clear();
 			}
+		}
+		// the icon of the target type before the coordinates, a task card has it alone in their place
+		QString type = column(index, m_kind == TaskCard ? int(T_TARGET_TYPE) : int(R_TARGET_TYPE));
+		if (type == "radec" || type == "orbit") {
+			QColor icon_color = text;
+			icon_color.setAlpha(190);
+			int icon_right = second.right() + (where.isEmpty() ? 0 : 12 - TYPE_GAP);
+			paintTargetType(painter, QPointF(icon_right - TYPE_SIZE / 2.0, second.top() + metrics.height() / 2.0 + 0.5), type, icon_color);
+			second.setRight(icon_right - TYPE_SIZE - 12);
 		}
 		int x = second.left();
 		bool first_part = true;
@@ -493,6 +513,70 @@ public:
 	}
 
 private:
+	/* The target type of a task or a run: a galaxy with a star for coordinates, a body on its orbit for
+	   orbital elements. It is grey, the colors of a card tell the state. */
+	static void paintTargetType(QPainter *painter, const QPointF& center, const QString& type, const QColor& color) {
+		painter->save();
+		painter->setRenderHint(QPainter::Antialiasing, true);
+		painter->translate(center);
+		painter->setPen(QPen(color, 1.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+		painter->setBrush(Qt::NoBrush);
+		if (type == "radec") {
+			// two arms from the core of the galaxy, seen almost face-on
+			const double radius = 5.6, core = 1.6, flat = 0.95, turn = 3.9;
+			QPainterPath arms;
+			for (double side : { 0.0, M_PI }) {
+				for (int i = 0; i <= 40; i++) {
+					double angle = side + turn * i / 40, r = core * 0.8 + (radius - core * 0.8) * i / 40;
+					QPointF point(r * std::cos(angle), flat * r * std::sin(angle));
+					if (i == 0) arms.moveTo(point);
+					else arms.lineTo(point);
+				}
+			}
+			painter->save();
+			painter->translate(-0.8, 1.2);
+			painter->rotate(28);
+			painter->drawPath(arms);
+			painter->setPen(Qt::NoPen);
+			painter->setBrush(color);
+			painter->drawEllipse(QPointF(0, 0), core, core * flat);
+			painter->restore();
+			// the small star on its upper right, four points joined by arcs
+			const double tip = 2.7, curve = tip * 0.12;
+			QPainterPath star;
+			star.moveTo(0, -tip);
+			star.quadTo(curve, -curve, tip, 0);
+			star.quadTo(curve, curve, 0, tip);
+			star.quadTo(-curve, curve, -tip, 0);
+			star.quadTo(-curve, -curve, 0, -tip);
+			painter->translate(4.4, -4.4);
+			painter->setPen(QPen(color, 0.5));
+			painter->setBrush(color);
+			painter->drawPath(star);
+		} else {
+			// the body is on the upper right of the orbit, the line is open around it
+			const double a = 5.9, b = 4.4, body = qDegreesToRadians(45.0), gap = 3.2;
+			const QPointF at(a * std::cos(body), -b * std::sin(body));
+			QPainterPath orbit;
+			bool open = true;
+			for (int i = 0; i <= 120; i++) {
+				double angle = body + 2 * M_PI * i / 120;
+				QPointF point(a * std::cos(angle), -b * std::sin(angle));
+				bool hidden = std::hypot(point.x() - at.x(), point.y() - at.y()) < gap;
+				if (!hidden && open) orbit.moveTo(point);
+				else if (!hidden) orbit.lineTo(point);
+				open = hidden;
+			}
+			painter->rotate(-25);
+			painter->setPen(QPen(color, 1.2, Qt::SolidLine, Qt::FlatCap));
+			painter->drawPath(orbit);
+			painter->setPen(Qt::NoPen);
+			painter->setBrush(color);
+			painter->drawEllipse(at, 2, 2);
+		}
+		painter->restore();
+	}
+
 	/* The night of the chart under a run of the night plan: the shading of the twilight, the interval
 	   of the run in the color of its state and the present time */
 	void paintNight(QPainter *painter, const QStyleOptionViewItem& option, const QModelIndex& index, const QRect& bar, const QColor& text, int light) const {
@@ -564,6 +648,8 @@ private:
 	static const int LINE_GAP = 1;
 	static const int HEADER_GAP = 10;
 	static const int TIME_GAP = 13;
+	static const int TYPE_SIZE = 14;
+	static const int TYPE_GAP = 4;
 
 	/* the width of the time column, the same in every card so the times line up */
 	static int timeWidth(const QFont& font) {
@@ -844,7 +930,9 @@ static void fillList(QTreeWidget *list, const QList<QStringList>& rows, int idCo
 		QStringList tooltip;
 		for (int c = 0; c < row->columnCount(); c++) {
 			if (!row->text(c).isEmpty()) {
-				tooltip << QString("<b>%1:</b> %2").arg(list->headerItem()->text(c).toHtmlEscaped(), row->text(c).toHtmlEscaped());
+				QString title = list->headerItem()->text(c);
+				QString value = title == "Target type" ? target_type_text(row->text(c)) : row->text(c);
+				tooltip << QString("<b>%1:</b> %2").arg(title.toHtmlEscaped(), value.toHtmlEscaped());
 			}
 		}
 		row->setToolTip(0, tooltip.join("<br>"));

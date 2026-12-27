@@ -570,6 +570,16 @@ static void run(const QString &line) {
 			}
 		}
 		out("ERROR no scheduler task " + arg);
+	} else if (cmd == "sched_tip") {
+		// sched_tip LIST NAME: the tooltip of the last row of the task in SchedulerTasks, SchedulerPlan or SchedulerHistory, on one line
+		QTreeWidget *tree = qobject_cast<QTreeWidget *>(named(arg.section(' ', 0, 0)));
+		for (int i = tree ? tree->topLevelItemCount() - 1 : -1; i >= 0; i--) {
+			if (tree->topLevelItem(i)->data(0, Qt::UserRole + 4).toString() == arg.section(' ', 1)) {
+				out("SCHED_TIP " + tree->topLevelItem(i)->toolTip(0));
+				return;
+			}
+		}
+		out("ERROR no scheduler row " + arg);
 	} else if (cmd == "sched_menu") {
 		// the context menu of a row of the task list by its NAME column, as the user right clicks it;
 		// it opens from the event loop, its loop runs the poll timer, popup_pick picks from it

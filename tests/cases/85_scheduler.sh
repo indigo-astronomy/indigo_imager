@@ -919,12 +919,25 @@ check "it is shown in the visual editor" sched_has "SCHED EditorMode visual"
 ain_do sched_click Submit
 check "the scheduler accepts it" wait_for 10 added Park
 check "the task list shows it as a hook" wait_for 10 task_row Park "HOOK \\| hook \\| hook"
-check "its empty columns are empty, not '-'" sched_match '^SCHED SchedulerTasks #[0-9]+ \| Park \| HOOK \| hook \| hook[a-z ]* \|  \|  \| [^|]+ \|  \|  \| $'
+check "its empty columns are empty, not '-'" sched_match '^SCHED SchedulerTasks #[0-9]+ \| Park \| HOOK \| hook \| hook[a-z ]* \|  \|  \| [^|]+ \|  \|  \|  \| $'
 ain_do tab Tasks
 ain_do answer Yes
 ain_do sched_select Park
 ain_do sched_click "Delete the task; a running task is aborted first"
 check "it is deleted" wait_for 10 task_lacks Park
+
+row_tip() {	# list, task: the tooltip of its row
+	ain_do sched_tip "$1 $2"
+	tac "$CASE_DIR/ain.out" | sed -n 's/^SCHED_TIP //p;t;/^ERROR no scheduler row/q' | head -1
+}
+tip_has() {	# list, task, text
+	row_tip "$1" "$2" | grep -qF "$3"
+}
+tip_lacks() {	# list, task, text: there is a tooltip, without the text
+	local tip
+	tip=$(row_tip "$1" "$2")
+	[ -n "$tip" ] && ! echo "$tip" | grep -qF "$3"
+}
 
 section "the chart of the night"
 prop_set "Mount Agent.GEOGRAPHIC_COORDINATES.LATITUDE=42.7;LONGITUDE=23.3"
@@ -938,11 +951,16 @@ ain_do tab Tasks
 ain_do sched_select M31
 check "it shows the target of the task, the selected task over the others" wait_for 10 sched_has_all "| targets M31 |" "| highlighted M31"
 check "and its run in the night plan" wait_for 10 sched_has "| runs M31 |"
+check "the task list has its target type" sched_match '^SCHED SchedulerTasks #[0-9]+ \| M31 \| .* \| radec \| [^|]*$'
+check "so does its run, before its coordinates" sched_match '^SCHED SchedulerPlan .* \| M31 \| .* \| radec \| 00:42:44 \+85:00:00 \|'
+check "the tooltip of the task says it as the task editor" tip_has SchedulerTasks M31 "<b>Target type:</b> coordinates"
+check "and that of its run" tip_has SchedulerPlan M31 "<b>Target type:</b> coordinates"
 check "the run is drawn at the target the agent gives for it" sched_match '\| positions M31:run(,|$)'
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/hook.task"
 ain_do sched_click Submit
 check "a hook task is stored" wait_for 10 task_row Park "HOOK \\| hook \\|"
+check "it has no target type" tip_lacks SchedulerTasks Park "Target type"
 check "the tile of the tasks leaves the hook task out" wait_for 10 tasks_tile_is
 ain_do tab Hooks
 ain_do sched_hook NIGHT_START Park
@@ -962,7 +980,7 @@ check "the hook task is deleted" wait_for 10 task_lacks Park
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/south.task"
 ain_do sched_click Submit
-check "a task whose target never rises is stored as unreachable, its card has the reason" wait_for 10 task_row South "UNREACHABLE \\| unreachable \\| normal 50 \\| 0/1 \\| 0 \\| 0h01 estimated \\|  \\|  \\| never rises above the horizon$"
+check "a task whose target never rises is stored as unreachable, its card has the reason" wait_for 10 task_row South "UNREACHABLE \\| unreachable \\| normal 50 \\| 0/1 \\| 0 \\| 0h01 estimated \\|  \\|  \\| radec \\| never rises above the horizon$"
 check "the chart does not show it" sched_has "| targets M31 |"
 ain_do tab Tasks
 ain_do sched_select M31
@@ -1076,6 +1094,10 @@ check "with its elements" form_has orbit "FORM orbit Orbit on enabled | a 1000 e
 ain_do sched_click Submit
 check "an @orbit task is stored" wait_for 10 task_row Orbit "PLANNED \\|"
 check "it has no curve of the task, its run is drawn at the position of the orbit the agent gives for the run" wait_for 10 sched_has_all "| targets  |" "| runs Orbit |" "| positions Orbit:run"
+check "its target type is the orbit" sched_match '^SCHED SchedulerTasks #[0-9]+ \| Orbit \| .* \| orbit \| [^|]*$'
+check "also of its run" sched_match '^SCHED SchedulerPlan .* \| Orbit \| .* \| orbit \| [0-9:]+ [+][0-9:]+ \|'
+check "the tooltips say it as the task editor" tip_has SchedulerTasks Orbit "<b>Target type:</b> orbital elements"
+check "of the run too" tip_has SchedulerPlan Orbit "<b>Target type:</b> orbital elements"
 ain_do answer Yes
 ain_do sched_select Orbit
 ain_do sched_click "Delete the task; a running task is aborted first"
