@@ -377,13 +377,21 @@ public:
 		bool hover = option.state & QStyle::State_MouseOver;
 		int light = index.data(ROLE_LIGHT).toInt();
 		QColor background = cardColor(light);
-		// only the selected card has a border, a card under the mouse a faint one
-		QPen border = selected ? QPen(option.palette.color(QPalette::Highlight), 2) : hover ? QPen(background.lighter(170), 1) : QPen(Qt::NoPen);
+		// a card under the mouse has a faint border
+		QPen border = hover ? QPen(background.lighter(170), 1) : QPen(Qt::NoPen);
 
 		QRectF card = QRectF(option.rect).adjusted(MARGIN_X + 0.5, MARGIN_Y + 0.5, -MARGIN_X - 0.5, -MARGIN_Y - 0.5);
 		painter->setPen(border);
 		painter->setBrush(background);
 		painter->drawRoundedRect(card, 3, 3);
+		if (selected) {
+			// the selected card has a bar on the left, in the blue of its track in the chart, cut by the round corners
+			QPainterPath shape, bar;
+			shape.addRoundedRect(card, 3, 3);
+			bar.addRect(QRectF(card.left(), card.top(), SELECTED_BAR, card.height()));
+			bool dark = option.palette.color(QPalette::Base).lightness() < 128;
+			painter->fillPath(shape.intersected(bar), SchedulerSky::markedColor(dark));
+		}
 
 		QFontMetrics metrics(option.font);
 		QColor text = option.palette.color(enabled ? QPalette::Active : QPalette::Disabled, QPalette::Text);
@@ -644,6 +652,7 @@ private:
 	static const int MARGIN_X = 4;
 	static const int MARGIN_Y = 3;
 	static const int PADDING_X = 6;
+	static const int SELECTED_BAR = 3;
 	static const int PADDING_Y = 4;
 	static const int LINE_GAP = 1;
 	static const int HEADER_GAP = 10;
@@ -1453,6 +1462,8 @@ QWidget *SchedulerWidget::buildHistoryPage() {
 	QFrame *page = makePage(&layout);
 	m_history = makeList(column_titles(row_columns), SchedulerCardDelegate::HistoryCard);
 	m_history->setObjectName("SchedulerHistory");
+	// a log: a selected run would do nothing, a double click opens its task without a selection
+	m_history->setSelectionMode(QAbstractItemView::NoSelection);
 	m_history->setToolTip("The finished runs and the unsafe holds and stops of the last nights, oldest first.\nDouble click a run to edit its task.");
 	connect(m_history, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item) {
 		// the history has the task ID, also of a renamed task, and the name the task had when it ran

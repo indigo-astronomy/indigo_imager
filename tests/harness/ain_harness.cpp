@@ -351,7 +351,8 @@ static void sched_dump() {
 			if (tree->topLevelItem(i)->isHidden()) out(QString("SCHED %1Hidden %2").arg(name, tree->topLevelItem(i)->text(QString(name) == "SchedulerHistory" ? 3 : 1)));
 		}
 		// the selected row: its task name and its ID
-		QTreeWidgetItem *current = tree ? tree->currentItem() : nullptr;
+		// a list without a selection has a current row after a click, which is not shown
+		QTreeWidgetItem *current = tree && tree->currentItem() && tree->currentItem()->isSelected() ? tree->currentItem() : nullptr;
 		if (tree) out(QString("SCHED %1Selected %2").arg(name, current ? current->data(0, Qt::UserRole + 4).toString() + " | " + current->data(0, Qt::UserRole).toString() : QString("none")));
 	}
 	QWidget *manage = named("SchedulerManage");
@@ -636,6 +637,23 @@ static void run(const QString &line) {
 			}
 		}
 		out("ERROR no menu item " + arg);
+	} else if (cmd == "sched_history_click" || cmd == "sched_history_double_click") {
+		// the mouse on the newest run of a task in the history, which has to be the tab shown
+		QTreeWidget *tree = qobject_cast<QTreeWidget *>(named("SchedulerHistory"));
+		for (int i = tree && tree->isVisible() ? tree->topLevelItemCount() - 1 : -1; i >= 0; i--) {
+			QTreeWidgetItem *item = tree->topLevelItem(i);
+			if (item->isHidden() || item->data(0, Qt::UserRole + 4).toString() != arg) continue;
+			tree->scrollToItem(item);
+			QPoint center = tree->visualItemRect(item).center(), global = tree->viewport()->mapToGlobal(center);
+			QList<QEvent::Type> events = { QEvent::MouseButtonPress, QEvent::MouseButtonRelease };
+			if (cmd == "sched_history_double_click") events << QEvent::MouseButtonDblClick << QEvent::MouseButtonRelease;
+			for (QEvent::Type type : events) {
+				QMouseEvent event(type, center, global, Qt::LeftButton, type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+				QApplication::sendEvent(tree->viewport(), &event);
+			}
+			return;
+		}
+		out("ERROR no history run shown of " + arg);
 	} else if (cmd == "sched_history_edit") {
 		// double clicks the newest run of a task in the history
 		QTreeWidget *tree = qobject_cast<QTreeWidget *>(named("SchedulerHistory"));

@@ -914,6 +914,11 @@ ain_do sched_history_filter "no such task"
 check "a filter nothing matches shows no row" equals "$(history_shown)" ""
 ain_do sched_click "Clear the filter"
 check "the clear button empties the filter and every row is shown" equals "$(sched | grep -c '^SCHED SchedulerHistoryHidden ')" 0
+ain_do sched_history_click Test
+check "a click on a run of the history does not select it" sched_has "SCHED SchedulerHistorySelected none"
+ain_do sched_history_double_click Test
+check "a double click opens its task in the editor" wait_for 5 sched_has "SCHED SchedulerEditorTitle Test"
+check "in the Tasks tab" sched_has "SCHED CurrentTab Tasks"
 ain_do tab Tasks
 ain_do shot "$CASE_DIR/tasks.png"
 
