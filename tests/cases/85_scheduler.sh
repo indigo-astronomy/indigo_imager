@@ -1446,12 +1446,12 @@ manage "Reset all tasks..."
 check "Yes resets the done tasks" wait_for 10 task_row Two "PLANNED \\|"
 check "the running task is left alone" sched_has "SCHED SchedulerNow Long"
 check "the agent says so" wait_for 10 log_has "'Long' is running and was not reset"
-check "the tasks are ordered by state by default, as the bar says" sched_has_all "SCHED SchedulerTasksOrderLabel Order by" "SCHED SchedulerTasksOrder State | ID, State, Target type"
+check "the tasks are ordered by state by default, as the bar says" sched_has_all "SCHED SchedulerTasksOrderLabel Order by" "SCHED SchedulerTasksOrder State | ID, State, Priority, Target type"
 ain_do sched_combo State ID
-check "ID is chosen" sched_has "SCHED SchedulerTasksOrder ID | ID, State, Target type"
+check "ID is chosen" sched_has "SCHED SchedulerTasksOrder ID | ID, State, Priority, Target type"
 check "by ID the tasks are in the order they were added" task_order_is '^Park One Two Long$'
 ain_do sched_combo ID State
-check "State is chosen again" sched_has "SCHED SchedulerTasksOrder State | ID, State, Target type"
+check "State is chosen again" sched_has "SCHED SchedulerTasksOrder State | ID, State, Priority, Target type"
 check "by state the running task is first, the planned ones next and the hook task last" task_order_is '^Long (One Two|Two One) Park$'
 check "the planned ones by their start" planned_by_start
 check "by state the groups have headers with their counts, in order" groups_are 'Running & planned (3)|Hooks (1)'
@@ -1529,6 +1529,28 @@ ain_do tab Tasks
 ain_do answer Yes
 manage "Delete all tasks..."
 check "Delete all deletes them again" wait_for 10 only_hook_left
+# stored in an order that is neither the one by priority nor by name; for a later night, so that all have the same state
+for priority in "low 90" "normal 40" "high 10" "normal 100" "urgent" "normal 60"; do
+	name="P ${priority}"
+	printf '// @task     %s\n// @priority %s\n// @duration 1\n// @window   2036-01-01 20:00 .. 2036-01-02 04:00\n\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(1);\nsequence.start();\n' "$name" "$priority" > "$CASE_DIR/priority.task"
+	ain_do sched_click New
+	ain_do sched_open "$CASE_DIR/priority.task"
+	ain_do sched_click Submit
+	check "a task with priority $priority is stored" wait_for 10 task_row "$name" "UNPLANNED \\| [^|]* \\| $priority \\|"
+	ain_do tab Tasks
+done
+ain_do sched_combo ID Priority
+check "Priority is chosen" sched_has "SCHED SchedulerTasksOrder Priority | ID, State, Priority, Target type"
+check "by priority the groups are the classes, the urgent one first and the hooks last" groups_are 'Urgent (1)|High (1)|Normal (3)|Low (1)|Hooks (1)'
+check "in a class the higher level is first, as a number" task_order_is '^P urgent P high 10 P normal 100 P normal 60 P normal 40 P low 90 Park$'
+ain_do shot "$CASE_DIR/tasks_by_priority.png"
+ain_do sched_fold Normal
+check "a click on a class folds it" hidden_are 'P normal 100 P normal 60 P normal 40'
+ain_do sched_fold Normal
+ain_do sched_combo Priority ID
+ain_do answer Yes
+manage "Delete all tasks..."
+check "the tasks with priorities are deleted" wait_for 10 only_hook_left
 
 section "the scheduler waits for a task"
 ain_do sched_click New

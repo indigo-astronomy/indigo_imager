@@ -1298,7 +1298,7 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	m_tasks = makeList(column_titles(task_columns), SchedulerCardDelegate::TaskCard);
 	m_tasks->setObjectName("SchedulerTasks");
 	m_tasks->setContextMenuPolicy(Qt::CustomContextMenu);
-	m_tasks->setToolTip("The tasks by task ID, in the order they were added, by state or by target type as chosen above, filtered by the text above; of tasks with the same priority and sky score the older one runs first.\nDouble click a task to edit it, press Escape, click the empty space or Ctrl+click the selected task to clear the selection.");
+	m_tasks->setToolTip("The tasks by task ID, in the order they were added, by state, by priority or by target type as chosen above, filtered by the text above; of tasks with the same priority and sky score the older one runs first.\nDouble click a task to edit it, press Escape, click the empty space or Ctrl+click the selected task to clear the selection.");
 	connect(m_tasks, &QTreeWidget::itemActivated, this, &SchedulerWidget::onTaskActivated);
 	connect(m_tasks, &QTreeWidget::currentItemChanged, this, [this]() { selectionChanged(m_tasks); });
 	connect(m_tasks, &QTreeWidget::customContextMenuRequested, this, &SchedulerWidget::onTasksContextMenu);
@@ -1416,9 +1416,10 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	m_tasks_order->setObjectName("SchedulerTasksOrder");
 	m_tasks_order->addItem("ID", ORDER_BY_ID);
 	m_tasks_order->addItem("State", ORDER_BY_STATE);
+	m_tasks_order->addItem("Priority", ORDER_BY_PRIORITY);
 	m_tasks_order->addItem("Target type", ORDER_BY_TARGET);
 	m_tasks_order->setCurrentIndex(m_tasks_order->findData(m_tasks_order_by));
-	m_tasks_order->setToolTip("The order of the tasks: by task ID, as they were added,\nor by state: the running task, the planned tasks by their start, the unplanned ones,\nthe disabled, failing and unreachable ones, the hook tasks and the finished ones last,\nor by target type: the tasks with coordinates, with orbital elements and without coordinates, by state in each group;\na click on the header of a group folds or unfolds it");
+	m_tasks_order->setToolTip("The order of the tasks: by task ID, as they were added,\nor by state: the running task, the planned tasks by their start, the unplanned ones,\nthe disabled, failing and unreachable ones, the hook tasks and the finished ones last,\nor by priority: urgent, high, normal, low and the hook tasks last, the higher level first in each group,\nor by target type: the tasks with coordinates, with orbital elements and without coordinates, by state in each group;\na click on the header of a group folds or unfolds it");
 	order_label->setToolTip(m_tasks_order->toolTip());
 	connect(m_tasks_order, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
 		setTasksOrder(m_tasks_order->itemData(index).toInt());
@@ -2565,8 +2566,34 @@ static QList<QStringList> tasks_by_target(const QList<QStringList>& rows) {
 	return sorted;
 }
 
+/* the group of a task when the list is ordered by priority, the class the scheduler takes first is the first one;
+   PRIORITY is like "normal 50", "urgent", "hook" or "hook night end" */
+static int priority_group(const QStringList& row) {
+	static const QStringList classes = { "urgent", "high", "normal", "low", "hook" };
+	int group = classes.indexOf(row.value(T_PRIORITY).section(' ', 0, 0));
+	return group < 0 ? classes.size() : group;
+}
+
+/* the name of the group of a task when the list is ordered by priority, a class of a later agent is with the others */
+static QString priority_group_name(const QStringList& row) {
+	static const QStringList names = { "Urgent", "High", "Normal", "Low", "Hooks", "Other" };
+	return names.value(priority_group(row));
+}
+
+/* the rows by priority class, in a class the higher level first, the ones with the same level in the order by state */
+static QList<QStringList> tasks_by_priority(const QList<QStringList>& rows) {
+	QList<QStringList> sorted = tasks_by_state(rows);
+	std::stable_sort(sorted.begin(), sorted.end(), [](const QStringList& a, const QStringList& b) {
+		int group_a = priority_group(a), group_b = priority_group(b);
+		if (group_a != group_b) return group_a < group_b;
+		// urgent and hook tasks have no level
+		return a.value(T_PRIORITY).section(' ', 1, 1).toInt() > b.value(T_PRIORITY).section(' ', 1, 1).toInt();
+	});
+	return sorted;
+}
+
 void SchedulerWidget::setTasksOrder(int order) {
-	m_tasks_order_by = order == ORDER_BY_ID || order == ORDER_BY_TARGET ? order : int(ORDER_BY_STATE);
+	m_tasks_order_by = order == ORDER_BY_ID || order == ORDER_BY_TARGET || order == ORDER_BY_PRIORITY ? order : int(ORDER_BY_STATE);
 	if (m_tasks_order) m_tasks_order->setCurrentIndex(m_tasks_order->findData(m_tasks_order_by));
 	if (m_tasks) updateTasks();
 }
@@ -2575,6 +2602,8 @@ void SchedulerWidget::updateTasks() {
 	const QList<QStringList> rows = m_rows.value(P_TASKS);
 	if (m_tasks_order_by == ORDER_BY_STATE) {
 		fillList(m_tasks, tasks_by_state(rows), T_ID, T_NAME, task_light, task_group_name);
+	} else if (m_tasks_order_by == ORDER_BY_PRIORITY) {
+		fillList(m_tasks, tasks_by_priority(rows), T_ID, T_NAME, task_light, priority_group_name);
 	} else if (m_tasks_order_by == ORDER_BY_TARGET) {
 		bool known = m_properties.value(P_TASKS).text(AGENT_SCHEDULER_TASKS_HEADER_ITEM_NAME).contains(task_columns[T_TARGET_TYPE]);
 		fillList(m_tasks, tasks_by_target(rows), T_ID, T_NAME, task_light, known ? target_group_name : target_unknown_name);

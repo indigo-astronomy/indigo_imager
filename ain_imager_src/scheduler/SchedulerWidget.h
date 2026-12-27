@@ -78,9 +78,9 @@ public:
 	bool isPaused() const;
 	QString runningTask() const;
 	/* the task list in the order the agent gives, by task ID, by state: running, planned by start, unplanned,
-	   held back, hooks and finished last, or by target type: coordinates, orbital elements and none, by state
-	   in each; the numbers are saved in the configuration of Ain, an unknown one is the order by state */
-	enum TasksOrder { ORDER_BY_ID = 0, ORDER_BY_STATE = 1, ORDER_BY_TARGET = 2 };
+	   held back, hooks and finished last, by priority: urgent, high, normal, low and hooks, by level in each, or by
+	   target type: coordinates, orbital elements and none, by state in each; the numbers are saved in the configuration of Ain, an unknown one is the order by state */
+	enum TasksOrder { ORDER_BY_ID = 0, ORDER_BY_STATE = 1, ORDER_BY_TARGET = 2, ORDER_BY_PRIORITY = 3 };
 	void setTasksOrder(int order);
 	int tasksOrder() const { return m_tasks_order_by; }
 
