@@ -155,7 +155,7 @@ check "declining is logged" wait_for 10 log_has "Solution not saved, $CASE_DIR/m
 ain_do answer Yes
 ain_do button "Save WCS"
 ASKED=$((ASKED + 1))
-check "accepting replaces the file" wait_for 10 test "$(stat -c %Y.%s "$CASE_DIR/mirrored.wcs")" != "$BEFORE"
+check "accepting replaces the file" wait_for 10 bash -c "[ \"\$(stat -c %Y.%s '$CASE_DIR/mirrored.wcs')\" != '$BEFORE' ]"
 mv "$CASE_DIR/mirrored.wcs" "$CASE_DIR/mirrored.saved"
 mkdir "$CASE_DIR/mirrored.wcs"
 ain_do button "Save WCS"

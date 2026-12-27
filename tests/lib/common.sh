@@ -89,6 +89,10 @@ state_of() {	# Device.PROPERTY
 	prop list_state "$1" -t 1 | head -1 | sed 's/.* = //'
 }
 
+prop_state_is() {	# Device.PROPERTY, state: for wait_for, which reads it again each time
+	[ "$(state_of "$1")" = "$2" ]
+}
+
 driver_is() {	# driver, ON or OFF; an unlisted driver is OFF
 	local value
 	value=$(item Server.DRIVERS "indigo_agent_$1")

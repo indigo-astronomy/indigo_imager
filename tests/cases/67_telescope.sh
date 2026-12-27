@@ -122,7 +122,7 @@ ain_do press TelescopeSync
 check "Sync makes the mount take the coordinates" wait_for 15 mount_at 12 70
 ain_do type TelescopeRaInput "0:00:00"
 ain_do press TelescopeGoto
-check "a long goto starts" wait_for 10 equals "$(state_of "$MOUNT.MOUNT_EQUATORIAL_COORDINATES")" BUSY
+check "a long goto starts" wait_for 10 prop_state_is "$MOUNT.MOUNT_EQUATORIAL_COORDINATES" BUSY
 ain_do press TelescopeAbort
 check "Abort stops it on the way" wait_for 10 mount_stopped_away_from 0
 ain_do toggle TelescopeGuideRate on

@@ -264,15 +264,15 @@ section "preview"
 ain_do tab Statistics
 ain_do set FocuserExposure 5
 ain_do press FocuserPreview
-check "Preview takes an exposure" wait_for 10 equals "$(state_of "$AGENT.CCD_EXPOSURE")" BUSY
+check "Preview takes an exposure" wait_for 10 prop_state_is "$AGENT.CCD_EXPOSURE" BUSY
 check "Focus can not be clicked during it" wait_for 10 shows FocuserFocus "enabled=0"
 ain_do press FocuserPreview
-check "a second click aborts it" wait_for 10 equals "$(state_of "$AGENT.CCD_EXPOSURE")" ALERT
+check "a second click aborts it" wait_for 10 prop_state_is "$AGENT.CCD_EXPOSURE" ALERT
 check "Focus can be clicked again" wait_for 10 shows FocuserFocus "enabled=1"
 ain_do set FocuserExposure 0.5
 ain_do press FocuserPreview
 check "the preview comes" wait_for 20 image_shown
-check "the exposure ends" wait_for 10 equals "$(state_of "$AGENT.CCD_EXPOSURE")" OK
+check "the exposure ends" wait_for 10 prop_state_is "$AGENT.CCD_EXPOSURE" OK
 
 section "focusing loop"
 ain_do pick FocuserModeSelect Manual
