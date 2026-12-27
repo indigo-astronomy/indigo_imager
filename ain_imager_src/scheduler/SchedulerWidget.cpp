@@ -632,6 +632,8 @@ private:
 		if (now >= m_night.first && now <= m_night.second) {
 			// the present time as in the altitude chart, inside the frame like the run
 			double x = qBound(bar.left() + 1.0, x_of(now), bar.left() + bar.width() - 2.0);
+			// a pixel on both sides is a bit darker, for contrast on a run and in the twilight
+			painter->fillRect(QRectF(x - 1, bar.top() + 1, 3, bar.height() - 2), QColor(0, 0, 0, 26));
 			painter->fillRect(QRectF(x, bar.top() + 1, 1, bar.height() - 2), NOW_LINE);
 		}
 		painter->restore();
