@@ -888,12 +888,15 @@ TEST_ID=$(sched | grep '^SCHED SchedulerHistory ' | awk -F ' \\| ' '$5 == "Test"
 check "the history has a run of Test to filter" test -n "$TEST_ID"
 ain_do sched_history_filter tes
 check "a part of a name, ignoring case, shows only the runs of that task" equals "$(history_names)" Test
-ain_do sched_history_filter "$TEST_ID"
-check "a task ID shows every run of the task" equals "$(history_shown)" "$(sched | grep '^SCHED SchedulerHistory ' | awk -F ' \\| ' '{ print $4 }' | grep -E "^$TEST_ID\\." | sort | paste -sd ' ')"
+history_starts() {	# the IDs of all rows of the history that start with the text, separated by spaces
+	sched | grep '^SCHED SchedulerHistory ' | awk -F ' \\| ' -v start="$1" 'index($4, start) == 1 { print $4 }' | sort | paste -sd ' '
+}
+ain_do sched_history_filter "#1"
+check "a number shows the runs of every task whose ID starts with it" equals "$(history_shown)" "$(history_starts "#1")"
 ain_do sched_history_filter "$TEST_ID."
-check "so does the task ID with a dot" equals "$(history_shown)" "$(sched | grep '^SCHED SchedulerHistory ' | awk -F ' \\| ' '{ print $4 }' | grep -E "^$TEST_ID\\." | sort | paste -sd ' ')"
+check "with a dot only the runs of that task" equals "$(history_shown)" "$(history_starts "$TEST_ID.")"
 ain_do sched_history_filter "$TEST_ID.1"
-check "a run ID shows only that run" equals "$(history_shown)" "$TEST_ID.1"
+check "a run ID shows the runs that start with it" equals "$(history_shown)" "$(history_starts "$TEST_ID.1")"
 ain_do shot "$CASE_DIR/history_filter.png"
 ain_do sched_history_filter "no such task"
 check "a filter nothing matches shows no row" equals "$(history_shown)" ""
@@ -949,6 +952,20 @@ ain_do sched_click Submit
 check "the task is stored" wait_for 10 task_row M31 "PLANNED \\|"
 ain_do tab Tasks
 ain_do sched_select M31
+rows_by_type() {	# "GROUP|NAME|TYPE" of every task of the list, in its order
+	sched | awk -F ' \\| ' '
+		/^SCHED SchedulerTasksGroup / { group = $0; sub(/^SCHED SchedulerTasksGroup /, "", group); sub(/ \([^)]*\)$/, "", group) }
+		/^SCHED SchedulerTasks #/ { print group "|" $2 "|" $11 }'
+}
+type_group_has() {	# group, task name
+	rows_by_type | grep -q "^$1|$2|"
+}
+grouped_by_type() {	# every task is in the group of its type and the groups are in order
+	local rows
+	rows=$(rows_by_type)
+	[ -n "$rows" ] || return 1
+	awk -F '|' '{ n = $3 == "radec" ? 1 : $3 == "orbit" ? 2 : 3; split("Coordinates,Orbital elements,No coordinates", g, ","); if ($1 != g[n] || n < last) exit 1; last = n }' <<< "$rows"
+}
 check "it shows the target of the task, the selected task over the others" wait_for 10 sched_has_all "| targets M31 |" "| highlighted M31"
 check "and its run in the night plan" wait_for 10 sched_has "| runs M31 |"
 check "the task list has its target type" sched_match '^SCHED SchedulerTasks #[0-9]+ \| M31 \| .* \| radec \| [^|]*$'
@@ -961,6 +978,13 @@ ain_do sched_open "$CASE_DIR/hook.task"
 ain_do sched_click Submit
 check "a hook task is stored" wait_for 10 task_row Park "HOOK \\| hook \\|"
 check "it has no target type" tip_lacks SchedulerTasks Park "Target type"
+ain_do tab Tasks
+ain_do sched_combo State "Target type"
+check "by target type the tasks are in the group of their type" grouped_by_type
+check "M31 is with the coordinates" type_group_has "Coordinates" M31
+check "a hook is without coordinates" type_group_has "No coordinates" Park
+ain_do shot "$CASE_DIR/tasks_by_target.png"
+ain_do sched_combo "Target type" State
 check "the tile of the tasks leaves the hook task out" wait_for 10 tasks_tile_is
 ain_do tab Hooks
 ain_do sched_hook NIGHT_START Park
@@ -1098,6 +1122,11 @@ check "its target type is the orbit" sched_match '^SCHED SchedulerTasks #[0-9]+ 
 check "also of its run" sched_match '^SCHED SchedulerPlan .* \| Orbit \| .* \| orbit \| [0-9:]+ [+][0-9:]+ \|'
 check "the tooltips say it as the task editor" tip_has SchedulerTasks Orbit "<b>Target type:</b> orbital elements"
 check "of the run too" tip_has SchedulerPlan Orbit "<b>Target type:</b> orbital elements"
+ain_do tab Tasks
+ain_do sched_combo State "Target type"
+check "by target type Orbit is with the orbital elements" type_group_has "Orbital elements" Orbit
+check "and every task in the group of its type" grouped_by_type
+ain_do sched_combo "Target type" State
 ain_do answer Yes
 ain_do sched_select Orbit
 ain_do sched_click "Delete the task; a running task is aborted first"
@@ -1328,8 +1357,8 @@ sequence.wait(1);
 sequence.start();
 EOF
 done
-all_tasks() {	# menu item of the All tasks button, as the user picks it
-	ain_do sched_press "All tasks"
+manage() {	# menu item of the Manage button, as the user picks it
+	ain_do sched_press Manage
 	ain_do popup_pick "$1"
 }
 last_question_is() {	# text, the last question asked has it
@@ -1363,13 +1392,13 @@ check "a hook task is stored" wait_for 10 task_row Park "HOOK \\| hook"
 ain_do tab Tasks
 tasks_before=$(task_count)
 ain_do answer No
-all_tasks "Delete all..."
+manage "Delete all tasks..."
 check "Delete all asks first" last_question_is "Delete all tasks except the tasks used as hooks?"
 sleep 2
 check "No deletes nothing" equals "$(task_count)" "$tasks_before"
 check "not the urgent task either" task_row Urgent "PLANNED \\|"
 ain_do answer Yes
-all_tasks "Delete all..."
+manage "Delete all tasks..."
 check "Yes deletes every task, the urgent one too" wait_for 10 task_lacks Urgent
 check "but the hook task" task_row Park "HOOK \\| hook"
 check "which is the only one left" equals "$(task_count)" 1
@@ -1396,21 +1425,21 @@ ain_do popup_pick Reset
 check "Reset of the context menu queues the task again" wait_for 10 task_row One "PLANNED \\|"
 check "and only that task" task_row Two "DONE \\|"
 ain_do answer No
-all_tasks "Reset all..."
+manage "Reset all tasks..."
 check "Reset all asks first" last_question_is "Reset the run and retry counters of all tasks?"
 sleep 2
 check "No resets nothing" task_row Two "DONE \\|"
 ain_do answer Yes
-all_tasks "Reset all..."
+manage "Reset all tasks..."
 check "Yes resets the done tasks" wait_for 10 task_row Two "PLANNED \\|"
 check "the running task is left alone" sched_has "SCHED SchedulerNow Long"
 check "the agent says so" wait_for 10 log_has "'Long' is running and was not reset"
-check "the tasks are ordered by state by default, as the bar says" sched_has_all "SCHED SchedulerTasksOrderLabel Order by" "SCHED SchedulerTasksOrder State | ID, State"
+check "the tasks are ordered by state by default, as the bar says" sched_has_all "SCHED SchedulerTasksOrderLabel Order by" "SCHED SchedulerTasksOrder State | ID, State, Target type"
 ain_do sched_combo State ID
-check "ID is chosen" sched_has "SCHED SchedulerTasksOrder ID | ID, State"
+check "ID is chosen" sched_has "SCHED SchedulerTasksOrder ID | ID, State, Target type"
 check "by ID the tasks are in the order they were added" task_order_is '^Park One Two Long$'
 ain_do sched_combo ID State
-check "State is chosen again" sched_has "SCHED SchedulerTasksOrder State | ID, State"
+check "State is chosen again" sched_has "SCHED SchedulerTasksOrder State | ID, State, Target type"
 check "by state the running task is first, the planned ones next and the hook task last" task_order_is '^Long (One Two|Two One) Park$'
 check "the planned ones by their start" planned_by_start
 check "by state the groups have headers with their counts, in order" groups_are 'Running & planned (3)|Hooks (1)'
@@ -1423,17 +1452,47 @@ ain_do sched_combo ID State
 check "the group stays folded when the list is rebuilt" hidden_are 'Long One Two'
 ain_do sched_fold "Running & planned"
 check "a second click unfolds it" hidden_are ''
+ain_do sched_select Two
+ain_do sched_tasks_filter TWO
+check "a filter shows only the tasks with the text in the name, ignoring case" hidden_are 'Long One Park'
+check "the headers count the matches, a group without one has no header" groups_are 'Running & planned (1 of 3)'
+check "the selected task stays selected when it passes the filter" sched_has "SCHED SchedulerTasksSelected Two |"
+ain_do shot "$CASE_DIR/tasks_filter.png"
+ain_do sched_tasks_filter one
+check "a selected task hidden by the filter is no longer selected" sched_has "SCHED SchedulerTasksSelected none"
+ain_do sched_tasks_filter "$(sched | awk -F ' \\| ' '/^SCHED SchedulerTasks #/ && $2 == "Park" { sub("SCHED SchedulerTasks ", "", $1); print $1 "." }')"
+check "a task ID with a dot shows only that task" groups_are 'Hooks (1 of 1)'
+ain_do sched_tasks_filter "#"
+check "# alone shows every task" hidden_are ''
+ain_do sched_tasks_filter "no such task"
+check "a filter nothing matches shows no task and no header" groups_are ''
+ain_do sched_click "Clear the filter"
+check "the clear button shows every task" hidden_are ''
+check "and the headers with their counts" groups_are 'Running & planned (3)|Hooks (1)'
+ain_do sched_fold "Running & planned"
+ain_do sched_tasks_filter two
+check "the filter finds a task in a folded group" hidden_are 'Long One Park'
+ain_do sched_combo State ID
+check "by ID the filter stays" hidden_are 'Park One Long'
+ain_do sched_combo ID State
+check "and by state again" hidden_are 'Long One Park'
+ain_do sched_fold "Running & planned"
+check "a click on a header does not fold a filtered list" hidden_are 'Long One Park'
+ain_do sched_click "Clear the filter"
+check "the group is folded again when the filter is cleared" hidden_are 'Long One Two'
+ain_do sched_fold "Running & planned"
+check "and unfolds with a click" hidden_are ''
 ain_do shot "$CASE_DIR/tasks_by_state.png"
 ain_do sched_combo State ID
 check "by ID again" task_order_is '^Park One Two Long$'
 check "by ID there are no group headers" groups_are ''
 ain_do shot "$CASE_DIR/tasks.png"
-all_tasks "Delete all..."
+manage "Delete all tasks..."
 check "Delete all is refused while the scheduler runs" wait_for 10 log_has "Tasks can be deleted all at once only while the scheduler is stopped"
 check "the tasks are kept" sched_has_all "| One |" "| Two |" "| Long |" "| Park |"
 ain_do sched_click "Abort the running task at once, run the shutdown hook and stop"
 check "the scheduler is aborted" wait_for 30 sched_has "SCHED SchedulerState Stopped"
-all_tasks "Delete all..."
+manage "Delete all tasks..."
 check "once stopped, Delete all deletes the tasks but the hook task" wait_for 10 only_hook_left
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/One.task"
@@ -1456,7 +1515,7 @@ check "the task is kept" task_row One "PLANNED \\|"
 check "the editor now edits the copy" sched_has "SCHED EditorState Same as in the scheduler"
 ain_do tab Tasks
 ain_do answer Yes
-all_tasks "Delete all..."
+manage "Delete all tasks..."
 check "Delete all deletes them again" wait_for 10 only_hook_left
 
 section "the scheduler waits for a task"
@@ -1528,9 +1587,31 @@ check "Abort task works during the stop" wait_for 30 task_row Long "ABORTED \\|"
 check "and the scheduler stops normally" wait_for 30 state_is "Stopped"
 check "the graceful stop has ended" wait_for 10 abort_process_ok
 
+section "the history is cleared from the Manage menu"
+ain_do tab Tasks
+history_rows() {	# the number of the rows of the history
+	sched | grep -c '^SCHED SchedulerHistory '
+}
+history_empty() {
+	[ "$(history_rows)" = 0 ]
+}
+check "the menu is enabled with an agent" sched_has "SCHED Manage on"
+rows_before=$(history_rows)
+check "the history has runs" test "$rows_before" -gt 0
+ain_do answer No
+manage "Clear history..."
+check "it asks first and names the agent" last_question_is "Clear the history of 'Scheduler Agent"
+sleep 2
+check "No keeps the history" equals "$(history_rows)" "$rows_before"
+ain_do answer Yes
+manage "Clear history..."
+check "Yes clears it" wait_for 10 history_empty
+check "the tasks are kept" task_row Long "ABORTED \\|"
+
 section "the status without an agent"
 stop_server
 check "the state says there is no agent" wait_for 20 sched_has "SCHED SchedulerState No scheduler agent"
+check "the Manage menu is off" sched_has "SCHED Manage off"
 check "every row is a dash" sched_has_all "SCHED SchedulerNow –" "SCHED SchedulerNext –" "SCHED SchedulerTonight –"
 check "and every tile" sched_has "SCHED SchedulerCounts Tasks=– Done=– Failed=– OneOffDone=– OneOffFailed=–"
 check "nothing moves, the task progress stays where it was" equals "$(task_status_y)" "$y_agent"

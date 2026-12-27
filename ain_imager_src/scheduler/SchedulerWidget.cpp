@@ -798,6 +798,8 @@ private:
    folded groups on the list, so they stay folded when the list is rebuilt. A selected task folded away is
    no longer selected. */
 static void toggleGroup(QTreeWidget *list, QTreeWidgetItem *header) {
+	// a filtered list shows what it finds in every group, the folded groups come back with the filter cleared
+	if (list->property("filtered").toBool()) return;
 	bool fold = !header->data(0, ROLE_FOLDED).toBool();
 	header->setData(0, ROLE_FOLDED, fold);
 	QString key = header->data(0, ROLE_KEY).toString();
@@ -890,6 +892,34 @@ static QTreeWidget *makeList(const QStringList& columns, SchedulerCardDelegate::
 	return list;
 }
 
+/* the field that filters a list as the user types, with a button that clears it */
+static QLineEdit *makeFilterField(const QString& name) {
+	QLineEdit *field = new QLineEdit();
+	field->setObjectName(name);
+	field->setPlaceholderText("Filter by name or #ID");
+	field->setMinimumWidth(200);
+	// as the clear button of the steps of the sequence but smaller, inside the field on the right, while there is text
+	QToolButton *clear = new QToolButton(field);
+	clear->setObjectName(name + "Clear");
+	clear->setText(QString::fromUtf8("\u2715"));
+	clear->setFixedSize(16, 16);
+	clear->setCursor(Qt::ArrowCursor);
+	clear->setFocusPolicy(Qt::NoFocus);
+	clear->setStyleSheet("QToolButton { border: none; background-color: #303030; font-size: 9px; color: rgb(150, 150, 150); border-radius: 8px; }");
+	clear->setToolTip("Clear the filter");
+	clear->hide();
+	QHBoxLayout *layout = new QHBoxLayout(field);
+	layout->setContentsMargins(0, 0, 4, 0);
+	layout->addStretch();
+	layout->addWidget(clear);
+	field->setTextMargins(0, 0, 20, 0);
+	QObject::connect(clear, &QToolButton::clicked, field, &QLineEdit::clear);
+	QObject::connect(field, &QLineEdit::textChanged, clear, [clear](const QString& text) {
+		clear->setVisible(!text.isEmpty());
+	});
+	return field;
+}
+
 /* rebuilds a list from the rows of a text table, in the columns of the list, keeping the selected
    and the visible row; the rows of a task have its ID and name in these columns */
 static void fillList(QTreeWidget *list, const QList<QStringList>& rows, int idColumn, int nameColumn, int (*light)(const QStringList&), QString (*group)(const QStringList&) = nullptr) {
@@ -901,7 +931,7 @@ static void fillList(QTreeWidget *list, const QList<QStringList>& rows, int idCo
 	// the rows of a group follow each other, its header comes first with the count of its rows
 	QTreeWidgetItem *header = nullptr;
 	int in_group = 0;
-	const QStringList folded = list->property("foldedGroups").toStringList();
+	const QStringList folded = list->property("filtered").toBool() ? QStringList() : list->property("foldedGroups").toStringList();
 	auto end_group = [&]() {
 		if (header) header->setText(0, QString("%1 (%2)").arg(header->text(0)).arg(in_group));
 	};
@@ -1134,7 +1164,6 @@ void SchedulerWidget::buildControlPanel() {
 		button->setStyleSheet("min-width: 30px");
 		buttons->addWidget(button);
 	}
-	layout->addLayout(buttons, row++, 0, 1, 3);
 	connect(m_start_button, &QPushButton::clicked, this, [this]() {
 		send({ SchedulerRequest::switches1(selectedAgent(), P_START_PROCESS, AGENT_SCHEDULER_START_ITEM_NAME) });
 	});
@@ -1184,6 +1213,32 @@ void SchedulerWidget::buildControlPanel() {
 		layout->addWidget(entry.second, row++, 1, 1, 2, Qt::AlignTop);
 	}
 
+	// the state above says which of the buttons make sense
+	layout->addLayout(buttons, row++, 0, 1, 3);
+
+	layout->addItem(new QSpacerItem(1, 4), row++, 0);
+
+	title = new QLabel("Task progress:");
+	title->setStyleSheet("font-weight: bold;");
+	layout->addWidget(title, row, 0);
+	m_task_status = new QLabel();
+	m_task_status->setObjectName("SchedulerTaskStatus");
+	layout->addWidget(m_task_status, row++, 1, 1, 2, Qt::AlignRight);
+	m_exposure_progress = new QProgressBar();
+	m_exposure_progress->setObjectName("SchedulerExposure");
+	layout->addWidget(m_exposure_progress, row++, 0, 1, 3);
+	m_batch_progress = new QProgressBar();
+	m_batch_progress->setObjectName("SchedulerBatch");
+	layout->addWidget(m_batch_progress, row++, 0, 1, 3);
+	m_sequence_progress = new QProgressBar();
+	m_sequence_progress->setObjectName("SchedulerProgress");
+	layout->addWidget(m_sequence_progress, row++, 0, 1, 3);
+	m_sequence_label = new QLabel();
+	m_sequence_label->setObjectName("SchedulerSequence");
+	m_sequence_label->setWordWrap(true);
+	layout->addWidget(m_sequence_label, row++, 0, 1, 3);
+	resetProgress();
+
 	// the results as tiles of the same width, one number each
 	m_tiles = new QWidget();
 	QHBoxLayout *tiles = new QHBoxLayout(m_tiles);
@@ -1226,29 +1281,6 @@ void SchedulerWidget::buildControlPanel() {
 	layout->addWidget(m_tiles, row++, 0, 1, 3);
 
 	layout->addItem(new QSpacerItem(1, 4), row++, 0);
-
-	title = new QLabel("Task progress:");
-	title->setStyleSheet("font-weight: bold;");
-	layout->addWidget(title, row, 0);
-	m_task_status = new QLabel();
-	m_task_status->setObjectName("SchedulerTaskStatus");
-	layout->addWidget(m_task_status, row++, 1, 1, 2, Qt::AlignRight);
-	m_exposure_progress = new QProgressBar();
-	m_exposure_progress->setObjectName("SchedulerExposure");
-	layout->addWidget(m_exposure_progress, row++, 0, 1, 3);
-	m_batch_progress = new QProgressBar();
-	m_batch_progress->setObjectName("SchedulerBatch");
-	layout->addWidget(m_batch_progress, row++, 0, 1, 3);
-	m_sequence_progress = new QProgressBar();
-	m_sequence_progress->setObjectName("SchedulerProgress");
-	layout->addWidget(m_sequence_progress, row++, 0, 1, 3);
-	m_sequence_label = new QLabel();
-	m_sequence_label->setObjectName("SchedulerSequence");
-	m_sequence_label->setWordWrap(true);
-	layout->addWidget(m_sequence_label, row++, 0, 1, 3);
-	resetProgress();
-
-	layout->addItem(new QSpacerItem(1, 4), row++, 0);
 	title = new QLabel("Tonight:");
 	title->setStyleSheet("font-weight: bold;");
 	layout->addWidget(title, row++, 0, 1, 3);
@@ -1266,7 +1298,7 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	m_tasks = makeList(column_titles(task_columns), SchedulerCardDelegate::TaskCard);
 	m_tasks->setObjectName("SchedulerTasks");
 	m_tasks->setContextMenuPolicy(Qt::CustomContextMenu);
-	m_tasks->setToolTip("The tasks by task ID, in the order they were added, or by state as chosen below; of tasks with the same priority and sky score the older one runs first.\nDouble click a task to edit it, press Escape, click the empty space or Ctrl+click the selected task to clear the selection.");
+	m_tasks->setToolTip("The tasks by task ID, in the order they were added, by state or by target type as chosen above, filtered by the text above; of tasks with the same priority and sky score the older one runs first.\nDouble click a task to edit it, press Escape, click the empty space or Ctrl+click the selected task to clear the selection.");
 	connect(m_tasks, &QTreeWidget::itemActivated, this, &SchedulerWidget::onTaskActivated);
 	connect(m_tasks, &QTreeWidget::currentItemChanged, this, [this]() { selectionChanged(m_tasks); });
 	connect(m_tasks, &QTreeWidget::customContextMenuRequested, this, &SchedulerWidget::onTasksContextMenu);
@@ -1306,6 +1338,22 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	unsaved_layout->addWidget(discard);
 	m_unsaved_bar->setVisible(false);
 	layout->addWidget(m_unsaved_bar);
+	// what the list shows and in which order, above it as in the history; the bar of the changes comes over it
+	QHBoxLayout *view = new QHBoxLayout();
+	m_tasks_filter = makeFilterField("SchedulerTasksFilter");
+	m_tasks_filter->setToolTip("Show only the tasks whose name contains this text, ignoring case,\nor by ID: \"#1\" shows the tasks whose ID starts with 1, as 1, 10 and 15, \"#1.\" only the task 1");
+	connect(m_tasks_filter, &QLineEdit::textChanged, this, [this]() {
+		filterTasks();
+		// the selected task stays in sight when the filter is cleared
+		if (m_tasks->currentItem()) m_tasks->scrollToItem(m_tasks->currentItem());
+		else m_tasks->scrollToTop();
+	});
+	// half of the row, as wide as the filter of the history
+	view->addWidget(m_tasks_filter, 1);
+	QHBoxLayout *order = new QHBoxLayout();
+	order->addStretch();
+	view->addLayout(order, 1);
+	layout->addLayout(view);
 	layout->addWidget(m_tasks);
 	m_tasks_agent_widgets.append(m_tasks);
 
@@ -1337,44 +1385,46 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	button(":resource/duplicate.png", "Duplicate", "Write a new task from a copy of the selected task", [this]() { duplicateTask(selectedTask()); });
 	button(":resource/restart.png", "Reset", "Queue the task again with its run and retry counters cleared", [this]() { resetTask(selectedTask()); });
 	button(":resource/delete.png", "", "Delete the task; a running task is aborted first", [this]() { deleteTask(selectedTask()); });
-	buttons->addSpacing(12);
-	// what works on the whole list, the destructive actions apart from those of the selected task
-	QToolButton *all = button(":resource/menu.png", "All tasks", "Import, export, reset or delete all tasks", []() {});
-	all->setObjectName("SchedulerAllTasks");
-	all->setPopupMode(QToolButton::InstantPopup);
-	QMenu *all_menu = new QMenu(all);
-	all_menu->addAction("Import from files...", this, [this]() { onImportTasks(); })->setToolTip("Load tasks from .task files into the scheduler");
-	all_menu->addAction("Export to folder...", this, [this]() { onExportTasks(); })->setToolTip("Save all tasks of the scheduler as .task files to a folder");
-	all_menu->addSeparator();
-	all_menu->addAction("Reset all...", this, [this]() {
+	// what works on the whole list, at the right end: the destructive actions apart from those of the selected task
+	buttons->addStretch();
+	QToolButton *manage = button(":resource/menu.png", "Manage", "Import, export, reset or delete all tasks, clear the history", []() {});
+	manage->setObjectName("SchedulerManage");
+	manage->setPopupMode(QToolButton::InstantPopup);
+	QMenu *manage_menu = new QMenu(manage);
+	manage_menu->addAction("Import tasks from files...", this, [this]() { onImportTasks(); })->setToolTip("Load tasks from .task files into the scheduler");
+	manage_menu->addAction("Export tasks to folder...", this, [this]() { onExportTasks(); })->setToolTip("Save all tasks of the scheduler as .task files to a folder");
+	manage_menu->addSeparator();
+	manage_menu->addAction("Reset all tasks...", this, [this]() {
 		if (QMessageBox::question(this, "Reset all tasks", "Reset the run and retry counters of all tasks?") == QMessageBox::Yes) {
 			send({ SchedulerRequest::switches1(selectedAgent(), P_TASK_COMMAND, AGENT_SCHEDULER_TASK_COMMAND_RESET_ALL_ITEM_NAME) });
 		}
 	})->setToolTip("Reset every task; the running task is left alone");
-	all_menu->addAction("Delete all...", this, [this]() {
+	manage_menu->addAction("Delete all tasks...", this, [this]() {
 		if (QMessageBox::question(this, "Delete all tasks", "Delete all tasks except the tasks used as hooks?\n\nThis can not be undone; export the tasks first to keep them.") == QMessageBox::Yes) {
 			send({ SchedulerRequest::switches1(selectedAgent(), P_TASK_COMMAND, AGENT_SCHEDULER_TASK_COMMAND_DELETE_ALL_ITEM_NAME) });
 		}
 	})->setToolTip("Delete every task except the hook tasks; only while the scheduler is stopped");
-	all_menu->setToolTipsVisible(true);
-	all->setMenu(all_menu);
-	buttons->addStretch();
+	manage_menu->addSeparator();
+	manage_menu->addAction("Clear history...", this, &SchedulerWidget::clearHistory)->setToolTip("Delete all entries of the run history and reset the one-off task counters; the tasks are not changed");
+	manage_menu->setToolTipsVisible(true);
+	manage->setMenu(manage_menu);
 	// the order is a view of the list, it works without an agent
 	QLabel *order_label = new QLabel("Order by");
 	order_label->setObjectName("SchedulerTasksOrderLabel");
-	buttons->addWidget(order_label);
+	order->addWidget(order_label);
 	m_tasks_order = new QComboBox();
 	m_tasks_order->setObjectName("SchedulerTasksOrder");
-	m_tasks_order->addItem("ID", "id");
-	m_tasks_order->addItem("State", "state");
-	m_tasks_order->setCurrentIndex(m_tasks_by_state ? 1 : 0);
-	m_tasks_order->setToolTip("The order of the tasks: by task ID, as they were added,\nor by state: the running task, the planned tasks by their start, the unplanned ones,\nthe disabled, failing and unreachable ones, the hook tasks and the finished ones last;\na click on the header of a group folds or unfolds it");
+	m_tasks_order->addItem("ID", ORDER_BY_ID);
+	m_tasks_order->addItem("State", ORDER_BY_STATE);
+	m_tasks_order->addItem("Target type", ORDER_BY_TARGET);
+	m_tasks_order->setCurrentIndex(m_tasks_order->findData(m_tasks_order_by));
+	m_tasks_order->setToolTip("The order of the tasks: by task ID, as they were added,\nor by state: the running task, the planned tasks by their start, the unplanned ones,\nthe disabled, failing and unreachable ones, the hook tasks and the finished ones last,\nor by target type: the tasks with coordinates, with orbital elements and without coordinates, by state in each group;\na click on the header of a group folds or unfolds it");
 	order_label->setToolTip(m_tasks_order->toolTip());
 	connect(m_tasks_order, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
-		setTasksByState(m_tasks_order->itemData(index).toString() == "state");
-		emit tasksOrderChanged(m_tasks_by_state);
+		setTasksOrder(m_tasks_order->itemData(index).toInt());
+		emit tasksOrderChanged(m_tasks_order_by);
 	});
-	buttons->addWidget(m_tasks_order);
+	order->addWidget(m_tasks_order);
 	layout->addLayout(buttons);
 	return page;
 }
@@ -1407,48 +1457,18 @@ QWidget *SchedulerWidget::buildHistoryPage() {
 		// the history has the task ID, also of a renamed task, and the name the task had when it ran
 		editTask(item->data(0, ROLE_TASK).toString(), item->data(0, ROLE_NAME).toString(), item->text(R_KIND) == "urgent");
 	});
-	layout->addWidget(m_history);
-	QHBoxLayout *buttons = new QHBoxLayout();
-	m_history_filter = new QLineEdit();
-	m_history_filter->setObjectName("SchedulerHistoryFilter");
-	m_history_filter->setPlaceholderText("Filter by name or #ID");
-	m_history_filter->setMinimumWidth(200);
-	// as the clear button of the steps of the sequence but smaller, inside the field on the right, while there is text
-	QToolButton *clear_filter = new QToolButton(m_history_filter);
-	clear_filter->setObjectName("SchedulerHistoryFilterClear");
-	clear_filter->setText(QString::fromUtf8("\u2715"));
-	clear_filter->setFixedSize(16, 16);
-	clear_filter->setCursor(Qt::ArrowCursor);
-	clear_filter->setFocusPolicy(Qt::NoFocus);
-	clear_filter->setStyleSheet("QToolButton { border: none; background-color: #303030; font-size: 9px; color: rgb(150, 150, 150); border-radius: 8px; }");
-	clear_filter->setToolTip("Clear the filter");
-	clear_filter->hide();
-	QHBoxLayout *filter_layout = new QHBoxLayout(m_history_filter);
-	filter_layout->setContentsMargins(0, 0, 4, 0);
-	filter_layout->addStretch();
-	filter_layout->addWidget(clear_filter);
-	m_history_filter->setTextMargins(0, 0, 20, 0);
-	connect(clear_filter, &QToolButton::clicked, m_history_filter, &QLineEdit::clear);
-	connect(m_history_filter, &QLineEdit::textChanged, clear_filter, [clear_filter](const QString& text) {
-		clear_filter->setVisible(!text.isEmpty());
-	});
-	m_history_filter->setToolTip("Show only the runs of the tasks whose name contains this text, ignoring case,\nor by ID: \"#15\" or \"#15.\" shows every run of the task 15, \"#15.1\" its first run");
+	QHBoxLayout *view = new QHBoxLayout();
+	m_history_filter = makeFilterField("SchedulerHistoryFilter");
+	m_history_filter->setToolTip("Show only the runs of the tasks whose name contains this text, ignoring case,\nor by ID: \"#1\" shows the runs of the tasks whose ID starts with 1, as 1, 10 and 15, \"#1.\" only those of the task 1");
 	connect(m_history_filter, &QLineEdit::textChanged, this, [this]() {
 		filterHistory();
 		m_history->scrollToBottom();
 	});
-	buttons->addWidget(m_history_filter);
-	buttons->addStretch();
-	QToolButton *clear = new QToolButton();
-	clear->setText("Clear history");
-	clear->setToolTip("Start a new history and reset the one-off task counters; the agent keeps the old history in a file");
-	connect(clear, &QToolButton::clicked, this, [this]() {
-		if (QMessageBox::question(this, "Clear history", "Start a new run history?\n\nThe agent keeps the old history in a file beside its configuration.") == QMessageBox::Yes) {
-			send({ SchedulerRequest::switches1(selectedAgent(), P_CLEAR_HISTORY, AGENT_SCHEDULER_CLEAR_HISTORY_CLEAR_ITEM_NAME) });
-		}
-	});
-	buttons->addWidget(clear);
-	layout->addLayout(buttons);
+	view->addWidget(m_history_filter, 1);
+	// in the place of the order of the tasks, a widget has the spacing a stretch does not: the filters are as wide
+	view->addWidget(new QWidget(), 1);
+	layout->addLayout(view);
+	layout->addWidget(m_history);
 	return page;
 }
 
@@ -2159,7 +2179,9 @@ void SchedulerWidget::selectionChanged(QTreeWidget *from) {
 	if (!current || current->data(0, ROLE_TASK).toString() != task) {
 		QTreeWidgetItem *match = nullptr;
 		for (int i = 0; !task.isEmpty() && i < other->topLevelItemCount() && !match; i++) {
-			if (other->topLevelItem(i)->data(0, ROLE_TASK).toString() == task) match = other->topLevelItem(i);
+			// a task hidden by the filter or in a folded group can not be selected
+			QTreeWidgetItem *item = other->topLevelItem(i);
+			if (!item->isHidden() && item->data(0, ROLE_TASK).toString() == task) match = item;
 		}
 		m_syncing_selection = true;
 		if (match) {
@@ -2517,21 +2539,92 @@ static QList<QStringList> tasks_by_state(QList<QStringList> rows) {
 	return rows;
 }
 
-void SchedulerWidget::setTasksByState(bool by_state) {
-	m_tasks_by_state = by_state;
-	if (m_tasks_order) m_tasks_order->setCurrentIndex(by_state ? 1 : 0);
+/* the group of a task when the list is ordered by target type; a hook or a task that only takes calibration frames has none */
+static int target_group(const QStringList& row) {
+	QString type = row.value(T_TARGET_TYPE);
+	return type == "radec" ? 0 : type == "orbit" ? 1 : type.isEmpty() ? 2 : 3;
+}
+
+/* the name of the group of a task when the list is ordered by target type, a type of a later agent is with the others */
+static QString target_group_name(const QStringList& row) {
+	static const QStringList names = { "Coordinates", "Orbital elements", "No coordinates", "Other" };
+	return names.value(target_group(row));
+}
+
+/* the one group of the tasks of an older agent, which does not give the target type */
+static QString target_unknown_name(const QStringList&) {
+	return "Unknown target type";
+}
+
+/* the rows by target type, in a group in the order by state */
+static QList<QStringList> tasks_by_target(const QList<QStringList>& rows) {
+	QList<QStringList> sorted = tasks_by_state(rows);
+	std::stable_sort(sorted.begin(), sorted.end(), [](const QStringList& a, const QStringList& b) {
+		return target_group(a) < target_group(b);
+	});
+	return sorted;
+}
+
+void SchedulerWidget::setTasksOrder(int order) {
+	m_tasks_order_by = order == ORDER_BY_ID || order == ORDER_BY_TARGET ? order : int(ORDER_BY_STATE);
+	if (m_tasks_order) m_tasks_order->setCurrentIndex(m_tasks_order->findData(m_tasks_order_by));
 	if (m_tasks) updateTasks();
 }
 
 void SchedulerWidget::updateTasks() {
 	const QList<QStringList> rows = m_rows.value(P_TASKS);
-	if (m_tasks_by_state) {
+	if (m_tasks_order_by == ORDER_BY_STATE) {
 		fillList(m_tasks, tasks_by_state(rows), T_ID, T_NAME, task_light, task_group_name);
+	} else if (m_tasks_order_by == ORDER_BY_TARGET) {
+		bool known = m_properties.value(P_TASKS).text(AGENT_SCHEDULER_TASKS_HEADER_ITEM_NAME).contains(task_columns[T_TARGET_TYPE]);
+		fillList(m_tasks, tasks_by_target(rows), T_ID, T_NAME, task_light, known ? target_group_name : target_unknown_name);
 	} else {
 		fillList(m_tasks, rows, T_ID, T_NAME, task_light);
 	}
+	filterTasks();
 	updateTaskTimes();
 	updateHookChoices();
+}
+
+/* hides the tasks that do not pass the filter and the headers of the groups without a match; the matches in
+   folded groups are shown, else they would not be found. A selected task that gets hidden is no longer selected. */
+void SchedulerWidget::filterTasks() {
+	QString filter = m_tasks_filter->text();
+	bool filtered = !filter.trimmed().isEmpty();
+	// nothing to do for a list that is not filtered and was not
+	if (!filtered && !m_tasks->property("filtered").toBool()) return;
+	m_tasks->setProperty("filtered", filtered);
+	const QStringList folded = m_tasks->property("foldedGroups").toStringList();
+	QTreeWidgetItem *header = nullptr;
+	bool fold = false;
+	int shown = 0, total = 0;
+	auto end_group = [&]() {
+		if (!header) return;
+		QString count = filtered ? QString("%1 of %2").arg(shown).arg(total) : QString::number(total);
+		header->setText(0, QString("%1 (%2)").arg(header->data(0, ROLE_KEY).toString(), count));
+		header->setHidden(filtered && shown == 0);
+	};
+	for (int i = 0; i < m_tasks->topLevelItemCount(); i++) {
+		QTreeWidgetItem *item = m_tasks->topLevelItem(i);
+		if (item->data(0, ROLE_HEADER).toBool()) {
+			end_group();
+			header = item;
+			shown = total = 0;
+			fold = !filtered && folded.contains(item->data(0, ROLE_KEY).toString());
+			item->setData(0, ROLE_FOLDED, fold);
+			continue;
+		}
+		bool match = scheduler_task_matches(filter, item->text(T_ID), item->text(T_NAME));
+		total++;
+		if (match) shown++;
+		bool hide = fold || !match;
+		if (hide && item == m_tasks->currentItem()) {
+			m_tasks->setCurrentItem(nullptr);
+			m_tasks->clearSelection();
+		}
+		item->setHidden(hide);
+	}
+	end_group();
 }
 
 /* the run each task card shows in its time column: its running or first planned run of the night plan,
@@ -2595,6 +2688,16 @@ void SchedulerWidget::updateHistory() {
 	filterHistory();
 	updateTaskTimes();
 	if (at_end) m_history->scrollToBottom();
+}
+
+/* the agent empties its history and the file of it and keeps no copy, so No is the default answer */
+void SchedulerWidget::clearHistory() {
+	QString agent = selectedAgent();
+	if (agent.isEmpty()) return;
+	QString question = QString("Clear the history of '%1'?\n\nAll its entries are deleted permanently and the one-off task counters are reset. The tasks are not changed.").arg(agent);
+	if (QMessageBox::question(this, "Clear history", question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
+		send({ SchedulerRequest::switches1(agent, P_CLEAR_HISTORY, AGENT_SCHEDULER_CLEAR_HISTORY_CLEAR_ITEM_NAME) });
+	}
 }
 
 /* hides the rows of the history that do not pass the filter; a selected run hidden by it is no longer selected */

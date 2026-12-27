@@ -156,12 +156,14 @@ bool scheduler_history_matches(const QString& filter, const QString& id, const Q
 	QString text = filter.trimmed();
 	if (text.isEmpty()) return true;
 	if (!text.startsWith('#')) return name.contains(text, Qt::CaseInsensitive);
-	if (!id.startsWith('#')) return false;
-	QString task = text.section('.', 0, 0);
-	if (task == "#") return true;
-	// "#15.1" is one run, "#15" and "#15." every run of the task
-	if (!text.section('.', 1).isEmpty()) return id == text;
-	return id.section('.', 0, 0) == task;
+	return id.startsWith(text);
+}
+
+bool scheduler_task_matches(const QString& filter, const QString& id, const QString& name) {
+	QString text = filter.trimmed();
+	// with a dot the number of the task is complete
+	if (text.startsWith('#') && text.contains('.')) return id == text.section('.', 0, 0);
+	return scheduler_history_matches(text, id, name);
 }
 
 QString scheduler_copy_name(const QString& name) {

@@ -339,20 +339,23 @@ static void sched_dump() {
 		for (int i = 0; tree && i < tree->topLevelItemCount(); i++) {
 			// the header of a group of the task list ordered by state, a caption and no row
 			if (tree->topLevelItem(i)->data(0, Qt::UserRole + 5).toBool()) {
+				// one without a task that passes the filter is not shown
+				if (tree->topLevelItem(i)->isHidden()) continue;
 				out(QString("SCHED %1Group %2").arg(name, tree->topLevelItem(i)->text(0)));
 				continue;
 			}
 			QStringList columns;
 			for (int c = 0; c < tree->columnCount(); c++) columns << tree->topLevelItem(i)->text(c);
 			out(QString("SCHED %1 %2").arg(name, columns.join(" | ")));
-			// a task of a folded group
-			// a task of a folded group by its name, a row of the history hidden by the filter by its ID
+			// a task of a folded group or hidden by the filter by its name, a row of the history hidden by the filter by its ID
 			if (tree->topLevelItem(i)->isHidden()) out(QString("SCHED %1Hidden %2").arg(name, tree->topLevelItem(i)->text(QString(name) == "SchedulerHistory" ? 3 : 1)));
 		}
 		// the selected row: its task name and its ID
 		QTreeWidgetItem *current = tree ? tree->currentItem() : nullptr;
 		if (tree) out(QString("SCHED %1Selected %2").arg(name, current ? current->data(0, Qt::UserRole + 4).toString() + " | " + current->data(0, Qt::UserRole).toString() : QString("none")));
 	}
+	QWidget *manage = named("SchedulerManage");
+	out(QString("SCHED Manage %1").arg(manage ? (manage->isEnabled() ? "on" : "off") : "?"));
 	out("SCHED_END");
 }
 
@@ -549,6 +552,11 @@ static void run(const QString &line) {
 		QLineEdit *filter = qobject_cast<QLineEdit *>(named("SchedulerHistoryFilter"));
 		if (filter) filter->setText(arg);
 		else out("ERROR no history filter");
+	} else if (cmd == "sched_tasks_filter") {
+		// sched_tasks_filter [TEXT]: the text of the filter of the task list, as the user types it
+		QLineEdit *filter = qobject_cast<QLineEdit *>(named("SchedulerTasksFilter"));
+		if (filter) filter->setText(arg);
+		else out("ERROR no tasks filter");
 	} else if (cmd == "sched_page") {
 		// a page of the task editor, as the user picks its tab
 		QTabWidget *pages = qobject_cast<QTabWidget *>(named("SchedulerEditorPages"));
@@ -872,11 +880,11 @@ static void run(const QString &line) {
 		else if (box->isChecked() != on) box->click();
 	} else if (cmd == "sched_combo") {
 		// sched_combo FROM TO: the choice of a combo box of the scheduler showing FROM, as the user picks it
-		QString from = arg.section(' ', 0, 0), to = arg.section(' ', 1);
+		// FROM may have spaces, as "Target type"
 		for (QWidget *widget : QApplication::allWidgets()) {
 			QComboBox *combo = qobject_cast<QComboBox *>(widget);
-			if (!combo || !in_scheduler(combo) || !combo->isVisible() || combo->currentText() != from) continue;
-			int index = combo->findText(to);
+			if (!combo || !in_scheduler(combo) || !combo->isVisible() || !arg.startsWith(combo->currentText() + " ")) continue;
+			int index = combo->findText(arg.mid(combo->currentText().size() + 1));
 			if (index < 0) continue;
 			combo->setCurrentIndex(index);
 			emit combo->activated(index);

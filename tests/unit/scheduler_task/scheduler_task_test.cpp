@@ -137,15 +137,18 @@ static void testHistoryFilter() {
 	CHECK(scheduler_history_matches("nebula", "#15.1", "Jellyfish Nebula"), "anywhere in the name");
 	CHECK(!scheduler_history_matches("Jelly", "#16.1", "Rosette"), "another name");
 	CHECK(scheduler_history_matches("stop", "E3", "Stopped"), "an event by its name");
-	CHECK(scheduler_history_matches("#15", "#15.1", "A") && scheduler_history_matches("#15", "#15.12", "A"), "#15 is every run of the task 15");
-	CHECK(!scheduler_history_matches("#15", "#150.1", "A"), "#15 is not the task 150");
-	CHECK(!scheduler_history_matches("#15", "#1.5", "A"), "nor the task 1");
-	CHECK(scheduler_history_matches("#15.", "#15.3", "A") && !scheduler_history_matches("#15.", "#150.3", "A"), "#15. is every run of the task 15");
-	CHECK(scheduler_history_matches("#15.1", "#15.1", "A"), "#15.1 is the first run");
-	CHECK(!scheduler_history_matches("#15.1", "#15.10", "A") && !scheduler_history_matches("#15.1", "#15.2", "A"), "and no other run");
+	CHECK(scheduler_history_matches("#1", "#1.1", "A") && scheduler_history_matches("#1", "#10.1", "A") && scheduler_history_matches("#1", "#11.2", "A"), "#1 is every run of the tasks whose ID starts with 1");
+	CHECK(!scheduler_history_matches("#1", "#21.1", "A") && !scheduler_history_matches("#15", "#1.5", "A"), "only from its start");
+	CHECK(scheduler_history_matches("#15.", "#15.3", "A") && !scheduler_history_matches("#15.", "#150.3", "A"), "#15. is every run of the task 15 alone");
+	CHECK(scheduler_history_matches("#15.1", "#15.1", "A") && scheduler_history_matches("#15.1", "#15.10", "A") && !scheduler_history_matches("#15.1", "#15.2", "A"), "#15.1 is the runs that start with 1");
 	CHECK(scheduler_history_matches("#", "#7.2", "A"), "# alone is every run");
 	CHECK(!scheduler_history_matches("#", "E3", "Stopped") && !scheduler_history_matches("#15", "E3", "Stopped"), "an event has no task ID");
 	CHECK(!scheduler_history_matches("#15", "#16.1", "#15 Nebula"), "an ID is not looked for in the name");
+	CHECK(scheduler_task_matches("", "#15", "A") && scheduler_task_matches(" ", "#15", "A") && scheduler_task_matches("#", "#15", "A"), "an empty filter and # alone pass every task");
+	CHECK(scheduler_task_matches("nebula", "#15", "Jellyfish Nebula") && !scheduler_task_matches("nebula", "#16", "Rosette"), "a task by a part of its name, ignoring case");
+	CHECK(scheduler_task_matches("#1", "#1", "A") && scheduler_task_matches("#1", "#10", "A") && scheduler_task_matches("#1", "#11", "A") && !scheduler_task_matches("#1", "#21", "A"), "tasks by the start of their ID");
+	CHECK(!scheduler_task_matches("#15", "#1", "A") && scheduler_task_matches("#1.", "#1", "A") && !scheduler_task_matches("#1.", "#10", "A"), "with a dot only that task");
+	CHECK(scheduler_task_matches("#15.2", "#15", "A") && scheduler_task_matches("#15.", "#15", "A") && !scheduler_task_matches("#15.2", "#152", "A"), "a run ID finds its task");
 }
 
 static void testForm() {

@@ -513,13 +513,6 @@ When the **Scheduler** tab is selected, the control area shows the state of the 
 
 The drop-down menu at the top lists all available *Scheduler Agents*.
 
-##### Buttons
-- **Start** runs the startup hook and starts scheduling the tasks. Pressing **Start** while the scheduler is stopping after the running task keeps it running.
-- **Pause** pauses the running task before its next operation and starts nothing new until **Resume** is pressed. The unsafe, night end and shutdown hooks still run.
-- **Stop** lets the running task finish, then runs the shutdown hook and stops.
-- **Abort task** aborts only the running task, and the scheduler goes on with the next one (asks for confirmation). The aborted task is not run again until it is reset or edited. It is available only while a task runs, not while a hook runs.
-- **Abort** aborts the running task at once, runs the shutdown hook and stops (asks for confirmation).
-
 ##### Status
 - **Scheduler** - the state of the scheduler, as the *Scheduler Agent* reports it, with a LED:
 
@@ -541,9 +534,21 @@ The drop-down menu at the top lists all available *Scheduler Agents*.
 - **Next** - the next run in the night plan with its run ID and, on the second line, its start and end in UTC and how soon it starts, for example "**NGC1647** #86.1" and "20:04 – 22:12 UTC, in 55m". The date, with the year, is added when the run is not tonight.
 - **Tonight** - the runs left in the night plan, the runs of the tasks and the runs of the hooks counted apart, and their total time, for example "7 runs, 1 hook planned, 8h 05m", and, on the second line, the sunset and the sunrise at the site in UTC.
 
-Every row has two lines and is shown also when no *Scheduler Agent* is selected, with a dash for every value, so nothing below it moves when the agent comes or goes.
+Each of the rows **Now**, **Next** and **Tonight** has two lines and is shown also when no *Scheduler Agent* is selected, with a dash for every value, so nothing below it moves when the agent comes or goes.
 
-Below the rows, the tiles show the counters of the scheduler:
+##### Buttons
+The buttons below the status control the scheduler:
+- **Start** runs the startup hook and starts scheduling the tasks. Pressing **Start** while the scheduler is stopping after the running task keeps it running.
+- **Pause** pauses the running task before its next operation and starts nothing new until **Resume** is pressed. The unsafe, night end and shutdown hooks still run.
+- **Stop** lets the running task finish, then runs the shutdown hook and stops.
+- **Abort task** aborts only the running task, and the scheduler goes on with the next one (asks for confirmation). The aborted task is not run again until it is reset or edited. It is available only while a task runs, not while a hook runs.
+- **Abort** aborts the running task at once, runs the shutdown hook and stops (asks for confirmation).
+
+##### Task Progress
+The status, the exposure, batch and task progress bars and the total exposure of the running task are shown in the same way as in the **Sequence** tab. The **Task** bar shows the elapsed part of the expected duration of the task. The progress of the last task stays visible until the next task starts.
+
+##### Counters
+The tiles below the total exposure show the counters of the scheduler:
 
 | Tile | Meaning |
 |---|---|
@@ -553,10 +558,7 @@ Below the rows, the tiles show the counters of the scheduler:
 | one-off done | The one-off tasks (see **Submit one-off** in [Task Editor](#task-editor)) that succeeded. A one-off task leaves the list when it ends, so it is counted here and not in **done**. |
 | one-off failed | The one-off tasks that failed. Shown in red when it is not zero. |
 
-The one-off counters are reset by **Clear history** in the **History** tab.
-
-##### Task Progress
-The status, the exposure, batch and task progress bars and the total exposure of the running task are shown in the same way as in the **Sequence** tab. The **Task** bar shows the elapsed part of the expected duration of the task. The progress of the last task stays visible until the next task starts.
+The one-off counters are reset by **Manage -> Clear history...** in the **Tasks** tab.
 
 ##### Altitude Chart
 The chart at the bottom, titled **Tonight**, shows the night from one hour before sunset to one hour after sunrise, with the UTC time on the horizontal axis and the altitude on the vertical axis:
@@ -578,11 +580,15 @@ If the site is not known, the chart shows a message that the *Mount Agent* of th
 
 ![](images_v4/scheduler_tasks.png)
 
-The tasks are listed as cards, in the order chosen with **Order by** below the list. By **ID** they are in the order they were added. By **State** they are grouped, each group under a header with the number of its tasks: **Running & planned** (the running task first, then the planned ones by their start), **Queued**, **Unplanned**, **Held back** (disabled, failing or unreachable tasks), **Hooks** and **Finished**. A click on a group header folds the group and hides its tasks, another click unfolds it; a folded group stays folded as the list is updated. Each card has a time column on the left: the state LED, the start time and, in grey, the end time of the run of the task, for example "23:07 – 01:07" in UTC. For a planned or running task it is its run in the night plan, for a finished task its last run in the history, and a dash (–) when the task has no run. When the run is not tonight, its date with the year is shown below the times. Right of the time column are the name, the task ID and, on the right, the state of the task. The second line shows the priority, the number of done and requested runs, the retries left and the expected duration. The icon on the right of the second line, under the state, shows how the target is given: a galaxy with a small star for coordinates (`@target`), a body on its orbit for orbital elements (`@orbit`); a hook or a task without a target has no icon. The third line, in italics, shows why the task can not run now, if this is the case. The tool-tip of a card shows all the details.
+The tasks are listed as cards, in the order chosen with **Order by** above the list. By **ID** they are in the order they were added. By **State** they are grouped, each group under a header with the number of its tasks: **Running & planned** (the running task first, then the planned ones by their start), **Queued**, **Unplanned**, **Held back** (disabled, failing or unreachable tasks), **Hooks** and **Finished**. By **Target type** the groups are **Coordinates** (`@target`), **Orbital elements** (`@orbit`) and **No coordinates** (hooks and tasks without a target), with the tasks in each in the same order as by state. An agent that does not give the target type has all its tasks under **Unknown target type**. A click on a group header folds the group and hides its tasks, another click unfolds it; a folded group stays folded as the list is updated. Each card has a time column on the left: the state LED, the start time and, in grey, the end time of the run of the task, for example "23:07 – 01:07" in UTC. For a planned or running task it is its run in the night plan, for a finished task its last run in the history, and a dash (–) when the task has no run. When the run is not tonight, its date with the year is shown below the times. Right of the time column are the name, the task ID and, on the right, the state of the task. The second line shows the priority, the number of done and requested runs, the retries left and the expected duration. The icon on the right of the second line, under the state, shows how the target is given: a galaxy with a small star for coordinates (`@target`), a body on its orbit for orbital elements (`@orbit`); a hook or a task without a target has no icon. The third line, in italics, shows why the task can not run now, if this is the case. The tool-tip of a card shows all the details.
 
 The state LED is **yellow** for the running task, **green** for a finished task, **red** for a failed, expired or aborted task or for a task that can never run, and **grey** otherwise. A task aborted with **Abort task** is not run again until it is reset or edited.
 
 The selected card has a pale blue frame. Selecting a task selects its run in the **Night plan** and highlights its target in the chart. **Escape**, a click below the cards or **Control + Click** clears the selection. **Double-Click** on a task opens it in the task editor.
+
+The field above the list on the left filters the tasks as you type, as the one of the **History** tab does. Text shows only the tasks whose name contains it, ignoring case, for example "jelly" shows "Jellyfish Nebula", and "#" with a number shows the tasks whose ID starts with it: "#1" shows the tasks #1, #10 and #15, and with a dot at the end, "#1.", only the task #1. While the list is filtered, the tasks found in folded groups are shown too, and the group headers show how many of their tasks match, for example "2 of 14". The (✕) button clears the filter. The filter changes only what is shown: the actions of **Manage** still work on all the tasks.
+
+**Order by**, on the right of the filter, lists the tasks by **ID**, or grouped by **State** (the default) or by **Target type**, as described above. The choice is saved.
 
 The buttons below the list, with the icons of the INDIGO web UI:
 - **New** (plus icon) - writes a new task in the task editor.
@@ -590,12 +596,12 @@ The buttons below the list, with the icons of the INDIGO web UI:
 - **Duplicate** - opens a copy of the selected task in the task editor, named after it with " copy" added, for example "M31 copy". The copy is not in the scheduler until it is submitted.
 - **Reset** - queues the task again with its run and retry counters cleared.
 - **Delete** (trash icon) - deletes the selected task; a running task is aborted first.
-- **All tasks** - a menu for all the tasks at once:
-  - **Import from files...** - loads tasks from ".task" files into the scheduler. The answer of the agent for each task is shown in the log.
-  - **Export to folder...** - saves all tasks as ".task" files to a folder.
-  - **Reset all...** - resets the counters of every task, except the running one.
-  - **Delete all...** - deletes every task except the hook tasks. It is available only when the scheduler is stopped.
-- **Order by** - lists the tasks grouped by **State** (the default) or by **ID**, as described above. The choice is saved.
+- **Manage**, on the right - a menu for the whole scheduler, all the tasks at once and the history:
+  - **Import tasks from files...** - loads tasks from ".task" files into the scheduler. The answer of the agent for each task is shown in the log.
+  - **Export tasks to folder...** - saves all tasks as ".task" files to a folder.
+  - **Reset all tasks...** - resets the counters of every task, except the running one.
+  - **Delete all tasks...** - deletes every task except the hook tasks. It is available only when the scheduler is stopped.
+  - **Clear history...** - clears the run history and resets the counters of the one-off tasks. It asks first, because the entries are deleted permanently and the agent keeps no copy. The tasks are not changed.
 
 **Right-Click** on a task opens a menu with **Edit**, **Duplicate**, **Save to file...**, **Reset**, **Use as hook** and **Delete**. For the running task it also has **Abort**, the same as the **Abort task** button:
 
@@ -735,9 +741,9 @@ Selecting a run selects its task in the **Tasks** tab and highlights it in the c
 
 The finished runs, oldest first. Each card shows in its time column the state LED and the start and end time (UTC) of the run, with the date below when it was not tonight, then the task name, the run ID and on the right the result of the run: **green** for succeeded, **red** for failed, aborted or preempted runs. The second line shows the priority, the run number and the quality, and on the right, under the result, the icon of the target type, as in the **Tasks** list, and the J2000 coordinates the run was given. For a task with orbital elements they change from run to run: in the pictures *6 Hebe* was at 10:33:41 +08:20:29 last night and is planned at 10:33:54 +08:23:49 tonight. The unsafe holds and the stops of the scheduler are listed too, with their reason in italics. The list follows the newest entry, like a log. **Double-Click** on a run opens its task in the editor.
 
-The field at the bottom left filters the history as you type. Text shows only the runs of the tasks whose name contains it, ignoring case, for example "jelly" shows the runs of "Jellyfish Nebula". A task ID shows every run of that task: "#15" or "#15." shows the runs of the task #15 (not of #150), and a run ID like "#15.1" shows only that run. The (✕) button clears the filter.
+The field above the list on the left filters the history as you type. Text shows only the runs of the tasks whose name contains it, ignoring case, for example "jelly" shows the runs of "Jellyfish Nebula". "#" with a number shows the runs whose ID starts with it: "#1" shows the runs of the tasks #1, #10 and #15, "#15." only the runs of the task #15, and "#15.1" its run #15.1, and #15.10 if there is one. The (✕) button clears the filter.
 
-**Clear history** starts a new history and resets the counters of the one-off tasks.
+The history is cleared with **Manage -> Clear history...** in the **Tasks** tab.
 
 ### Hooks Tab
 

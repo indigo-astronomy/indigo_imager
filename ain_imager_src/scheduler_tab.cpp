@@ -79,13 +79,13 @@ void ImagerWindow::create_scheduler_tab(QFrame *scheduler_frame) {
 	SchedulerOrbitSearch::setFilesConfig(QString("%1/%2").arg(config_path, ORBIT_FILES_FILENAME));
 	m_scheduler = new SchedulerWidget();
 	m_scheduler->setVisible(false);
-	m_scheduler->setTasksByState(conf.scheduler_tasks_by_state);
+	m_scheduler->setTasksOrder(conf.scheduler_tasks_order);
 	layout->addWidget(m_scheduler->controlPanel());
 
 	connect(m_scheduler, &SchedulerWidget::sendRequests, this, &ImagerWindow::on_scheduler_send_requests);
 	connect(m_scheduler, &SchedulerWidget::agentSelected, this, &ImagerWindow::on_scheduler_agent_selected);
-	connect(m_scheduler, &SchedulerWidget::tasksOrderChanged, this, [](bool by_state) {
-		conf.scheduler_tasks_by_state = by_state;
+	connect(m_scheduler, &SchedulerWidget::tasksOrderChanged, this, [](int order) {
+		conf.scheduler_tasks_order = (char)order;
 		write_conf();
 	});
 	connect(m_scheduler, &SchedulerWidget::logMessage, this, [this](const QString& message, bool alert) {
