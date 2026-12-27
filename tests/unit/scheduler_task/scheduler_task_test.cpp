@@ -20,6 +20,7 @@
 #include "SchedulerTaskForm.h"
 #include "SchedulerTaskEditor.h"
 #include "SchedulerAltitudeChart.h"
+#include "SchedulerProperty.h"
 #include "SchedulerOrbit.h"
 #include "SchedulerOrbitSearch.h"
 #include "SchedulerOrbitEditor.h"
@@ -1258,6 +1259,78 @@ static void testRunning() {
 	CHECK(!editor.isRunning() && apply->isEnabled(), "and editable again when the run ends");
 }
 
+/* the first and the last column with the color in the rows of the image, -1 without one */
+static QPair<int, int> columnsOf(const QImage& image, const QColor& color, int top, int bottom) {
+	QPair<int, int> columns(-1, -1);
+	for (int x = 0; x < image.width(); x++) {
+		for (int y = top; y < bottom; y++) {
+			if (image.pixel(x, y) != color.rgb()) continue;
+			if (columns.first < 0) columns.first = x;
+			columns.second = x;
+			break;
+		}
+	}
+	return columns;
+}
+
+/* The thick lines of the runs in the chart end where their bars below the time axis do and do not overlap */
+static void testChartRuns() {
+	SchedulerAltitudeChart chart;
+	QPalette palette;
+	palette.setColor(QPalette::Window, QColor(32, 32, 32));
+	palette.setColor(QPalette::Base, QColor(32, 32, 32));
+	palette.setColor(QPalette::WindowText, Qt::white);
+	chart.setPalette(palette);
+	chart.resize(500, 260);
+	chart.setSite(true, 42.7, 23.3);
+	// at noon: the next night without the line of the present time
+	chart.setNow(QDateTime(QDate(2026, 12, 27), QTime(11, 0), Qt::UTC).toSecsSinceEpoch());
+	qint64 start = QDateTime(QDate(2026, 12, 27), QTime(18, 7), Qt::UTC).toSecsSinceEpoch();
+	// three runs one after the other: a flat curve, a steep one, and one without a curve of its task
+	struct { const char *name; double ra, dec; int minutes, state; QColor color; } const runs[] = {
+		{ "Flat", 1.6, 15.8, 91, SCHEDULER_OK, STATE_OK_TEXT },
+		{ "Steep", 23.5, 20.0, 47, SCHEDULER_ALERT, STATE_ALERT_TEXT },
+		{ "Orbit", 4.77, 19.1, 73, SCHEDULER_BUSY, STATE_BUSY_TEXT } };
+	QList<SchedulerAltitudeChart::Target> targets;
+	QList<SchedulerAltitudeChart::Run> history;
+	for (const auto& one : runs) {
+		SchedulerAltitudeChart::Run run;
+		run.name = one.name;
+		run.start = start;
+		run.end = start += one.minutes * 60;
+		run.state = one.state;
+		run.hasTarget = true;
+		run.ownTarget = one.state == SCHEDULER_BUSY;
+		run.ra = one.ra;
+		run.dec = one.dec;
+		history.append(run);
+		if (run.ownTarget) continue;
+		SchedulerAltitudeChart::Target target;
+		target.name = one.name;
+		target.ra = one.ra;
+		target.dec = one.dec;
+		targets.append(target);
+	}
+	chart.setTargets(targets);
+	chart.setHistoryRuns(history);
+	for (const QString& selected : { QString(), QString("Flat"), QString("Steep"), QString("Orbit") }) {
+		chart.setHighlighted(selected.isEmpty() ? QStringList() : QStringList(selected));
+		QImage image = chart.grab().toImage().convertToFormat(QImage::Format_RGB32);
+		// the bars are the lowest rows with the color of the first run
+		int bars = image.height() - 1;
+		while (bars > 0 && columnsOf(image, runs[0].color, bars, bars + 1).first < 0) bars--;
+		int last = -1;
+		for (const auto& one : runs) {
+			QPair<int, int> bar = columnsOf(image, one.color, bars, bars + 1);
+			QPair<int, int> line = columnsOf(image, one.color, 0, bars - 10);
+			// the last column of a round end may be too pale for the color
+			CHECK(bar.first >= 0 && line.first >= bar.first && line.first <= bar.first + 1 && line.second <= bar.second && line.second >= bar.second - 1, "%s with '%s' selected: the line is at %d-%d, the bar at %d-%d", one.name, qPrintable(selected), line.first, line.second, bar.first, bar.second);
+			CHECK(last < 0 || bar.first == last + 1, "%s starts at %d, the run before ends at %d", one.name, bar.first, last);
+			last = bar.second;
+		}
+	}
+}
+
 int main(int argc, char *argv[]) {
 	qputenv("QT_QPA_PLATFORM", "offscreen");
 	QApplication app(argc, argv);
@@ -1278,6 +1351,7 @@ int main(int argc, char *argv[]) {
 	testHook();
 	testSky();
 	testRunning();
+	testChartRuns();
 	fprintf(stderr, "%d checks, %d failures\n", checks, failures);
 	return failures ? 1 : 0;
 }

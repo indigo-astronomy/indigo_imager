@@ -345,6 +345,14 @@ void SchedulerAltitudeChart::paintEvent(QPaintEvent *event) {
 		}
 	}
 
+	// the left and the right edge of a run in whole pixels, for its line and its bar alike: they are aligned and
+	// a run ends where the next one starts; a short run is still 2 pixels wide
+	auto run_edges = [&](const Run& run) {
+		int left = qRound(qMax(double(r.left()), x_of(run.start)));
+		int right = qRound(qMin(double(r.left() + r.width()), x_of(qMax(run.end, run.start + 60))));
+		return qMakePair(left, qMax(left + 2, right));
+	};
+
 	const qint64 sample = 300;
 	auto curve = [&](std::function<double(qint64)> altitude_at, qint64 from, qint64 to) {
 		QPainterPath path;
@@ -389,6 +397,19 @@ void SchedulerAltitudeChart::paintEvent(QPaintEvent *event) {
 		double ra = run.ra, dec = run.dec;
 		return [=](qint64 t) { return SchedulerSky::targetAltitude(ra, dec, t, m_latitude, m_longitude); };
 	};
+	// the thick line of a run: its round ends are inside its edges, not over the runs beside it
+	auto draw_run = [&](const Run& run, const std::function<double(qint64)>& altitude_at, const QColor& color, bool marked) {
+		QPair<int, int> edges = run_edges(run);
+		double width = marked ? 5.0 : 4.0;
+		// a run shorter than its round ends is a dot, cut at the edges
+		double inset = qMin(width, double(edges.second - edges.first)) / 2;
+		qint64 from = t_of(edges.first + inset), to = qMax(from + 1, t_of(edges.second - inset));
+		p.save();
+		p.setClipRect(QRect(edges.first, r.top() - 1, edges.second - edges.first, r.height() + 2), Qt::IntersectClip);
+		p.setPen(QPen(color, width, Qt::SolidLine, Qt::RoundCap));
+		p.drawPath(curve(altitude_at, from, to));
+		p.restore();
+	};
 	// the curves stay as long as the plot, the site and the night do
 	QString curves_key = QString("%1 %2 %3 %4 %5 %6 %7 %8").arg(r.left()).arg(r.top()).arg(r.width()).arg(r.height()).arg(m_latitude, 0, 'g', 12).arg(m_longitude, 0, 'g', 12).arg(window.first).arg(window.second);
 	// and as long as they are not many more than the targets, after the tasks of the night came and went
@@ -432,13 +453,11 @@ void SchedulerAltitudeChart::paintEvent(QPaintEvent *event) {
 		p.drawPath(cached.path);
 		for (const Run& run : m_history_runs) {
 			if (run.name != target->name || run.end < window.first || run.start > window.second) continue;
-			p.setPen(QPen(stateColor(run.state, color), marked ? 5.0 : 4.0, Qt::SolidLine, Qt::RoundCap));
-			p.drawPath(curve(run.hasTarget ? run_altitude(run) : std::function<double(qint64)>(altitude_at), qMax(run.start, window.first), qMin(run.end, window.second)));
+			draw_run(run, run.hasTarget ? run_altitude(run) : std::function<double(qint64)>(altitude_at), stateColor(run.state, color), marked);
 		}
 		for (const Run& run : m_runs) {
 			if (run.name != target->name || run.end < window.first || run.start > window.second) continue;
-			p.setPen(QPen(run_color, marked ? 5.0 : 4.0, Qt::SolidLine, Qt::RoundCap));
-			p.drawPath(curve(run.hasTarget ? run_altitude(run) : std::function<double(qint64)>(altitude_at), qMax(run.start, window.first), qMin(run.end, window.second)));
+			draw_run(run, run.hasTarget ? run_altitude(run) : std::function<double(qint64)>(altitude_at), run_color, marked);
 		}
 		// the name at the highest point
 		qint64 best = cached.best;
@@ -463,8 +482,7 @@ void SchedulerAltitudeChart::paintEvent(QPaintEvent *event) {
 			if (!marked && (m_task_states.value(run.name, SCHEDULER_IDLE) == SCHEDULER_BUSY) != busy) return;
 			qint64 from = qMax(run.start, window.first), to = qMin(run.end, window.second);
 			auto altitude_at = run_altitude(run);
-			p.setPen(QPen(color, marked ? 5.0 : 4.0, Qt::SolidLine, Qt::RoundCap));
-			p.drawPath(curve(altitude_at, from, to));
+			draw_run(run, altitude_at, color, marked);
 			if (!marked && !busy) return;
 			qint64 best = from;
 			double best_altitude = -90;
@@ -496,8 +514,8 @@ void SchedulerAltitudeChart::paintEvent(QPaintEvent *event) {
 	// of its result, a planned one in the color of its task
 	auto bar = [&](const Run& run, const QColor& color) {
 		if (run.end < window.first || run.start > window.second) return;
-		double x1 = qMax(double(r.left()), x_of(run.start)), x2 = qMin(double(r.right()), x_of(qMax(run.end, run.start + 60)));
-		p.fillRect(QRectF(x1, r.bottom() + 2, qMax(2.0, x2 - x1), 4), color);
+		QPair<int, int> edges = run_edges(run);
+		p.fillRect(QRect(edges.first, r.bottom() + 2, edges.second - edges.first, 4), color);
 	};
 	for (const Run& run : m_history_runs) {
 		bar(run, stateColor(run.state, other));
