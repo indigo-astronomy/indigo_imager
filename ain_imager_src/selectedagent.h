@@ -20,6 +20,7 @@
 #define _SELECTEDAGENT_H
 
 #include <string.h>
+#include <functional>
 #include <QComboBox>
 #include <QMutex>
 #include <QByteArray>
@@ -32,11 +33,11 @@
 class SelectedAgent {
 public:
 	// to be called before the tab connects its own slot to the combo box, the copy is then up to date in that slot
-	void follow(QComboBox *combo) {
+	// changed, if given, is called in the main thread with every new name, an empty one for no agent
+	void follow(QComboBox *combo, std::function<void(const QByteArray &)> changed = nullptr) {
+		m_changed = changed;
 		auto update = [this, combo]() {
-			QByteArray name = combo->currentData().toString().toUtf8();
-			QMutexLocker lock(&m_mutex);
-			m_name = name;
+			set(combo->currentData().toString().toUtf8());
 		};
 		QObject::connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), combo, update);
 		QObject::connect(combo, &QComboBox::currentTextChanged, combo, update);
@@ -47,9 +48,7 @@ public:
 	bool get(QComboBox *combo, char *selected_agent) {
 		if (!selected_agent || !combo) return false;
 		if (is_main_thread()) {
-			QByteArray name = combo->currentData().toString().toUtf8();
-			QMutexLocker lock(&m_mutex);
-			m_name = name;
+			set(combo->currentData().toString().toUtf8());
 		}
 		QMutexLocker lock(&m_mutex);
 		strncpy(selected_agent, m_name.constData(), INDIGO_NAME_SIZE - 1);
@@ -58,8 +57,18 @@ public:
 	}
 
 private:
+	void set(const QByteArray &name) {
+		{
+			QMutexLocker lock(&m_mutex);
+			if (m_name == name) return;
+			m_name = name;
+		}
+		if (m_changed) m_changed(name);
+	}
+
 	QMutex m_mutex;
 	QByteArray m_name;
+	std::function<void(const QByteArray &)> m_changed;
 };
 
 #endif /* _SELECTEDAGENT_H */

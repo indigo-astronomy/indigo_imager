@@ -126,6 +126,26 @@ void IndigoClient::image_received(const char* device) {
 	m_blob_pending.remove(device);
 }
 
+void IndigoClient::select_imager_agent(const QByteArray &name) {
+	QMutexLocker locker(&m_selected_mutex);
+	m_selected_imager = name;
+}
+
+void IndigoClient::select_guider_agent(const QByteArray &name) {
+	QMutexLocker locker(&m_selected_mutex);
+	m_selected_guider = name;
+}
+
+// Whether another agent is chosen in the tab of this imager or guider agent. Its images are neither
+// shown nor saved, see ImagerWindow::on_create_preview(), and their download would take the place of
+// the one of the chosen agent: a server connected under two addresses sends each image twice. While no
+// agent is chosen, as during a connection, no agent is turned down.
+bool IndigoClient::not_selected(const char* device) {
+	QMutexLocker locker(&m_selected_mutex);
+	const QByteArray &selected = !strncmp(device, "Guider Agent", 12) ? m_selected_guider : m_selected_imager;
+	return !selected.isEmpty() && strncmp(selected.constData(), device, INDIGO_NAME_SIZE - 1) != 0;
+}
+
 void IndigoClient::forget_upload_mode(const char* device) {
 	QMutexLocker locker(&m_exposing_mutex);
 	m_saved_remotely.remove(device);
@@ -248,7 +268,13 @@ static void handle_blob_property(indigo_property *property) {
 	IndigoClient &client = IndigoClient::instance();
 	static char error_message[] = "Error: Download is not fast enough, skipping frame.";
 	if (property->state == INDIGO_OK_STATE && property->perm != INDIGO_WO_PERM) {
-		if (!strncmp(property->device, "Imager Agent", 12)) {
+		if ((!strncmp(property->device, "Imager Agent", 12) || !strncmp(property->device, "Guider Agent", 12)) && client.not_selected(property->device)) {
+			// choosing the agent later asks for its properties, its last image is downloaded then
+			if (!strncmp(property->device, "Imager Agent", 12) && !strncmp(property->name, CCD_IMAGE_PROPERTY_NAME, INDIGO_NAME_SIZE)) {
+				client.image_received(property->device);
+			}
+			indigo_debug("BLOB: Skipping %s.%s, another agent is selected", property->device, property->name);
+		} else if (!strncmp(property->device, "Imager Agent", 12)) {
 			if (!strncmp(property->name, CCD_IMAGE_PROPERTY_NAME, INDIGO_NAME_SIZE) && (conf.preview_mode >= ALL_FINE_PREVIEWS)) {
 				client.image_received(property->device);
 			} else if (!strncmp(property->name, CCD_IMAGE_PROPERTY_NAME, INDIGO_NAME_SIZE)) {

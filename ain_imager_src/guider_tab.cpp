@@ -17,6 +17,7 @@
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "imagerwindow.h"
+#include "indigoclient.h"
 #include "propertycache.h"
 #include "conf.h"
 #include <balancebar.h>
@@ -39,7 +40,9 @@ void ImagerWindow::create_guider_tab(QFrame *guider_frame) {
 
 	int row = 0;
 	m_agent_guider_select = new QComboBox();
-	m_selected_guider_agent.follow(m_agent_guider_select);
+	m_selected_guider_agent.follow(m_agent_guider_select, [](const QByteArray &name) {
+		IndigoClient::instance().select_guider_agent(name);
+	});
 	guider_frame_layout->addWidget(m_agent_guider_select, row, 0, 1, 2);
 	connect(m_agent_guider_select, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &ImagerWindow::on_guider_agent_selected);
 

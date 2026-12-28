@@ -113,6 +113,31 @@ int main(int argc, char **argv) {
 	check(torn == 0, "a worker reads a whole name while the choice changes");
 	check(reads >= 1000, "the workers read many times");
 
+	// who asked to be told gets each new choice once, before the slots connected after follow() and the read of a worker
+	{
+		QComboBox followed;
+		SelectedAgent choice;
+		QList<QByteArray> told;
+		choice.follow(&followed, [&](const QByteArray &selected) { told << selected; });
+		check(told.isEmpty(), "nothing is told of an empty combo box");
+		int late = 0;
+		QObject::connect(&followed, QOverload<int>::of(&QComboBox::currentIndexChanged), [&]() {
+			if (told.isEmpty() || told.last() != followed.currentData().toString().toUtf8()) late++;
+		});
+		followed.addItem("a", "Imager Agent @ a");
+		followed.addItem("b", "Imager Agent @ b");
+		check(told == QList<QByteArray>({ "Imager Agent @ a" }), "the first agent is told, the second is not chosen");
+		read_in_main(choice, &followed);
+		check(told.size() == 1, "a read of the same choice tells nothing");
+		followed.setCurrentIndex(1);
+		check(told.last() == "Imager Agent @ b", "a new choice is told");
+		followed.removeItem(1);
+		check(told.last() == "Imager Agent @ a", "the choice left after a removed one too");
+		followed.clear();
+		check(told.last().isEmpty() && told.size() == 4, "and that there is no agent any more");
+		check(late == 0, "the slots connected later find it told");
+	}
+
 	bool outside = false;
 	for (const QString &error : stub_errors) outside |= error.contains("outside the main thread");
 	check(!outside, "nothing is logged as done outside the main thread");

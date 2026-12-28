@@ -22,6 +22,7 @@
 
 #include <QObject>
 #include <QHash>
+#include <QByteArray>
 #include <QAtomicInt>
 #include <QMutex>
 #include <indigo/indigo_bus.h>
@@ -208,6 +209,11 @@ public:
 	void image_received(const char* device);
 	void remove_is_exposing_entry(const char* device);
 
+	/* The agents chosen in the Capture and the Guide tab, an empty name for none, see not_selected(). */
+	void select_imager_agent(const QByteArray &name);
+	void select_guider_agent(const QByteArray &name);
+	bool not_selected(const char* device);
+
 	void start(const char *name);
 	void stop();
 	void update_save_blob(indigo_property *property);
@@ -246,6 +252,10 @@ private:
 	QHash<QString, bool> m_blob_pending;
 	QHash<QString, bool> m_saved_remotely;
 	QHash<QString, bool> m_frame_pending;
+
+	QMutex m_selected_mutex;
+	QByteArray m_selected_imager;
+	QByteArray m_selected_guider;
 };
 
 inline IndigoClient& IndigoClient::instance() {
