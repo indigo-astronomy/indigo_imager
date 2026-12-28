@@ -255,6 +255,15 @@ static void sched_dump() {
 	QTabWidget *pages = qobject_cast<QTabWidget *>(named("SchedulerEditorPages"));
 	QWidget *editor = named("SchedulerTaskEditor");
 	if (editor) out("SCHED EditorSteps " + step_states(editor));
+	// the buttons of the scheduler that are drawn in the color of a busy or a failed state
+	QWidget *control = named("SchedulerControl");
+	QStringList colored;
+	for (QPushButton *button : control ? control->findChildren<QPushButton *>() : QList<QPushButton *>()) {
+		QString color = button->grab().toImage().pixelColor(5, button->height() / 2).name();
+		if (color == "#343422" || color == "#323222") colored << bare(button->text()) + "=busy";
+		else if (color == "#342424" || color == "#322424") colored << bare(button->text()) + "=alert";
+	}
+	out("SCHED SchedulerButtons [" + colored.join(", ") + "]");
 	if (pages) {
 		QStringList tabs;
 		for (int i = 0; i < pages->count(); i++) tabs << QString("%1:%2").arg(pages->tabText(i)).arg(pages->isTabEnabled(i) ? "on" : "off");

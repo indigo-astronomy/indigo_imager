@@ -435,8 +435,9 @@ ain_do tab Scheduler
 ain_do sched_edit Test
 ain_do sched_page Scheduling
 check "the editor shows the steps of the stored task" sched_has "SCHED EditorSteps idle idle"
+check "no button is colored while the scheduler is stopped" wait_for 10 sched_has "SCHED SchedulerButtons []"
 ain_do sched_click Start
-check "the task runs" wait_for 30 sched_has "SCHED SchedulerNow Test"
+check "the task runs, Start is in the color of a busy state" wait_for 30 sched_has_all "SCHED SchedulerNow Test" "SCHED SchedulerButtons [Start=busy]"
 check "Now has the run, its times and the time left" wait_for 10 sched_match "^SCHED SchedulerNow Test #[0-9]+\\.1 [0-9]{2}:[0-9]{2} – [0-9]{2}:[0-9]{2} UTC, ([0-9]+m left|over by [0-9]+m)$"
 check "the task progress stays where it was" equals "$(task_status_y)" "$y_agent"
 check "the state of the agent says a task runs" wait_for 10 state_is "Running"
@@ -626,6 +627,8 @@ ain_do sched_click Submit
 check "and can not be sent" bash -c "grep -q '^DISABLED Submit' '$CASE_DIR/ain.out'"
 ain_do sched_click Pause
 check "Pause pauses the scheduler" wait_for 10 sched_has "SCHED SchedulerState Paused"
+check "Resume is in the color of a busy state during the pause" wait_for 10 sched_has "SCHED SchedulerButtons [Start=busy, Resume=busy]"
+ain_do shot "$CASE_DIR/buttons.png"
 check "through the standard pause of the agent" equals "$(item 'Scheduler Agent.AGENT_PAUSE_PROCESS' PAUSE_WAIT)" ON
 scripting_paused() {
 	equals "$(item 'Scripting Agent.AGENT_PAUSE_PROCESS' PAUSE_WAIT)" "$1"
@@ -637,16 +640,19 @@ sleep 4
 check "which stands still during the pause, as the agent leaves the pause out" progress_is "$paused_percent"
 ain_do sched_click Resume
 check "Resume resumes it" wait_for 10 state_is "Running"
+check "and Pause has its color back" wait_for 10 sched_has "SCHED SchedulerButtons [Start=busy]"
 check "and the agent and the Scripting Agent" wait_for 10 scripting_paused OFF
 check "the Task bar moves again after the resume" wait_for 10 progress_above "$paused_percent"
 check "the scheduler is not paused" equals "$(item 'Scheduler Agent.AGENT_PAUSE_PROCESS' PAUSE_WAIT)" OFF
 ain_do sched_click "Let the running task finish, then run the shutdown hook and stop"
 check "Stop waits for the running task" wait_for 10 sched_has "SCHED SchedulerState Stopping after the running task"
+check "only Stop gets the color of a busy state, not Abort" wait_for 10 sched_has "SCHED SchedulerButtons [Start=busy, Stop=busy]"
 check "through GRACEFUL_STOP of AGENT_ABORT_PROCESS" equals "$(item 'Scheduler Agent.AGENT_ABORT_PROCESS' GRACEFUL_STOP)" ON
 check "which is busy during the stop" equals "$(state_of 'Scheduler Agent.AGENT_ABORT_PROCESS')" BUSY
 check "the task still runs" sched_has "SCHED SchedulerNow Long"
 ain_do sched_click Start
 check "Start during the stop keeps the scheduler running" wait_for 10 state_is "Running"
+check "Stop has its color back" wait_for 10 sched_has "SCHED SchedulerButtons [Start=busy]"
 check "and ends the graceful stop" equals "$(item 'Scheduler Agent.AGENT_ABORT_PROCESS' GRACEFUL_STOP)" OFF
 ain_do answer Yes
 ain_do sched_click "Abort the running task at once, run the shutdown hook and stop"
@@ -1625,6 +1631,7 @@ ain_do sched_click "Abort task"
 check "Abort task works during the stop" wait_for 30 task_row Long "ABORTED \\|"
 check "and the scheduler stops normally" wait_for 30 state_is "Stopped"
 check "the graceful stop has ended" wait_for 10 abort_process_ok
+check "no button is colored after the stop" wait_for 10 sched_has "SCHED SchedulerButtons []"
 
 section "the history is cleared from the Manage menu"
 ain_do tab Tasks

@@ -1141,6 +1141,20 @@ QString SchedulerWidget::runningTask() const {
 
 // MARK: Control panel
 
+/* a button in the color of a property state, as the buttons of the other tabs; the state is kept, as the
+   panel is updated often and a style sheet is expensive to set */
+static void set_button_state(QPushButton *button, int state) {
+	QVariant shown = button->property("state");
+	if (shown.isValid() && shown.toInt() == state) return;
+	button->setProperty("state", state);
+	switch (state) {
+		case SCHEDULER_BUSY: set_busy(button); break;
+		case SCHEDULER_ALERT: set_alert(button); break;
+		default: set_ok(button); break;
+	}
+	button->setStyleSheet(button->styleSheet() + " * {min-width: 30px;}");
+}
+
 void SchedulerWidget::buildControlPanel() {
 	m_control_panel = new QWidget();
 	m_control_panel->setObjectName("SchedulerControl");
@@ -1172,7 +1186,7 @@ void SchedulerWidget::buildControlPanel() {
 	QHBoxLayout *buttons = new QHBoxLayout();
 	buttons->setContentsMargins(0, 0, 0, 0);
 	for (QPushButton *button : { m_start_button, m_pause_button, m_stop_button, m_abort_task_button, m_abort_button }) {
-		button->setStyleSheet("min-width: 30px");
+		set_button_state(button, SCHEDULER_OK);
 		buttons->addWidget(button);
 	}
 	connect(m_start_button, &QPushButton::clicked, this, [this]() {
@@ -2507,6 +2521,15 @@ void SchedulerWidget::updateState() {
 	m_pause_button->setText(paused ? "Resume" : "Pause");
 	m_pause_button->setIcon(QIcon(paused ? ":resource/play.png" : ":resource/pause.png"));
 	m_pause_button->setEnabled(connected && busy && !aborting && m_properties.contains(P_PAUSE_PROCESS));
+
+	// the colors of the states as in the other tabs; Stop, Abort task and Abort share AGENT_ABORT_PROCESS, the one
+	// under way is busy, and a refused request is shown on Abort
+	bool abort_task_busy = connected && abort_process.state == SCHEDULER_BUSY && m_aborting_task;
+	set_button_state(m_start_button, connected ? (busy ? SCHEDULER_BUSY : start_process.state) : SCHEDULER_OK);
+	set_button_state(m_pause_button, connected && paused ? SCHEDULER_BUSY : SCHEDULER_OK);
+	set_button_state(m_stop_button, connected && stopping ? SCHEDULER_BUSY : SCHEDULER_OK);
+	set_button_state(m_abort_task_button, abort_task_busy ? SCHEDULER_BUSY : SCHEDULER_OK);
+	set_button_state(m_abort_button, !connected ? SCHEDULER_OK : aborting ? SCHEDULER_BUSY : abort_process.state == SCHEDULER_ALERT ? SCHEDULER_ALERT : SCHEDULER_OK);
 	setEnabled(true);
 	for (int i = 0; i < m_tabs->count(); i++) {
 		if (m_tabs->widget(i) != m_tasks_stack) {

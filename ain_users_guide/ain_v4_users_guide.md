@@ -544,6 +544,8 @@ The buttons below the status control the scheduler:
 - **Abort task** aborts only the running task, and the scheduler goes on with the next one (asks for confirmation). The aborted task is not run again until it is reset or edited. It is available only while a task runs, not while a hook runs.
 - **Abort** aborts the running task at once, runs the shutdown hook and stops (asks for confirmation).
 
+The buttons have the colors described in [Widget Color Coding](#widget-color-coding): **Start** is **yellow** while the scheduler runs and **red** if it stopped with an error, **Resume** is **yellow** while the scheduler is paused, and **Stop**, **Abort task** and **Abort** are **yellow** until what they asked for is done. **Abort** is **red** if the agent refused the request.
+
 ##### Task Progress
 The status, the exposure, batch and task progress bars and the total exposure of the running task are shown in the same way as in the **Sequence** tab. The **Task** bar shows the elapsed part of the expected duration of the task. The progress of the last task stays visible until the next task starts.
 
