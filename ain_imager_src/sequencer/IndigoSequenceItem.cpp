@@ -344,6 +344,11 @@ void IndigoSequenceItem::addInputWidget(const QString &paramName, const ParamWid
 			}
 		}
 
+		if (m_taskMode && (paramWidget == LineEditSG_RA || paramWidget == LineEditSG_DEC)) {
+			// as wide as the longest coordinate, the page of the task editor is narrow for the steps with a link button
+			input->setFixedWidth(input->fontMetrics().horizontalAdvance("+00:00:00.00") + 18);
+		}
+
 		if (raIndex != -1 && decIndex != -1 && paramWidget == LineEditSG_DEC) {
 			QToolButton *selectObjectButton = new QToolButton(this);
 			selectObjectButton->setIcon(QIcon(":resource/find.png"));
@@ -384,22 +389,29 @@ void IndigoSequenceItem::addInputWidget(const QString &paramName, const ParamWid
 			m_selectObjectButton = selectObjectButton;
 
 			if (m_taskMode) {
-				addTargetButton("Use the @target of the task (scheduler_task.ra, scheduler_task.dec)");
+				addTargetButton();
 			}
 		}
 
 		// the button follows the last parameter
 		if (m_taskMode && type == SC_SET_OBJECT_MOTION && key == parameters.lastKey()) {
-			addTargetButton("Use the @motion of the task (scheduler_task.ra_rate, scheduler_task.dec_rate, scheduler_task.rate_unit)");
+			addTargetButton();
 		}
 	}
 }
 
-void IndigoSequenceItem::addTargetButton(const QString& tooltip) {
+void IndigoSequenceItem::addTargetButton() {
 	m_targetButton = new QToolButton(this);
-	m_targetButton->setText("Task");
+	m_targetButton->setObjectName("TaskLinkButton");
+	// a link in the grey of the magnifier while the step uses the values of the task, a dim one while it has its own;
+	// the button keeps the frame of the magnifier next to it, the style draws a checked one without
+	QIcon icon;
+	icon.addFile(":resource/link.png", QSize(), QIcon::Normal, QIcon::On);
+	icon.addFile(":resource/link-grey.png", QSize(), QIcon::Normal, QIcon::Off);
+	m_targetButton->setIcon(icon);
+	m_targetButton->setStyleSheet("QToolButton:checked { background-color: #282828; border: 1px solid #404040; } QToolButton:checked:hover { border: 1px solid #505050; }");
 	m_targetButton->setCheckable(true);
-	m_targetButton->setToolTip(tooltip);
+	updateTargetTooltip();
 	connect(m_targetButton, &QToolButton::clicked, this, [this](bool checked) {
 		if (!isEnabledState) {
 			m_targetButton->setChecked(m_targetBound);
@@ -408,6 +420,15 @@ void IndigoSequenceItem::addTargetButton(const QString& tooltip) {
 		setTargetBound(checked);
 	});
 	mainLayout->addWidget(m_targetButton);
+}
+
+// what a click does, as the tooltip of the magnifier
+void IndigoSequenceItem::updateTargetTooltip() {
+	if (type == SC_SET_OBJECT_MOTION) {
+		m_targetButton->setToolTip(m_targetBound ? "Enter own motion" : "Use task motion");
+	} else {
+		m_targetButton->setToolTip(m_targetBound ? "Enter own coordinates" : "Use task coordinates");
+	}
 }
 
 void IndigoSequenceItem::setTimeOfDay(bool timeOfDay) {
@@ -427,7 +448,7 @@ void IndigoSequenceItem::setTargetBound(bool bound) {
 		// a bound rate shows a text in place of its value, the unit is the one of the task
 		for (QWidget *widget : parameterWidgets) {
 			if (QDoubleSpinBox *spin = qobject_cast<QDoubleSpinBox*>(widget)) {
-				spin->setSpecialValueText(bound ? "task motion" : "");
+				spin->setSpecialValueText(bound ? "task" : "");
 				spin->setValue(bound ? spin->minimum() : 0);
 			} else if (QComboBox *unit = qobject_cast<QComboBox*>(widget)) {
 				if (bound) {
@@ -443,6 +464,7 @@ void IndigoSequenceItem::setTargetBound(bool bound) {
 	m_targetBound = bound;
 	if (m_targetButton) {
 		m_targetButton->setChecked(bound);
+		updateTargetTooltip();
 	}
 	updateTargetWidgets();
 }

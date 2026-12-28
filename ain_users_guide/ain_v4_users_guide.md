@@ -683,7 +683,7 @@ The **Orbit** field takes the elements in three forms:
 
 The dates are `YYYY-MM-DD.ddd` in TT, or a Julian date. Below the elements *Ain* shows what it reads from them, for example "perihelion form: q 0.7821 AU, e 0.9548, i 74.1°, epoch 2026-12-24". If the elements are invalid, it says why. If their epoch is more than 120 days away from today, an orange line warns that the target may be off position. To get current elements, open the elements editor with the pencil button and use **Find...**.
 
-Checking **Orbit** adds the slew or the precise goto to the position of the object and the **Set Object Motion** step after it, both with their **Task** button checked, so they use the position and the motion the scheduler computes for the run. Unchecking **Orbit** removes **Set Object Motion**:
+Checking **Orbit** adds the slew or the precise goto to the position of the object and the **Set Object Motion** step after it, both linked to the task, so they use the position and the motion the scheduler computes for the run. Unchecking **Orbit** removes **Set Object Motion**:
 
 ![](images_v4/scheduler_editor_orbit_steps.png)
 
@@ -713,7 +713,7 @@ Below them the editor shows what it reads from the elements or why they are inva
 #### Steps Page
 The steps of the task are edited the same way as a sequence in the **Sequence** tab (see [Sequences](#sequences)). The card at the top shows the task name and its scheduling; a **Double-Click** on it opens the **Scheduling** page.
 
-Steps with coordinates, such as **Slew** or **Precise Goto**, have a **Task** button. When it is checked, the step uses the target of the task. When the target is set on the **Scheduling** page, the first slew or precise goto is updated to use it, or one is added. The **Task** button of **Set Object Motion** makes the step use the **Motion** of the task, its rates and their unit, instead of its own, and is checked by default. Time based steps such as **Wait Until** have a **Date** button; in tasks it is unchecked by default, so that the step uses the time of day of any night.
+Steps with coordinates, such as **Slew** or **Precise Goto**, have a link button next to the magnifier. When it is on (the icon is bright), the step uses the target of the task and its fields show *task target*. When it is off (the icon is dim), the step uses its own coordinates. When the target is set on the **Scheduling** page, the first slew or precise goto is updated to use it, or one is added. The link button of **Set Object Motion** makes the step use the **Motion** of the task, its rates and their unit, instead of its own, and is on by default. Time based steps such as **Wait Until** have a **Date** button; in tasks it is unchecked by default, so that the step uses the time of day of any night.
 
 #### Extra Page
 

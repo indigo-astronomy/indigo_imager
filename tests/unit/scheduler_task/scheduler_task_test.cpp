@@ -41,6 +41,7 @@
 #include <QJsonObject>
 #include <QJsonDocument>
 #include <QToolButton>
+#include "QLineEditSG.h"
 
 static int failures = 0;
 static int checks = 0;
@@ -362,6 +363,25 @@ static void testBuild() {
 	go->setTargetBound(false);
 	go->setParameter(1, "00:42:44.3");
 	CHECK(qAbs(go->getParameter(1).toDouble() - 0.712306) < 1e-4, "sexagesimal RA: %f", go->getParameter(1).toDouble());
+
+	// the link button of the step does the same and shows it
+	QToolButton *link = go->findChild<QToolButton*>("TaskLinkButton");
+	CHECK(link && !link->isChecked(), "the link is off with own coordinates");
+	if (!link) return;
+	CHECK(link->toolTip() == "Use task coordinates", "its tooltip says what a click does: %s", u(link->toolTip()).constData());
+	link->click();
+	CHECK(go->isTargetBound() && link->isChecked(), "a click links the step to the target of the task");
+	CHECK(link->toolTip() == "Enter own coordinates", "and the tooltip changes: %s", u(link->toolTip()).constData());
+	CHECK(editor.taskText() == text, "the task is as built:\n%s", u(editor.taskText()).constData());
+	link->click();
+	CHECK(!go->isTargetBound() && !link->isChecked(), "and a second one releases it");
+	CHECK(!batch->findChild<QToolButton*>("TaskLinkButton"), "a step without a target has no link");
+
+	// the fields of the coordinates are narrow, the longest coordinate still fits
+	for (QLineEditSG *field : go->findChildren<QLineEditSG*>()) {
+		field->setText("+00:00:00.00");
+		CHECK(field->fontMetrics().horizontalAdvance(field->text()) + 8 <= field->width(), "a coordinate fits in %d pixels", field->width());
+	}
 }
 
 static QCheckBox *checkBox(QWidget *parent, const QString& text) {
@@ -508,7 +528,7 @@ static void testMotion() {
 	editor.loadTask(fixed, "A");
 	CHECK(ra->text().isEmpty() && dec->text().isEmpty(), "and cleared by the next task");
 
-	// the Task button of the step
+	// the link of the step to the motion of the task
 	editor.loadTask(comet, "C2025A1");
 	IndigoSequence *steps = editor.findChild<IndigoSequence*>();
 	IndigoSequenceItem *motion = nullptr;

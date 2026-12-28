@@ -141,7 +141,8 @@ private:
 	QToolButton *m_targetButton = nullptr;
 	QToolButton *m_selectObjectButton = nullptr;
 	void updateTargetWidgets();
-	void addTargetButton(const QString& tooltip);
+	void addTargetButton();
+	void updateTargetTooltip();
 
 	/* A date and time step (wait_until, break_at) can also take a time of day,
 	   which Sequencer.js resolves to its next occurrence, as a task that runs
