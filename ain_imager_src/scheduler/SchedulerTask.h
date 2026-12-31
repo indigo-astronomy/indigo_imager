@@ -71,6 +71,10 @@ bool scheduler_history_matches(const QString& filter, const QString& id, const Q
    "#15.1", only the task 15. */
 bool scheduler_task_matches(const QString& filter, const QString& id, const QString& name);
 
+/* Whether the project of a task or a run passes the filter "@2026B-017" of its list, ignoring case: the whole project when
+   exact, else its start, as it is typed. "@" alone passes those with a project. */
+bool scheduler_project_matches(const QString& filter, bool exact, const QString& project);
+
 /* The name of a copy of a task, as the INDIGO web UI names it: the name and " copy", the name cut
    so that it fits the 40 bytes of a task name. */
 QString scheduler_copy_name(const QString& name);

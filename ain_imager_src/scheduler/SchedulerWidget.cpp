@@ -21,6 +21,10 @@
 #include "SchedulerTask.h"
 #include "SchedulerTaskForm.h"
 #include "SchedulerAltitudeChart.h"
+#include "SchedulerAccounting.h"
+#include "SchedulerFilterField.h"
+#include "SchedulerLed.h"
+#include "SchedulerProjectsPage.h"
 #include "SexagesimalConverter.h"
 #include "widget_state.h"
 
@@ -142,26 +146,6 @@ static bool isTaskProperty(const QString& name) {
 	return ok;
 }
 
-static QIcon led(int state) {
-	// loaded once: a list of a thousand tasks has a light on every row
-	static const QIcon green(":resource/led-green.png"), orange(":resource/led-orange.png"), red(":resource/led-red.png"), grey(":resource/led-grey.png");
-	switch (state) {
-		case SCHEDULER_OK: return green;
-		case SCHEDULER_BUSY: return orange;
-		case SCHEDULER_ALERT: return red;
-		default: return grey;
-	}
-}
-
-static QString ledHtml(int state) {
-	switch (state) {
-		case SCHEDULER_OK: return "<img src=\":resource/led-green.png\">";
-		case SCHEDULER_BUSY: return "<img src=\":resource/led-orange.png\">";
-		case SCHEDULER_ALERT: return "<img src=\":resource/led-red.png\">";
-		default: return "<img src=\":resource/led-grey.png\">";
-	}
-}
-
 /* a page of the tabs as the pages of the other tabs of Ain: a styled panel with the default layout margins */
 static QFrame *makePage(QBoxLayout **layout) {
 	QFrame *page = new QFrame();
@@ -195,11 +179,12 @@ static void setComboItems(QComboBox *combo, const SchedulerProperty& property) {
 
 /* The columns of the text tables of the agent, see SCHEDULER_DATA_MODEL.md: the task list, and the
    rows of the night plan, the timeline and the history. The lists have these columns in this order,
-   they are found by name in the HEADER the agent sends, so columns it adds later are left out. */
-static const QStringList task_columns = { "ID", "NAME", "STATE", "FLAGS", "PRIORITY", "RUNS", "RETRIES", "DURATION", "NEXT", "LAST", "TARGET_TYPE", "REASON" };
-enum TaskColumn { T_ID, T_NAME, T_STATE, T_FLAGS, T_PRIORITY, T_RUNS, T_RETRIES, T_DURATION, T_NEXT, T_LAST, T_TARGET_TYPE, T_REASON };
-static const QStringList row_columns = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "TARGET_TYPE", "TARGET", "REASON" };
-enum RowColumn { R_NIGHT, R_START, R_END, R_ID, R_NAME, R_KIND, R_PRIORITY, R_STATE, R_REPEAT, R_QUALITY, R_TARGET_TYPE, R_TARGET, R_REASON };
+   they are found by name in the HEADER the agent sends, so columns it adds later are left out. PROJECT and
+   CHARGE are there while the project time accounting is on, else they are empty. */
+static const QStringList task_columns = { "ID", "NAME", "STATE", "FLAGS", "PRIORITY", "RUNS", "RETRIES", "DURATION", "NEXT", "LAST", "TARGET_TYPE", "PROJECT", "REASON" };
+enum TaskColumn { T_ID, T_NAME, T_STATE, T_FLAGS, T_PRIORITY, T_RUNS, T_RETRIES, T_DURATION, T_NEXT, T_LAST, T_TARGET_TYPE, T_PROJECT, T_REASON };
+static const QStringList row_columns = { "NIGHT", "START", "END", "ID", "NAME", "KIND", "PRIORITY", "STATE", "REPEAT", "QUALITY", "TARGET_TYPE", "TARGET", "PROJECT", "CHARGE", "REASON" };
+enum RowColumn { R_NIGHT, R_START, R_END, R_ID, R_NAME, R_KIND, R_PRIORITY, R_STATE, R_REPEAT, R_QUALITY, R_TARGET_TYPE, R_TARGET, R_PROJECT, R_CHARGE, R_REASON };
 
 /* the data of a row of a list besides its columns */
 enum SchedulerRole {
@@ -213,12 +198,32 @@ enum SchedulerRole {
 	ROLE_END = Qt::UserRole + 8	// and its end, 0 when it is not known
 };
 
-/* the title of a row of the night plan or the history: the task name, for an event that has no task
-   the hold of unsafe conditions or the scheduler stopped */
+/* the events, the rows of the history that are no run of a task, with their titles: the hold of unsafe conditions,
+   the scheduler stopped, and those of the project time accounting */
+static const QMap<QString, QString>& event_titles() {
+	static const QMap<QString, QString> titles = {
+		{ "hold", "Unsafe hold" }, { "stopped", "Stopped" },
+		{ "semester", "Semester" }, { "allocation", "Hours" }, { "adjust", "Adjustment" }, { "balance", "Balance" } };
+	return titles;
+}
+
+static bool is_event(const QStringList& row) {
+	return event_titles().contains(row.value(R_KIND));
+}
+
+/* the title of a row of the night plan or the history: the task name, for an event that has no task its own */
 static QString row_title(const QString& kind, const QString& name) {
-	if (kind == "hold") return "Unsafe hold";
-	if (kind == "stopped") return "Stopped";
-	return name;
+	return event_titles().value(kind, name);
+}
+
+/* the time charged to the project of a row of the history, "charged 1h30"; the time an adjustment gives back is
+   "refunded 0h45". Only a run that succeeded is charged. */
+static QString charge_text(const QString& kind, const QString& state, const QString& project, const QString& charge) {
+	if (charge.startsWith('-')) return "refunded " + charge.mid(1);
+	if (!charge.isEmpty()) return "charged " + (charge.startsWith('+') ? charge.mid(1) : charge);
+	// a running run is charged at its end
+	bool run = (kind == "task" || kind == "urgent") && state != "RUNNING" && state != "ACTIVE";
+	return run && !project.isEmpty() ? QString("not charged") : QString();
 }
 
 /* the TARGET_TYPE column as the task editor names it, a type of a later agent as it is */
@@ -309,8 +314,11 @@ static int task_light(const QStringList& row) {
 /* the flags of a task without the one its state already says, like "unplanned" of an UNPLANNED task */
 static QString task_flags(const QString& state, const QString& flags) {
 	static const QMap<QString, QString> said = { { "DISABLED", "disabled" }, { "ERROR", "script error" }, { "UNREACHABLE", "unreachable" }, { "HOOK", "hook" }, { "UNPLANNED", "unplanned" } };
+	// why the accounting defers a task is in its reason
+	static const QSet<QString> deferred = { "no project", "unknown project", "no semester", "no hours", "hours exhausted", "semester ends" };
 	QStringList shown;
 	for (const QString& flag : flags.split(',', Qt::SkipEmptyParts)) {
+		if (state == "DEFERRED" && deferred.contains(flag.trimmed())) continue;
 		if (flag.trimmed() != said.value(state)) shown.append(flag.trimmed());
 	}
 	return shown.join(", ");
@@ -756,7 +764,7 @@ private:
 			case TaskCard: {
 				// "1h30 estimate" says what it is; the flags, like "disabled" or "unplanned", last; the next start is in the time column
 				return { { "Priority", column(index, T_PRIORITY) }, { "runs", column(index, T_RUNS) }, { "retries left", column(index, T_RETRIES) },
-					{ "", column(index, T_DURATION) }, { "", task_flags(column(index, T_STATE), column(index, T_FLAGS)) } };
+					{ "", column(index, T_DURATION) }, { "project", column(index, T_PROJECT) }, { "", task_flags(column(index, T_STATE), column(index, T_FLAGS)) } };
 			}
 			case PlanCard:
 				// a run has the night bar in place of the reason line, its reason, like a meridian flip, is a detail;
@@ -766,7 +774,8 @@ private:
 			default:
 				// the priority, like "normal 50", "urgent" or "hook night end", the repeats done when it ran; the result is on
 				// the right; an event that ended has only its time and its reason
-				return { { "Priority", column(index, R_PRIORITY) }, { "run", column(index, R_REPEAT) }, { "quality", column(index, R_QUALITY) } };
+				return { { "Priority", column(index, R_PRIORITY) }, { "run", column(index, R_REPEAT) }, { "quality", column(index, R_QUALITY) },
+					{ "project", column(index, R_PROJECT) }, { "", charge_text(column(index, R_KIND), column(index, R_STATE), column(index, R_PROJECT), column(index, R_CHARGE)) } };
 		}
 	}
 
@@ -903,34 +912,6 @@ static QTreeWidget *makeList(const QStringList& columns, SchedulerCardDelegate::
 	return list;
 }
 
-/* the field that filters a list as the user types, with a button that clears it */
-static QLineEdit *makeFilterField(const QString& name) {
-	QLineEdit *field = new QLineEdit();
-	field->setObjectName(name);
-	field->setPlaceholderText("Filter by name or #ID");
-	field->setMinimumWidth(200);
-	// as the clear button of the steps of the sequence but smaller, inside the field on the right, while there is text
-	QToolButton *clear = new QToolButton(field);
-	clear->setObjectName(name + "Clear");
-	clear->setText(QString::fromUtf8("\u2715"));
-	clear->setFixedSize(16, 16);
-	clear->setCursor(Qt::ArrowCursor);
-	clear->setFocusPolicy(Qt::NoFocus);
-	clear->setStyleSheet("QToolButton { border: none; background-color: #303030; font-size: 9px; color: rgb(150, 150, 150); border-radius: 8px; }");
-	clear->setToolTip("Clear the filter");
-	clear->hide();
-	QHBoxLayout *layout = new QHBoxLayout(field);
-	layout->setContentsMargins(0, 0, 4, 0);
-	layout->addStretch();
-	layout->addWidget(clear);
-	field->setTextMargins(0, 0, 20, 0);
-	QObject::connect(clear, &QToolButton::clicked, field, &QLineEdit::clear);
-	QObject::connect(field, &QLineEdit::textChanged, clear, [clear](const QString& text) {
-		clear->setVisible(!text.isEmpty());
-	});
-	return field;
-}
-
 /* rebuilds a list from the rows of a text table, in the columns of the list, keeping the selected
    and the visible row; the rows of a task have its ID and name in these columns */
 static void fillList(QTreeWidget *list, const QList<QStringList>& rows, int idColumn, int nameColumn, int (*light)(const QStringList&), QString (*group)(const QStringList&) = nullptr) {
@@ -966,7 +947,7 @@ static void fillList(QTreeWidget *list, const QList<QStringList>& rows, int idCo
 		row->setData(0, ROLE_TASK, task_of(id));
 		row->setData(0, ROLE_NAME, columns.value(nameColumn));
 		row->setData(0, ROLE_LIGHT, state);
-		row->setIcon(0, led(state));
+		row->setIcon(0, scheduler_led(state));
 		// the card cuts long texts, the tooltip has every column with its title
 		QStringList tooltip;
 		for (int c = 0; c < row->columnCount(); c++) {
@@ -1006,6 +987,9 @@ static QStringList column_titles(const QStringList& columns) {
 
 SchedulerWidget::SchedulerWidget(QWidget *parent) : QWidget(parent) {
 	setObjectName("SchedulerView");
+	m_accounting = new SchedulerAccounting(this);
+	connect(m_accounting, &SchedulerAccounting::sendRequests, this, &SchedulerWidget::send);
+	connect(m_accounting, &SchedulerAccounting::changed, this, &SchedulerWidget::onAccountingChanged);
 	buildControlPanel();
 
 	QVBoxLayout *layout = new QVBoxLayout(this);
@@ -1039,6 +1023,11 @@ SchedulerWidget::SchedulerWidget(QWidget *parent) : QWidget(parent) {
 	m_tabs->addTab(m_plan_page, "Night plan");
 	m_history_page = buildHistoryPage();
 	m_tabs->addTab(m_history_page, "History");
+	// its tab is shown for an agent with the accounting
+	m_projects_page = new SchedulerProjectsPage(m_accounting, this);
+	m_projects_page->hide();
+	connect(m_projects_page, &SchedulerProjectsPage::showTasks, this, &SchedulerWidget::showProjectTasks);
+	connect(m_projects_page, &SchedulerProjectsPage::showHistory, this, &SchedulerWidget::showProjectHistory);
 	m_tabs->addTab(buildHooksPage(), "Hooks");
 	m_tabs->addTab(buildSettingsPage(), "Settings");
 	layout->addWidget(m_tabs);
@@ -1365,8 +1354,8 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	layout->addWidget(m_unsaved_bar);
 	// what the list shows and in which order, above it as in the history; the bar of the changes comes over it
 	QHBoxLayout *view = new QHBoxLayout();
-	m_tasks_filter = makeFilterField("SchedulerTasksFilter");
-	m_tasks_filter->setToolTip("Show only the tasks whose name contains this text, ignoring case,\nor by ID: \"#1\" shows the tasks whose ID starts with 1, as 1, 10 and 15, \"#1.\" only the task 1");
+	m_tasks_filter = new SchedulerFilterField("SchedulerTasksFilter", "Filter by name or #ID");
+	m_tasks_filter->setToolTip("Show only the tasks whose name contains this text, ignoring case,\nor by ID: \"#1\" shows the tasks whose ID starts with 1, as 1, 10 and 15, \"#1.\" only the task 1,\nor by project with the accounting on: \"@2026B-017\" shows the tasks of this project");
 	connect(m_tasks_filter, &QLineEdit::textChanged, this, [this]() {
 		filterTasks();
 		// the selected task stays in sight when the filter is cleared
@@ -1444,7 +1433,7 @@ QWidget *SchedulerWidget::buildTasksPage() {
 	m_tasks_order->addItem("Priority", ORDER_BY_PRIORITY);
 	m_tasks_order->addItem("Target type", ORDER_BY_TARGET);
 	m_tasks_order->setCurrentIndex(m_tasks_order->findData(m_tasks_order_by));
-	m_tasks_order->setToolTip("The order of the tasks: by task ID, as they were added,\nor by state: the running task, the planned tasks by their start, the unplanned ones,\nthe disabled, failing and unreachable ones, the hook tasks and the finished ones last,\nor by priority: urgent, high, normal, low and the hook tasks last, the higher level first in each group,\nor by target type: the tasks with coordinates, with orbital elements and without coordinates, by state in each group;\na click on the header of a group folds or unfolds it");
+	m_tasks_order->setToolTip("The order of the tasks: by task ID, as they were added,\nor by state: the running task, the planned tasks by their start, the unplanned ones,\nthe disabled, failing and unreachable ones, the hook tasks and the finished ones last,\nor by priority: urgent, high, normal, low and the hook tasks last, the higher level first in each group,\nor by target type: the tasks with coordinates, with orbital elements and without coordinates, by state in each group,\nor by project while the project time accounting is on, by state in each project;\na click on the header of a group folds or unfolds it");
 	order_label->setToolTip(m_tasks_order->toolTip());
 	connect(m_tasks_order, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
 		setTasksOrder(m_tasks_order->itemData(index).toInt());
@@ -1480,14 +1469,14 @@ QWidget *SchedulerWidget::buildHistoryPage() {
 	m_history->setObjectName("SchedulerHistory");
 	// a log: a selected run would do nothing, a double click opens its task without a selection
 	m_history->setSelectionMode(QAbstractItemView::NoSelection);
-	m_history->setToolTip("The finished runs and the unsafe holds and stops of the last nights, oldest first.\nDouble click a run to edit its task.");
+	m_history->setToolTip("The finished runs, the unsafe holds and stops, and the changes of the project time accounting of the last nights, oldest first.\nDouble click a run to edit its task.");
 	connect(m_history, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item) {
 		// the history has the task ID, also of a renamed task, and the name the task had when it ran
 		editTask(item->data(0, ROLE_TASK).toString(), item->data(0, ROLE_NAME).toString(), item->text(R_KIND) == "urgent");
 	});
 	QHBoxLayout *view = new QHBoxLayout();
-	m_history_filter = makeFilterField("SchedulerHistoryFilter");
-	m_history_filter->setToolTip("Show only the runs of the tasks whose name contains this text, ignoring case,\nor by ID: \"#1\" shows the runs of the tasks whose ID starts with 1, as 1, 10 and 15, \"#1.\" only those of the task 1");
+	m_history_filter = new SchedulerFilterField("SchedulerHistoryFilter", "Filter by name or #ID");
+	m_history_filter->setToolTip("Show only the runs of the tasks whose name contains this text, ignoring case,\nor by ID: \"#1\" shows the runs of the tasks whose ID starts with 1, as 1, 10 and 15, \"#1.\" only those of the task 1,\nor by project with the accounting on: \"@2026B-017\" shows the runs, the hours, the adjustments and the balances of this project");
 	connect(m_history_filter, &QLineEdit::textChanged, this, [this]() {
 		filterHistory();
 		m_history->scrollToBottom();
@@ -1822,7 +1811,58 @@ void SchedulerWidget::onAgentSelected(int index) {
 	emit agentSelected(selectedAgent());
 }
 
+/* the tab with the projects and the order by project come and go with the accounting of the agent */
+void SchedulerWidget::onAccountingChanged(const SchedulerAccountingChange& change) {
+	if (change.what & SchedulerAccountingChange::Mode) {
+		showProjectsTab();
+		showTasksOrder();
+		scheduleRefresh(REFRESH_TASKS);
+		const QString hint = m_accounting->isEnabled() ? "Filter by name, #ID or @project" : "Filter by name or #ID";
+		m_tasks_filter->setPlaceholderText(hint);
+		m_history_filter->setPlaceholderText(hint);
+	}
+	if (change.what & (SchedulerAccountingChange::Mode | SchedulerAccountingChange::List)) {
+		filterTasks();
+		filterHistory();
+	}
+}
+
+/* without an agent the tab stays as the other ones, so that a lost connection does not take away the page the user
+   reads */
+void SchedulerWidget::showProjectsTab() {
+	int at = m_tabs->indexOf(m_projects_page);
+	if (m_accounting->isAvailable() && at < 0) {
+		m_tabs->insertTab(m_tabs->indexOf(m_history_page), m_projects_page, "Projects");
+		m_projects_page->setEnabled(m_properties.contains(P_STATE));
+	} else if (!m_accounting->isAvailable() && at >= 0 && m_properties.contains(P_STATE)) {
+		m_tabs->removeTab(at);
+		m_projects_page->setParent(this);
+		m_projects_page->hide();
+	}
+}
+
+void SchedulerWidget::showProjectTasks(const QString& project) {
+	m_editor_origin = nullptr;
+	showTaskList();
+	m_tasks_filter->setText("@" + project);
+	m_tabs->setCurrentWidget(m_tasks_stack);
+}
+
+/* a project the agent does not know is offered to be added */
+void SchedulerWidget::showProject(const QString& project) {
+	m_tabs->setCurrentWidget(m_projects_page);
+	if (m_accounting->project(project)) m_projects_page->selectProject(project);
+	else m_projects_page->newProject(project);
+}
+
+void SchedulerWidget::showProjectHistory(const QString& project) {
+	m_history_filter->setText("@" + project);
+	m_tabs->setCurrentWidget(m_history_page);
+}
+
 void SchedulerWidget::clearAgent() {
+	m_accounting->setAgent(selectedAgent());
+	m_accounting->clear();
 	// the task of the editor was stored in the agent that is left
 	m_editor->forgetStoredTask();
 	m_properties.clear();
@@ -1855,6 +1895,10 @@ void SchedulerWidget::clearAgent() {
 
 void SchedulerWidget::noteMessage(const QString& device, const QString& property, const QString& message) {
 	if (device != selectedAgent() || message.isEmpty()) {
+		return;
+	}
+	if (SchedulerAccounting::handles(property)) {
+		m_accounting->noteMessage(property, message);
 		return;
 	}
 	if (!m_result_property.isEmpty() && property == m_result_property) {
@@ -1896,7 +1940,9 @@ void SchedulerWidget::updateProperty(const SchedulerProperty& property) {
 void SchedulerWidget::deleteProperty(const QString& device, const QString& property) {
 	// the properties of a device that goes away are deleted one by one, INFO only then
 	QString name = property == INFO_PROPERTY_NAME ? QString() : property;
-	if (device == selectedAgent()) {
+	if (device == selectedAgent() && SchedulerAccounting::handles(name)) {
+		m_accounting->remove(name);
+	} else if (device == selectedAgent()) {
 		// the task of the editor is deleted, or its agent is gone; a renamed task is defined
 		// again under its new name right after
 		if (name.isEmpty() || (isTaskProperty(name) && m_properties.value(name).label.compare(m_editor->serverName(), Qt::CaseInsensitive) == 0)) {
@@ -1907,6 +1953,7 @@ void SchedulerWidget::deleteProperty(const QString& device, const QString& prope
 			m_properties.clear();
 			m_aborting_task = false;
 			m_rows.clear();
+			m_accounting->clear();
 		} else {
 			m_properties.remove(name);
 			m_rows.remove(name);
@@ -1956,6 +2003,11 @@ static QList<QStringList> view_rows(const SchedulerProperty& property) {
 }
 
 void SchedulerWidget::handleProperty(const SchedulerProperty& property) {
+	// with many projects and semesters these are most of the properties, they are kept only once
+	if (SchedulerAccounting::handles(property.name)) {
+		m_accounting->update(property);
+		return;
+	}
 	m_properties[property.name] = property;
 	const QString& name = property.name;
 	if (name == P_TASKS || name == P_PLAN || name == P_HISTORY) {
@@ -1972,6 +2024,10 @@ void SchedulerWidget::handleProperty(const SchedulerProperty& property) {
 		updateTaskProgress();
 	} else if (name == P_STATE || name == P_CURRENT) {
 		updateState();
+		// another agent, without the accounting: it is known only when all its properties had the time to come
+		if (name == P_STATE && !m_accounting->isAvailable() && m_tabs->indexOf(m_projects_page) >= 0) {
+			QTimer::singleShot(2000, this, &SchedulerWidget::showProjectsTab);
+		}
 		updateEditorRunning();
 		updateTaskProgress();
 		scheduleRefresh(REFRESH_CHART);
@@ -2119,7 +2175,7 @@ void SchedulerWidget::updateChart() {
 	auto runs = [this, &task_targets](const char *property) {
 		QList<SchedulerAltitudeChart::Run> runs;
 		for (const QStringList& row : m_rows.value(property)) {
-			if (row[R_KIND] == "hold" || row[R_KIND] == "stopped") continue;
+			if (is_event(row)) continue;
 			SchedulerAltitudeChart::Run run;
 			run.name = row[R_NAME];
 			run.start = iso_time(row[R_START]);
@@ -2227,7 +2283,7 @@ void SchedulerWidget::selectionChanged(QTreeWidget *from) {
 }
 
 void SchedulerWidget::resetProgress() {
-	m_task_status->setText(ledHtml(SCHEDULER_IDLE) + " Idle");
+	m_task_status->setText(scheduler_led_html(SCHEDULER_IDLE) + " Idle");
 	setProgress(m_exposure_progress, 1, 0, "Exposure: Idle");
 	setProgress(m_batch_progress, 1, 0, "Batch: Idle");
 	setProgress(m_sequence_progress, 1, 0, "Task: Idle");
@@ -2248,7 +2304,7 @@ void SchedulerWidget::updateTaskProgress() {
 			m_exposure_running = false;
 			m_task_percent = 0;
 			resetProgress();
-			m_task_status->setText(ledHtml(SCHEDULER_BUSY) + " Starting");
+			m_task_status->setText(scheduler_led_html(SCHEDULER_BUSY) + " Starting");
 		} else if (!m_task_started) {
 			// the task ended before its sequence started
 			resetProgress();
@@ -2290,19 +2346,19 @@ void SchedulerWidget::updateTaskProgress() {
 				setProgress(m_exposure_progress, 1, 0, "Exposure: Idle");
 				setProgress(m_batch_progress, 1, 0, "Batch: Idle");
 			}
-			m_task_status->setText(ledHtml(SCHEDULER_BUSY) + " In progress");
+			m_task_status->setText(scheduler_led_html(SCHEDULER_BUSY) + " In progress");
 			setProgress(m_sequence_progress, 100, percent, "Task: %v% complete");
 			m_sequence_label->setText(QString("Total exposure: %1    (%2 remaining)").arg(hms(exposure_total)).arg(hms(exposure_total - exposure)));
 			break;
 		case SCHEDULER_OK:
 			m_task_finished = true;
-			m_task_status->setText(ledHtml(SCHEDULER_OK) + " Complete");
+			m_task_status->setText(scheduler_led_html(SCHEDULER_OK) + " Complete");
 			setProgress(m_sequence_progress, 100, 100, "Task: %v% complete");
 			m_sequence_label->setText("Total exposure: " + hms(exposure_total));
 			break;
 		case SCHEDULER_ALERT:
 			m_task_finished = true;
-			m_task_status->setText(ledHtml(SCHEDULER_ALERT) + " Failed");
+			m_task_status->setText(scheduler_led_html(SCHEDULER_ALERT) + " Failed");
 			setProgress(m_sequence_progress, 100, percent, "Task: Failed (%v% complete)");
 			m_sequence_label->setText("Total exposure: " + hms(exposure_total));
 			break;
@@ -2507,7 +2563,7 @@ void SchedulerWidget::updateState() {
 	} else {
 		text = scheduler_state.toHtmlEscaped();
 	}
-	m_state_label->setText(ledHtml(light) + " " + text);
+	m_state_label->setText(scheduler_led_html(light) + " " + text);
 
 	updateStatus(connected);
 
@@ -2542,23 +2598,24 @@ void SchedulerWidget::updateState() {
 }
 
 /* the group of a task when the list is ordered by state: what runs, what comes, what can not run tonight,
-   what is held back, the hook tasks, what is finished; an agent that gives QUEUED or WAITING has them with QUEUED */
+   what the project time accounting defers, what is held back, the hook tasks, what is finished; an agent that gives QUEUED or WAITING has them with QUEUED */
 static int task_group(const QString& state) {
 	static const QMap<QString, int> groups = {
 		{ "RUNNING", 0 },
 		{ "PLANNED", 1 }, { "RETRY", 1 }, { "REPEAT", 1 },
 		{ "QUEUED", 2 }, { "WAITING", 2 },
 		{ "UNPLANNED", 3 },
-		{ "DISABLED", 4 }, { "ERROR", 4 }, { "UNREACHABLE", 4 },
-		{ "HOOK", 5 },
-		{ "DONE", 6 }, { "FAILED", 6 }, { "EXPIRED", 6 }, { "ABORTED", 6 } };
+		{ "DEFERRED", 4 },
+		{ "DISABLED", 5 }, { "ERROR", 5 }, { "UNREACHABLE", 5 },
+		{ "HOOK", 6 },
+		{ "DONE", 7 }, { "FAILED", 7 }, { "EXPIRED", 7 }, { "ABORTED", 7 } };
 	return groups.value(state, 2);
 }
 
 /* the name of the group of a task when the list is ordered by state */
 static QString task_group_name(const QStringList& row) {
 	// the running task heads the planned ones in one group, as what goes on tonight
-	static const QStringList names = { "Running & planned", "Running & planned", "Queued", "Unplanned", "Held back", "Hooks", "Finished" };
+	static const QStringList names = { "Running & planned", "Running & planned", "Queued", "Unplanned", "Deferred by accounting", "Held back", "Hooks", "Finished" };
 	return names.value(task_group(row.value(T_STATE)));
 }
 
@@ -2628,15 +2685,46 @@ static QList<QStringList> tasks_by_priority(const QList<QStringList>& rows) {
 	return sorted;
 }
 
+/* the name of the group of a task when the list is ordered by project, the project itself */
+static QString project_group_name(const QStringList& row) {
+	return row.value(T_PROJECT).isEmpty() ? QString("No project") : row.value(T_PROJECT).toUpper();
+}
+
+/* the rows by project, the ones without a project last, in a project in the order by state */
+static QList<QStringList> tasks_by_project(const QList<QStringList>& rows) {
+	QList<QStringList> sorted = tasks_by_state(rows);
+	std::stable_sort(sorted.begin(), sorted.end(), [](const QStringList& a, const QStringList& b) {
+		const QString& project_a = a[T_PROJECT];
+		const QString& project_b = b[T_PROJECT];
+		if (project_a.isEmpty() != project_b.isEmpty()) return project_b.isEmpty();
+		return project_a.compare(project_b, Qt::CaseInsensitive) < 0;
+	});
+	return sorted;
+}
+
 void SchedulerWidget::setTasksOrder(int order) {
-	m_tasks_order_by = order == ORDER_BY_ID || order == ORDER_BY_TARGET || order == ORDER_BY_PRIORITY ? order : int(ORDER_BY_STATE);
-	if (m_tasks_order) m_tasks_order->setCurrentIndex(m_tasks_order->findData(m_tasks_order_by));
+	m_tasks_order_by = order == ORDER_BY_ID || order == ORDER_BY_TARGET || order == ORDER_BY_PRIORITY || order == ORDER_BY_PROJECT ? order : int(ORDER_BY_STATE);
+	showTasksOrder();
 	if (m_tasks) updateTasks();
+}
+
+/* the order in use is shown; the projects of the tasks are known only while the accounting is on, until then a
+   saved order by project is the one by state */
+void SchedulerWidget::showTasksOrder() {
+	if (!m_tasks_order) return;
+	const bool projects = m_accounting && m_accounting->isEnabled();
+	int at = m_tasks_order->findData(ORDER_BY_PROJECT);
+	if (projects && at < 0) m_tasks_order->addItem("Project", ORDER_BY_PROJECT);
+	else if (!projects && at >= 0) m_tasks_order->removeItem(at);
+	m_tasks_order->setCurrentIndex(m_tasks_order->findData(m_tasks_order_by == ORDER_BY_PROJECT && !projects ? int(ORDER_BY_STATE) : m_tasks_order_by));
 }
 
 void SchedulerWidget::updateTasks() {
 	const QList<QStringList> rows = m_rows.value(P_TASKS);
-	if (m_tasks_order_by == ORDER_BY_STATE) {
+	const bool projects = m_accounting->isEnabled();
+	if (projects && m_tasks_order_by == ORDER_BY_PROJECT) {
+		fillList(m_tasks, tasks_by_project(rows), T_ID, T_NAME, task_light, project_group_name);
+	} else if (m_tasks_order_by == ORDER_BY_STATE || m_tasks_order_by == ORDER_BY_PROJECT) {
 		fillList(m_tasks, tasks_by_state(rows), T_ID, T_NAME, task_light, task_group_name);
 	} else if (m_tasks_order_by == ORDER_BY_PRIORITY) {
 		fillList(m_tasks, tasks_by_priority(rows), T_ID, T_NAME, task_light, priority_group_name);
@@ -2649,6 +2737,12 @@ void SchedulerWidget::updateTasks() {
 	filterTasks();
 	updateTaskTimes();
 	updateHookChoices();
+	// the tasks an adjustment can bring back
+	QHash<QString, int> exhausted;
+	for (const QStringList& row : rows) {
+		if (row[T_STATE] == "DEFERRED" && row[T_FLAGS].contains("hours exhausted")) exhausted[SchedulerAccounting::key(row[T_PROJECT])]++;
+	}
+	m_accounting->setExhaustedTasks(exhausted);
 }
 
 /* hides the tasks that do not pass the filter and the headers of the groups without a match; the matches in
@@ -2660,6 +2754,7 @@ void SchedulerWidget::filterTasks() {
 	if (!filtered && !m_tasks->property("filtered").toBool()) return;
 	m_tasks->setProperty("filtered", filtered);
 	const QStringList folded = m_tasks->property("foldedGroups").toStringList();
+	const bool by_project = filter.trimmed().startsWith('@'), exact_project = by_project && isWholeProject(filter, m_tasks, T_PROJECT);
 	QTreeWidgetItem *header = nullptr;
 	bool fold = false;
 	int shown = 0, total = 0;
@@ -2679,7 +2774,7 @@ void SchedulerWidget::filterTasks() {
 			item->setData(0, ROLE_FOLDED, fold);
 			continue;
 		}
-		bool match = scheduler_task_matches(filter, item->text(T_ID), item->text(T_NAME));
+		bool match = by_project ? scheduler_project_matches(filter, exact_project, item->text(T_PROJECT)) : scheduler_task_matches(filter, item->text(T_ID), item->text(T_NAME));
 		total++;
 		if (match) shown++;
 		bool hide = fold || !match;
@@ -2765,12 +2860,24 @@ void SchedulerWidget::clearHistory() {
 	}
 }
 
+/* "@P1" is the project P1 when there is one, in the accounting or in the list, else the start of the project */
+bool SchedulerWidget::isWholeProject(const QString& filter, QTreeWidget *list, int column) const {
+	const QString project = filter.trimmed().mid(1);
+	if (m_accounting->project(project)) return true;
+	for (int i = 0; i < list->topLevelItemCount(); i++) {
+		if (!project.isEmpty() && list->topLevelItem(i)->text(column).compare(project, Qt::CaseInsensitive) == 0) return true;
+	}
+	return false;
+}
+
 /* hides the rows of the history that do not pass the filter; a selected run hidden by it is no longer selected */
 void SchedulerWidget::filterHistory() {
 	QString filter = m_history_filter ? m_history_filter->text() : QString();
+	const bool by_project = filter.trimmed().startsWith('@'), exact_project = by_project && isWholeProject(filter, m_history, R_PROJECT);
 	for (int i = 0; i < m_history->topLevelItemCount(); i++) {
 		QTreeWidgetItem *item = m_history->topLevelItem(i);
-		bool hide = !scheduler_history_matches(filter, item->text(R_ID), row_title(item->text(R_KIND), item->text(R_NAME)));
+		bool hide = by_project ? !scheduler_project_matches(filter, exact_project, item->text(R_PROJECT)) :
+			!scheduler_history_matches(filter, item->text(R_ID), row_title(item->text(R_KIND), item->text(R_NAME)));
 		if (hide && item == m_history->currentItem()) {
 			m_history->setCurrentItem(nullptr);
 			m_history->clearSelection();
@@ -3154,6 +3261,21 @@ void SchedulerWidget::onTasksContextMenu(const QPoint& pos) {
 	bool running = task_of(current_run(m_properties.value(P_CURRENT).text(AGENT_SCHEDULER_CURRENT_CURRENT_ITEM_NAME)).first) == id;
 	if (running && m_properties.value(P_ABORT_PROCESS).item(AGENT_SCHEDULER_ABORT_TASK_ITEM_NAME)) {
 		menu.addAction("Abort", this, [this]() { abortTask(); })->setEnabled(canAbortTask());
+	}
+	const QString project = item->text(T_PROJECT);
+	if (!project.isEmpty() && m_accounting->isEnabled()) {
+		menu.addSeparator();
+		if (!m_accounting->project(project)) {
+			menu.addAction(QString("Add project %1...").arg(project), this, [this, project]() { showProject(project); });
+		} else {
+			if (item->text(T_STATE) == "DEFERRED" && m_accounting->currentSemester()) {
+				menu.addAction(QString("Give hours to %1...").arg(project), this, [this, project]() {
+					showProject(project);
+					m_projects_page->giveHours(project);
+				});
+			}
+			menu.addAction(QString("Show project %1").arg(project), this, [this, project]() { showProject(project); });
+		}
 	}
 	menu.addSeparator();
 	QMenu *hooks = menu.addMenu("Use as hook");

@@ -462,7 +462,7 @@ check "the scheduler stops by itself" wait_for 15 sched_has "SCHED SchedulerStat
 check "the panel still shows the end of the last task" sched_has "SCHED SchedulerTaskStatus Complete"
 
 section "the editor takes the place of the task list"
-check "the tabs are the lists and the setup, the editor is not one of them" sched_has "SCHED TabNames Tasks, Night plan, History, Hooks, Settings"
+check "the tabs are the lists and the setup, the editor is not one of them" sched_has "SCHED TabNames Tasks, Night plan, Projects, History, Hooks, Settings"
 check "the Tasks tab shows the list" sched_has_all "SCHED TasksView list" "SCHED UnsavedBar hidden"
 ain_do sched_edit Test
 check "a double click on a task opens the editor in its place" sched_has_all "SCHED TasksView editor" "SCHED CurrentTab Tasks" "SCHED EditorBack Tasks | Back to Tasks, the editor keeps the task"
@@ -945,7 +945,7 @@ check "it is shown in the visual editor" sched_has "SCHED EditorMode visual"
 ain_do sched_click Submit
 check "the scheduler accepts it" wait_for 10 added Park
 check "the task list shows it as a hook" wait_for 10 task_row Park "HOOK \\| hook \\| hook"
-check "its empty columns are empty, not '-'" sched_match '^SCHED SchedulerTasks #[0-9]+ \| Park \| HOOK \| hook \| hook[a-z ]* \|  \|  \| [^|]+ \|  \|  \|  \| $'
+check "its empty columns are empty, not '-'" sched_match '^SCHED SchedulerTasks #[0-9]+ \| Park \| HOOK \| hook \| hook[a-z ]* \|  \|  \| [^|]+ \|  \|  \|  \|  \| $'
 ain_do tab Tasks
 ain_do answer Yes
 ain_do sched_select Park
@@ -991,7 +991,7 @@ grouped_by_type() {	# every task is in the group of its type and the groups are 
 }
 check "it shows the target of the task, the selected task over the others" wait_for 10 sched_has_all "| targets M31 |" "| highlighted M31"
 check "and its run in the night plan" wait_for 10 sched_has "| runs M31 |"
-check "the task list has its target type" sched_match '^SCHED SchedulerTasks #[0-9]+ \| M31 \| .* \| radec \| [^|]*$'
+check "the task list has its target type" sched_match '^SCHED SchedulerTasks #[0-9]+ \| M31 \| .* \| radec \|  \| [^|]*$'
 check "so does its run, before its coordinates" sched_match '^SCHED SchedulerPlan .* \| M31 \| .* \| radec \| 00:42:44 \+85:00:00 \|'
 check "the tooltip of the task says it as the task editor" tip_has SchedulerTasks M31 "<b>Target type:</b> coordinates"
 check "and that of its run" tip_has SchedulerPlan M31 "<b>Target type:</b> coordinates"
@@ -1027,7 +1027,7 @@ check "the hook task is deleted" wait_for 10 task_lacks Park
 ain_do sched_click New
 ain_do sched_open "$CASE_DIR/south.task"
 ain_do sched_click Submit
-check "a task whose target never rises is stored as unreachable, its card has the reason" wait_for 10 task_row South "UNREACHABLE \\| unreachable \\| normal 50 \\| 0/1 \\| 0 \\| 0h01 estimated \\|  \\|  \\| radec \\| never rises above the horizon$"
+check "a task whose target never rises is stored as unreachable, its card has the reason" wait_for 10 task_row South "UNREACHABLE \\| unreachable \\| normal 50 \\| 0/1 \\| 0 \\| 0h01 estimated \\|  \\|  \\| radec \\|  \\| never rises above the horizon$"
 check "the chart does not show it" sched_has "| targets M31 |"
 ain_do tab Tasks
 ain_do sched_select M31
@@ -1141,7 +1141,7 @@ check "with its elements" form_has orbit "FORM orbit Orbit on enabled | a 1000 e
 ain_do sched_click Submit
 check "an @orbit task is stored" wait_for 10 task_row Orbit "PLANNED \\|"
 check "it has no curve of the task, its run is drawn at the position of the orbit the agent gives for the run" wait_for 10 sched_has_all "| targets  |" "| runs Orbit |" "| positions Orbit:run"
-check "its target type is the orbit" sched_match '^SCHED SchedulerTasks #[0-9]+ \| Orbit \| .* \| orbit \| [^|]*$'
+check "its target type is the orbit" sched_match '^SCHED SchedulerTasks #[0-9]+ \| Orbit \| .* \| orbit \|  \| [^|]*$'
 check "also of its run" sched_match '^SCHED SchedulerPlan .* \| Orbit \| .* \| orbit \| [0-9:]+ [+][0-9:]+ \|'
 check "the tooltips say it as the task editor" tip_has SchedulerTasks Orbit "<b>Target type:</b> orbital elements"
 check "of the run too" tip_has SchedulerPlan Orbit "<b>Target type:</b> orbital elements"

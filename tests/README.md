@@ -11,6 +11,7 @@ make test-quick         # no indexes needed, about 4 minutes
 make test               # everything, about 17 minutes
 make test CASES="menu_switch 80"
 make test-unit          # unit tests, no server and no display, a few seconds
+make test-memory        # the memory of the project time accounting, about 3 minutes
 make coverage           # the cases and the unit tests with coverage builds, see COVERAGE.md
 ./run_tests.sh -l       # list the cases
 ```
@@ -50,8 +51,10 @@ run, which also happens if a real session solves at the same time.
 | `80_meridian_flip` | flip with Use Solver during a batch on both agents | indexes |
 | `90_flip_failure` | a failed flip sets the sequence state to Alert only during a sequence | 421x indexes |
 | `85_scheduler` | Scheduler tab: the state of the scheduler as the agent gives it, also waiting for a task, tasks added from the editor, the line where a step picked from the context menu lands, as in the Sequence tab, rejected uploads, text mode, a run, Reset of one task from the button and the context menu, Reset all next to a running task, Abort task from the button and the context menu with the scheduler going on, Delete all keeping the hook tasks and refused while the scheduler runs, the restore defaults hook from the Hooks tab and the context menu, refused when it captures, and `@defaults no`, edits, the base subfolder and the folder of a task on the server (Scheduler Agent) | |
+| `86_scheduler_accounting` | Projects tab with the project time accounting of the Scheduler Agent: semesters and projects from their dialogs, also refused ones, hours typed in both tables, the order, the filter and the totals, the tasks the accounting defers and the ways from a task to its project and back, a run charged to its project, an adjustment, hours the agent refuses to clear, hours copied to the next semester, another client that changes the same project, the agent going away with the window open | |
 | `87_scheduler_mode` | Load Scheduler Agent in Settings: it loads the agent on the connected servers and at the connection and never unloads it; the Scheduler tab is shown while the agent is loaded, also by another client | |
 | `88_scheduler_agents` | the agents AIN loads at the connection with the Scheduler Agent and either solver agent, also on a server started with drivers on its command line; switching the solver agent keeps the scheduler loaded and selected, also while it runs a task; the relations AIN sets between the imager, guider, mount and solver agents, after a switch and for a running scheduler task | |
+| `89_scheduler_memory` | the memory of AIN with 256 projects with hours in 64 semesters, the limits of the agent: the heap in use does not grow while the hours change, the window and the dialogs open and close, and the agent goes and comes | |
 | `95_platesolver_save_wcs` | Save WCS of `ain_platesolver` writes a .wcs file matching the WCS in the image header, also for a mirrored copy; replacing the file and a failed save | image, solver indexes |
 
 A case without what it needs is skipped, not failed. `95_platesolver_save_wcs` needs `AIN_TEST_IMAGE` with
@@ -76,11 +79,18 @@ and the CPU time of AIN after each step. `stress/sample.sh` samples the main thr
   file. Only `QFileDialog::getOpenFileName` is replaced, as file dialogs can not be answered headless.
   The Focus, Guide and Telescope tabs are driven by the object names of their widgets: `widget` reports what a widget
   shows, `pick`, `press` (`press_later` for a button that opens a dialog), `toggle`, `type`, `enter`, `select`, `hold` and `release` act on it as the user does. `quit` exits AIN as its menu does, `worker` runs a task of a given length in its pool of workers.
-  The helpers for them are in `lib/common.sh`.
+  The tables of the Projects tab are driven by `table`, `table_select`, `table_edit`, `table_type`, `table_tip` and
+  `table_sort`; `heap` reports the memory in use. The helpers for them are in `lib/common.sh`.
 - `harness/conf_offset.cpp` reports where the saved choice is in the config file.
 - `unit/scheduler_task/` checks the scheduler task editor: the header form and the visual editor keep every
   example task of `INDIGO_SCHEDULER_GUIDE.md` unchanged, a task with `set_subdirectory()` too, a task they can not
   show is kept as text.
+- `unit/scheduler_accounting/` checks the project time accounting: how hours are read and written, the data and the
+  requests of the accounting, and each widget by itself, the table with its order, filter, selection and cell editor, the
+  usage bar, the value tile, the semester strip, the filter field, the dialogs, the buttons, the Projects tab, the window with the
+  hours and the deferred tasks in the scheduler view, all against a fake agent (`fake_agent.cpp`) that answers as the
+  Scheduler Agent does. With `memory` it measures how the heap grows at the limits of the agent, with `shots DIR` it
+  draws the widgets.
 - `unit/image_pipeline/` checks the image code of `common_src` on images it makes in memory: loading FITS, XISF
   (plain and compressed with zlib and LZ4, with and without byte shuffling), INDIGO RAW, JPEG, PNG, TIFF and a DNG
   through LibRaw, files that are refused, debayering of each pattern up to the corners, the stretch and its
@@ -102,6 +112,7 @@ and the CPU time of AIN after each step. `stress/sample.sh` samples the main thr
 - `unit/shared_buffers_test.sh` checks that no function of `ain_imager_src` has a static char buffer, which the
   workers running the function at once would share.
 - `fake/fake_indigo_server.py` produces the failures a real server can not be made to produce.
+- `fake/fill_accounting.py` fills the project time accounting of the Scheduler Agent.
 - `fake/send_script.py` runs a script in the Scripting Agent.
 
 ## What this does not cover

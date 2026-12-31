@@ -5,6 +5,7 @@
 //   AIN_OUT	everything the commands report
 
 #include <QtWidgets>
+#include <malloc.h>
 
 static QString cmd_path;
 static QString out_path;
@@ -367,6 +368,12 @@ static void sched_dump() {
 	QWidget *manage = named("SchedulerManage");
 	out(QString("SCHED Manage %1").arg(manage ? (manage->isEnabled() ? "on" : "off") : "?"));
 	out("SCHED_END");
+}
+
+static QTableView *named_table(const QString &name) {
+	QTableView *table = qobject_cast<QTableView *>(named(name));
+	if (!table) out("ERROR no table " + name);
+	return table;
 }
 
 static QWidget *open_popup() {
@@ -1111,9 +1118,115 @@ static void run(const QString &line) {
 			spin->setValue(value.toDouble());
 		} else if (QSpinBox *spin = qobject_cast<QSpinBox *>(widget)) {
 			spin->setValue(value.toInt());
+		} else if (QDateTimeEdit *time = qobject_cast<QDateTimeEdit *>(widget)) {
+			// a time in ISO format, 2027-02-01T00:00:00Z
+			time->setDateTime(QDateTime::fromString(value, Qt::ISODate));
 		} else {
 			out("ERROR no field " + arg);
 		}
+	} else if (cmd == "table") {
+		// table NAME: TABLE NAME then the titles of the columns, the rows as shown, "[refused]" and "[sent]" after a
+		// value typed in a cell, the selected row and the row the cell editor is in
+		QTableView *table = named_table(arg);
+		if (!table) return;
+		QAbstractItemModel *model = table->model();
+		auto print = [&arg](const QString &text) { out(QString("TABLE %1 %2").arg(arg, text)); };
+		QStringList titles;
+		for (int c = 0; c < model->columnCount(); c++) titles << model->headerData(c, Qt::Horizontal).toString().replace('\n', ", ");
+		print("columns " + titles.join(" | "));
+		for (int r = 0; r < model->rowCount(); r++) {
+			QStringList cells;
+			for (int c = 0; c < model->columnCount(); c++) {
+				// EditStateRole of SchedulerTableModel
+				int state = model->index(r, c).data(Qt::UserRole + 3).toInt();
+				cells << model->index(r, c).data().toString() + (state == 2 ? "[refused]" : state == 1 ? "[sent]" : "");
+			}
+			print("row " + cells.join(" | "));
+		}
+		QModelIndexList selected = table->selectionModel()->selectedRows();
+		print("selected " + (selected.isEmpty() ? QString("none") : selected.first().data().toString()));
+		QLineEdit *edit = table->findChild<QLineEdit *>("SchedulerTableEditor");
+		print("editor " + (edit && edit->isVisible() ? table->indexAt(edit->pos()).sibling(table->indexAt(edit->pos()).row(), 0).data().toString() : QString("none")));
+		out("TABLE_END");
+	} else if (cmd == "table_select" || cmd == "table_edit" || cmd == "table_type" || cmd == "table_tip") {
+		// table_select NAME ROW: a click on the row with this text in its first column
+		// table_edit NAME ROW COLUMN [VALUE]: a value typed in the cell, nothing clears it, and Enter; the column by the
+		// first line of its title. table_type is the same without Enter. table_tip: TABLE_TIP and the tooltip of the cell
+		QTableView *table = named_table(arg.section(' ', 0, 0));
+		if (!table) return;
+		QAbstractItemModel *model = table->model();
+		int row = -1, column = cmd == "table_select" ? 0 : -1;
+		for (int r = 0; r < model->rowCount(); r++) if (model->index(r, 0).data().toString() == arg.section(' ', 1, 1)) row = r;
+		for (int c = 0; c < model->columnCount(); c++) {
+			if (cmd != "table_select" && model->headerData(c, Qt::Horizontal).toString().section('\n', 0, 0) == arg.section(' ', 2, 2)) column = c;
+		}
+		QModelIndex index = model->index(row, column);
+		if (!index.isValid()) {
+			out("ERROR no cell " + arg);
+			return;
+		}
+		if (cmd == "table_tip") {
+			out("TABLE_TIP " + index.data(Qt::ToolTipRole).toString().replace('\n', ' '));
+			return;
+		}
+		table->scrollTo(index);
+		if (cmd == "table_select") {
+			QPoint at = table->visualRect(index).center();
+			for (QEvent::Type type : { QEvent::MouseButtonPress, QEvent::MouseButtonRelease }) {
+				QMouseEvent event(type, at, table->viewport()->mapToGlobal(at), Qt::LeftButton, type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+				QApplication::sendEvent(table->viewport(), &event);
+			}
+			return;
+		}
+		// no click here: one on the selected cell makes Qt wait for a double click before it edits
+		table->setCurrentIndex(index);
+		if (!(index.flags() & Qt::ItemIsEditable)) {
+			out("DISABLED " + arg);
+			return;
+		}
+		table->edit(index);
+		QLineEdit *edit = table->findChild<QLineEdit *>("SchedulerTableEditor");
+		if (!edit) {
+			out("ERROR no editor " + arg);
+			return;
+		}
+		edit->selectAll();
+		if (arg.section(' ', 3).isEmpty()) edit->del();
+		else edit->insert(arg.section(' ', 3));
+		if (cmd == "table_type") return;
+		QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+		QApplication::sendEvent(edit, &enter);
+	} else if (cmd == "table_sort") {
+		// table_sort NAME COLUMN: a click on the title of a column
+		QTableView *table = named_table(arg.section(' ', 0, 0));
+		for (int c = 0; table && c < table->model()->columnCount(); c++) {
+			if (table->model()->headerData(c, Qt::Horizontal).toString().section('\n', 0, 0) != arg.section(' ', 1)) continue;
+			QHeaderView *header = table->horizontalHeader();
+			QPoint at(header->sectionViewportPosition(c) + header->sectionSize(c) / 2, header->height() / 2);
+			for (QEvent::Type type : { QEvent::MouseButtonPress, QEvent::MouseButtonRelease }) {
+				QMouseEvent event(type, at, header->viewport()->mapToGlobal(at), Qt::LeftButton, type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+				QApplication::sendEvent(header->viewport(), &event);
+			}
+			return;
+		}
+		out("ERROR no column " + arg);
+	} else if (cmd == "popup_items") {
+		// popup_items: POPUP_ITEMS and the items of the open menu
+		QMenu *menu = qobject_cast<QMenu *>(open_popup());
+		QStringList items;
+		for (QAction *action : menu ? menu->actions() : QList<QAction *>()) if (!action->isSeparator()) items << bare(action->text());
+		out("POPUP_ITEMS " + items.join(" | "));
+	} else if (cmd == "heap") {
+		// heap: HEAP and the KB of the heap in use, after the deleted objects are gone and without the pictures Qt caches
+		QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+		QPixmapCache::clear();
+#if __GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33)
+		struct mallinfo2 info = mallinfo2();
+		out(QString("HEAP %1").arg((info.uordblks + info.hblkhd) / 1024));
+#else
+		struct mallinfo info = mallinfo();
+		out(QString("HEAP %1").arg(((unsigned)info.uordblks + (unsigned)info.hblkhd) / 1024));
+#endif
 	} else if (cmd == "checkbox") {
 		// checkbox on|off TEXT: a check box, clicked by the user when it is not in that state yet
 		bool on = arg.section(' ', 0, 0) == "on";

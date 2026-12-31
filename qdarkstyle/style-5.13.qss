@@ -845,6 +845,15 @@ QCalendarWidget {
     border-radius: 4px;
 }
 
+/* the arrows of the other widgets in place of the coloured ones of Qt */
+QCalendarWidget QToolButton#qt_calendar_prevmonth {
+    qproperty-icon: url(:/qss_icons/rc/left_arrow.png);
+}
+
+QCalendarWidget QToolButton#qt_calendar_nextmonth {
+    qproperty-icon: url(:/qss_icons/rc/right_arrow.png);
+}
+
 QCalendarWidget:disabled {
     background-color: #202020;
     color: #787878;
@@ -1942,7 +1951,7 @@ QDateEdit:on {
     selection-background-color: #515151;
 }
 
-QDateEdit::drop-down {
+QDateTimeEdit::drop-down {
     subcontrol-origin: padding;
     subcontrol-position: top right;
     width: 20px;
@@ -1950,13 +1959,12 @@ QDateEdit::drop-down {
     border-bottom-right-radius: 3px;
 }
 
-QDateEdit::down-arrow {
+QDateTimeEdit::down-arrow {
     image: url(:/qss_icons/rc/down_arrow_disabled.png);
 }
 
-QDateEdit::down-arrow:on,
-QDateEdit::down-arrow:hover,
-QDateEdit::down-arrow:focus {
+QDateTimeEdit::down-arrow:hover,
+QDateTimeEdit::down-arrow:focus {
     image: url(:/qss_icons/rc/down_arrow.png);
 }
 

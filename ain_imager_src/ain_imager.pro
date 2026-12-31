@@ -61,6 +61,18 @@ SOURCES += \
 	$$PWD/scheduler/SchedulerTaskForm.cpp \
 	$$PWD/scheduler/SchedulerTaskEditor.cpp \
 	$$PWD/scheduler/SchedulerWidget.cpp \
+	$$PWD/scheduler/SchedulerHours.cpp \
+	$$PWD/scheduler/SchedulerAccounting.cpp \
+	$$PWD/scheduler/SchedulerFilterField.cpp \
+	$$PWD/scheduler/SchedulerUsageBar.cpp \
+	$$PWD/scheduler/SchedulerValueTile.cpp \
+	$$PWD/scheduler/SchedulerTable.cpp \
+	$$PWD/scheduler/SchedulerProjectModels.cpp \
+	$$PWD/scheduler/SchedulerSemesterStrip.cpp \
+	$$PWD/scheduler/SchedulerAccountingDialogs.cpp \
+	$$PWD/scheduler/SchedulerProjectButtons.cpp \
+	$$PWD/scheduler/SchedulerHoursWindow.cpp \
+	$$PWD/scheduler/SchedulerProjectsPage.cpp \
 	$$PWD/scheduler/SchedulerAltitudeChart.cpp \
 	$$PWD/scheduler_tab.cpp \
 	$$PWD/PolarAlignmentWidget/PolarAlignmentWidget.cpp \
@@ -137,6 +149,20 @@ HEADERS += \
 	$$PWD/scheduler/SchedulerTaskForm.h \
 	$$PWD/scheduler/SchedulerTaskEditor.h \
 	$$PWD/scheduler/SchedulerWidget.h \
+	$$PWD/scheduler/SchedulerHours.h \
+	$$PWD/scheduler/SchedulerAccounting.h \
+	$$PWD/scheduler/SchedulerFilterField.h \
+	$$PWD/scheduler/SchedulerUsageBar.h \
+	$$PWD/scheduler/SchedulerValueTile.h \
+	$$PWD/scheduler/SchedulerTable.h \
+	$$PWD/scheduler/SchedulerProjectModels.h \
+	$$PWD/scheduler/SchedulerSemesterStrip.h \
+	$$PWD/scheduler/SchedulerAccountingDialogs.h \
+	$$PWD/scheduler/SchedulerButton.h \
+	$$PWD/scheduler/SchedulerProjectButtons.h \
+	$$PWD/scheduler/SchedulerHoursWindow.h \
+	$$PWD/scheduler/SchedulerProjectsPage.h \
+	$$PWD/scheduler/SchedulerLed.h \
 	$$PWD/scheduler/SchedulerAltitudeChart.h \
 	$$PWD/scheduler/SchedulerOrbit.h \
 	$$PWD/scheduler/SchedulerProperty.h \

@@ -166,6 +166,12 @@ bool scheduler_task_matches(const QString& filter, const QString& id, const QStr
 	return scheduler_history_matches(text, id, name);
 }
 
+bool scheduler_project_matches(const QString& filter, bool exact, const QString& project) {
+	QString text = filter.trimmed().mid(1);
+	if (exact) return project.compare(text, Qt::CaseInsensitive) == 0;
+	return !project.isEmpty() && project.startsWith(text, Qt::CaseInsensitive);
+}
+
 QString scheduler_copy_name(const QString& name) {
 	QString base = name.trimmed();
 	while (!base.isEmpty() && (base + " copy").toUtf8().size() > 40) {

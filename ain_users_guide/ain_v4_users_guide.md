@@ -505,7 +505,7 @@ The scheduler uses the *Scripting Agent*, the *Imager Agent* and the *Mount Agen
 
 ![](images_v4/scheduler_main.png)
 
-When the **Scheduler** tab is selected, the control area shows the state of the scheduler, the progress of the running task and the altitude chart of the night, and the image area shows the **Tasks**, **Night plan**, **History**, **Hooks** and **Settings** tabs.
+When the **Scheduler** tab is selected, the control area shows the state of the scheduler, the progress of the running task and the altitude chart of the night, and the image area shows the **Tasks**, **Night plan**, **Projects**, **History**, **Hooks** and **Settings** tabs. The **Projects** tab is shown only for an agent that has the project time accounting.
 
 ### Scheduler Control
 
@@ -582,13 +582,13 @@ If the site is not known, the chart shows a message that the *Mount Agent* of th
 
 ![](images_v4/scheduler_tasks.png)
 
-The tasks are listed as cards, in the order chosen with **Order by** above the list. By **ID** they are in the order they were added. By **State** they are grouped, each group under a header with the number of its tasks: **Running & planned** (the running task first, then the planned ones by their start), **Queued**, **Unplanned**, **Held back** (disabled, failing or unreachable tasks), **Hooks** and **Finished**. By **Priority** the groups are **Urgent**, **High**, **Normal**, **Low** and **Hooks**, with the higher level first in each and the tasks with the same level in the same order as by state. By **Target type** the groups are **Coordinates** (`@target`), **Orbital elements** (`@orbit`) and **No coordinates** (hooks and tasks without a target), with the tasks in each in the same order as by state. An agent that does not give the target type has all its tasks under **Unknown target type**. A click on a group header folds the group and hides its tasks, another click unfolds it; a folded group stays folded as the list is updated. Each card has a time column on the left: the state LED, the start time and, in grey, the end time of the run of the task, for example "23:07 – 01:07" in UTC. For a planned or running task it is its run in the night plan, for a finished task its last run in the history, and a dash (–) when the task has no run. When the run is not tonight, its date with the year is shown below the times. Right of the time column are the name, the task ID and, on the right, the state of the task. The second line shows the priority, the number of done and requested runs, the retries left and the expected duration. The icon on the right of the second line, under the state, shows how the target is given: a galaxy with a small star for coordinates (`@target`), a body on its orbit for orbital elements (`@orbit`); a hook or a task without a target has no icon. The third line, in italics, shows why the task can not run now, if this is the case. The tool-tip of a card shows all the details.
+The tasks are listed as cards, in the order chosen with **Order by** above the list. By **ID** they are in the order they were added. By **State** they are grouped, each group under a header with the number of its tasks: **Running & planned** (the running task first, then the planned ones by their start), **Queued**, **Unplanned**, **Deferred by accounting** (tasks whose project may not observe now, see [Projects Tab](#projects-tab)), **Held back** (disabled, failing or unreachable tasks), **Hooks** and **Finished**. By **Priority** the groups are **Urgent**, **High**, **Normal**, **Low** and **Hooks**, with the higher level first in each and the tasks with the same level in the same order as by state. By **Target type** the groups are **Coordinates** (`@target`), **Orbital elements** (`@orbit`) and **No coordinates** (hooks and tasks without a target), with the tasks in each in the same order as by state. An agent that does not give the target type has all its tasks under **Unknown target type**. While the project time accounting is on, **Project** groups the tasks by their project. A click on a group header folds the group and hides its tasks, another click unfolds it; a folded group stays folded as the list is updated. Each card has a time column on the left: the state LED, the start time and, in grey, the end time of the run of the task, for example "23:07 – 01:07" in UTC. For a planned or running task it is its run in the night plan, for a finished task its last run in the history, and a dash (–) when the task has no run. When the run is not tonight, its date with the year is shown below the times. Right of the time column are the name, the task ID and, on the right, the state of the task. The second line shows the priority, the number of done and requested runs, the retries left and the expected duration. The icon on the right of the second line, under the state, shows how the target is given: a galaxy with a small star for coordinates (`@target`), a body on its orbit for orbital elements (`@orbit`); a hook or a task without a target has no icon. The third line, in italics, shows why the task can not run now, if this is the case. The tool-tip of a card shows all the details.
 
 The state LED is **yellow** for the running task, **green** for a finished task, **red** for a failed, expired or aborted task or for a task that can never run, and **grey** otherwise. A task aborted with **Abort task** is not run again until it is reset or edited.
 
 The selected card has a pale blue bar on its left edge. Selecting a task selects its run in the **Night plan** and highlights its target in the chart. **Escape**, a click below the cards or **Control + Click** clears the selection. **Double-Click** on a task opens it in the task editor.
 
-The field above the list on the left filters the tasks as you type, as the one of the **History** tab does. Text shows only the tasks whose name contains it, ignoring case, for example "jelly" shows "Jellyfish Nebula", and "#" with a number shows the tasks whose ID starts with it: "#1" shows the tasks #1, #10 and #15, and with a dot at the end, "#1.", only the task #1. While the list is filtered, the tasks found in folded groups are shown too, and the group headers show how many of their tasks match, for example "2 of 14". The (✕) button clears the filter. The filter changes only what is shown: the actions of **Manage** still work on all the tasks.
+The field above the list on the left filters the tasks as you type, as the one of the **History** tab does. Text shows only the tasks whose name contains it, ignoring case, for example "jelly" shows "Jellyfish Nebula", and "#" with a number shows the tasks whose ID starts with it: "#1" shows the tasks #1, #10 and #15, and with a dot at the end, "#1.", only the task #1. While the project time accounting is on, "@" with the beginning of a project ID shows the tasks of these projects. While the list is filtered, the tasks found in folded groups are shown too, and the group headers show how many of their tasks match, for example "2 of 14". The (✕) button clears the filter. The filter changes only what is shown: the actions of **Manage** still work on all the tasks.
 
 **Order by**, on the right of the filter, lists the tasks by **ID**, or grouped by **State** (the default), by **Priority** or by **Target type**, as described above. The choice is saved.
 
@@ -608,6 +608,8 @@ The buttons below the list, with the icons of the INDIGO web UI:
 **Right-Click** on a task opens a menu with **Edit**, **Duplicate**, **Save to file...**, **Reset**, **Use as hook** and **Delete**. For the running task it also has **Abort**, the same as the **Abort task** button:
 
 ![](images_v4/scheduler_task_menu.png)
+
+While the project time accounting is on, the menu of a task with a project also has **Show project**, which selects the project in the **Projects** tab. For a deferred task it has **Give hours to...**, which opens the cell with the hours of the project, and for a project the agent does not know **Add project...**.
 
 **Use as hook** makes the task one of the hooks (see [Hooks Tab](#hooks-tab)). A task used as a hook should be a hook-only task, which is never scheduled as an ordinary task. If it is not, *Ain* offers to mark it as such (with `@priority hook`).
 
@@ -737,6 +739,53 @@ The forecast of the rest of the night: the planned runs of the tasks and their o
 
 Selecting a run selects its task in the **Tasks** tab and highlights it in the chart. **Double-Click** on a run opens its task in the editor.
 
+### Projects Tab
+
+![](images_v4/scheduler_projects.png)
+
+An observatory that shares its time between projects can let the scheduler keep the books. Each project gets a number of hours for each semester, a task names its project in the **Project** field (`@project`), and every successful run is charged to it. With **Accounting on** a task starts only when its project has hours left in the current semester. The other tasks wait under **Deferred by accounting** in the **Tasks** tab with the reason. Hooks always run and are never charged. With the accounting off all the tasks run and nothing is charged, but the semesters, the projects and the hours can still be edited, so everything can be prepared in advance.
+
+Below the check box are the current semester with its dates, the time left in it, the part of it that has passed, and the next semester. The table shows the projects in the current semester:
+
+- **Project**, **Title** - the ID of the project, as in `@project`, and its title. The ID can not be changed later.
+- **Hours** - the time given to the project. It is edited in the cell, see below.
+- **Used** - the time charged to the project, with the adjustments.
+- **Planned** - the time of its runs in the night plan.
+- **Left** - the hours less the used time. It is below zero when the last run took longer than the time that was left, because a run is never cut short.
+- **Tasks** - the number of its tasks.
+- **Use** - the used time in green, the planned time in pale yellow and the rest in grey. The whole bar is **red** when the project has no time left in this semester. This is not an error, the project has reached its limit.
+
+The last row is the total. A click on a column header sorts the table by it, another click reverses the order. The field above the table shows only the projects whose ID or title contains the text, and the total is then of these projects only.
+
+To change the hours, **Double-Click** on the cell or select it and type. The time can be typed as "12h30", "12:30", "12.5" or "45m". **Enter** sends it to the agent and **Escape** cancels it. An empty cell takes the hours away, so the project has none in this semester. A value that is not accepted stays in the cell in red, and its tool-tip shows the reason. For example, the agent does not take the hours away from a project that has already used some; set them to 0 instead.
+
+The buttons below the table:
+- **New project** - adds a project with its ID and title.
+- **Edit project** - changes the title of the selected project, as a **Double-Click** on its name does.
+- **Adjust time** - corrects the used time of the selected project, see below.
+- **Delete** (trash icon) - deletes the project with its hours in all semesters. It asks first. Its tasks stay, but they are deferred.
+- **Show tasks** and **Show history**, on the right - show only the tasks or only the history of the selected project in their tabs.
+
+#### Semesters
+
+![](images_v4/scheduler_hours.png)
+
+**Semesters...** opens a window with the hours of every project in every semester. The current semester is tinted blue and the ended ones are grey. The hours are edited in the cells as in the **Projects** tab, also those of ended and future semesters. The current cell has a blue frame, and **Edit semester** opens the semester of this cell. The window can stay open while you work in the other tabs. Projects are added, edited and deleted in the **Projects** tab, and the window shows the change at once.
+
+**New semester** adds a semester:
+
+![](images_v4/scheduler_new_semester.png)
+
+*Ain* suggests the name and the times of the one after the last semester. The times are in UTC. An **Open** semester has no end; only the last one can be open, and it ends when a later one is added. **Copy hours from** gives each project the same hours as it had in the chosen semester, so only the differences remain to be typed. Add the next semester before the current one ends, because no task of a project starts while there is no current semester.
+
+**Edit semester** changes the start and the end of a semester. **End now** sets the end to the present time, and **Delete...** deletes the semester with all the hours in it, after a question. The name of a semester can not be changed.
+
+#### Adjusting the Used Time
+
+![](images_v4/scheduler_adjust.png)
+
+**Adjust time** gives time back to a project with **Refund**, for example when the dome was half closed during a run, or takes more with **Charge**, for example for observations made by hand. The reason is required and is kept in the history. The cards below show in large digits the used time and the time left after the change, with the present ones next to them, and the line under them tells when deferred tasks may start again or when no time will be left. No more than the used time can be refunded: the **Used** card becomes red and shows how much is too much. For a semester that is not the current one only its hours are shown.
+
 ### History Tab
 
 ![](images_v4/scheduler_history.png)
@@ -744,6 +793,8 @@ Selecting a run selects its task in the **Tasks** tab and highlights it in the c
 The finished runs, oldest first. Each card shows in its time column the state LED and the start and end time (UTC) of the run, with the date below when it was not tonight, then the task name, the run ID and on the right the result of the run: **green** for succeeded, **red** for failed, aborted or preempted runs. The second line shows the priority, the run number and the quality, and on the right, under the result, the icon of the target type, as in the **Tasks** list, and the J2000 coordinates the run was given. For a task with orbital elements they change from run to run: in the picture *1 Ceres* is at 07:28:50 +28:46:49, and four nights earlier it was at 07:32:21 +28:19:59. The unsafe holds and the stops of the scheduler are listed too, with their reason in italics. The list follows the newest entry, like a log. The runs can not be selected, as in a log, but a **Double-Click** on a run opens its task in the editor.
 
 The field above the list on the left filters the history as you type. Text shows only the runs of the tasks whose name contains it, ignoring case, for example "jelly" shows the runs of "Jellyfish Nebula". "#" with a number shows the runs whose ID starts with it: "#1" shows the runs of the tasks #1, #10 and #15, "#15." only the runs of the task #15, and "#15.1" its run #15.1, and #15.10 if there is one. The (✕) button clears the filter.
+
+While the project time accounting is on, the second line of a run shows its project and the time charged to it. The changes of the accounting are listed too: **Semester** (a semester added, changed or deleted), **Hours** (the hours of a project changed), **Adjustment** (with the time charged or refunded and the reason) and **Balance** (the balance of a project at the end of a semester). In the filter, "@" with a project ID, for example "@2026B-017", shows only the runs and the changes of this project, and "@" with the beginning of an ID those of all the projects whose ID starts with it.
 
 The history is cleared with **Manage -> Clear history...** in the **Tasks** tab.
 

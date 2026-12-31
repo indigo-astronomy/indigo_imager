@@ -3,6 +3,10 @@
 This is the line coverage of `ain_imager` from these tests. It was measured on 2026-12-11, on the `scheduler`
 branch after commit `1a3dca4`, with `66_focuser`.
 
+The project time accounting (the Projects tab) came after it. `unit/scheduler_accounting`, measured alone on
+2026-12-31, runs 93–100% of the lines of each of its files. `86_scheduler_accounting` and `89_scheduler_memory` were
+not measured, and the numbers below are without all three.
+
 ## Summary
 
 The tests run **76%** of the lines of AIN: 19368 of 25427. Before `66_focuser` it was 74%: 18817 of 25374.

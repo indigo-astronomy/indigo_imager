@@ -39,6 +39,9 @@ class QDoubleSpinBox;
 class QGridLayout;
 class SchedulerTaskEditor;
 class SchedulerAltitudeChart;
+class SchedulerAccounting;
+class SchedulerProjectsPage;
+struct SchedulerAccountingChange;
 
 /* The user interface of the INDIGO Scheduler Agent: a control panel with the
    state of the scheduler, and a view with the task list, the night plan, the
@@ -79,10 +82,13 @@ public:
 	QString runningTask() const;
 	/* the task list in the order the agent gives, by task ID, by state: running, planned by start, unplanned,
 	   held back, hooks and finished last, by priority: urgent, high, normal, low and hooks, by level in each, or by
-	   target type: coordinates, orbital elements and none, by state in each; the numbers are saved in the configuration of Ain, an unknown one is the order by state */
-	enum TasksOrder { ORDER_BY_ID = 0, ORDER_BY_STATE = 1, ORDER_BY_TARGET = 2, ORDER_BY_PRIORITY = 3 };
+	   target type: coordinates, orbital elements and none, by state in each, or by project while the project time
+	   accounting is on; the numbers are saved in the configuration of Ain, an unknown one is the order by state */
+	enum TasksOrder { ORDER_BY_ID = 0, ORDER_BY_STATE = 1, ORDER_BY_TARGET = 2, ORDER_BY_PRIORITY = 3, ORDER_BY_PROJECT = 4 };
 	void setTasksOrder(int order);
 	int tasksOrder() const { return m_tasks_order_by; }
+	/* the project time accounting of the selected agent */
+	SchedulerAccounting *accounting() const { return m_accounting; }
 
 signals:
 	void sendRequests(const QList<SchedulerRequest>& requests);
@@ -138,6 +144,13 @@ private:
 	void filterHistory();
 	void clearHistory();
 	void filterTasks();
+	void showTasksOrder();
+	void onAccountingChanged(const SchedulerAccountingChange& change);
+	void showProjectsTab();
+	bool isWholeProject(const QString& filter, QTreeWidget *list, int column) const;
+	void showProject(const QString& project);
+	void showProjectTasks(const QString& project);
+	void showProjectHistory(const QString& project);
 	void updateTaskTimes();
 	void updateSettings();
 	void sendHooks();
@@ -196,6 +209,10 @@ private:
 	QProgressBar *m_batch_progress;
 	QProgressBar *m_sequence_progress;
 	SchedulerAltitudeChart *m_chart;
+
+	SchedulerAccounting *m_accounting = nullptr;
+	SchedulerProjectsPage *m_projects_page = nullptr;
+	// the project whose rows of the history are shown, hidden while the accounting is off
 
 	QTabWidget *m_tabs;
 	QTreeWidget *m_tasks = nullptr;
