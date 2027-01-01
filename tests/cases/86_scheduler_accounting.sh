@@ -166,6 +166,23 @@ check "the tasks have a group for those the accounting holds back" wait_for 15 s
 check "a project that is not known defers its task" wait_for 10 sched_match "SchedulerTasks #[0-9]+ \| Stray \| DEFERRED .*NOVA-9' is not known"
 check "a project without hours too" wait_for 10 sched_match "SchedulerTasks #[0-9]+ \| Stars \| DEFERRED "
 check "the project counts its tasks in any case" wait_for 10 table_match SchedulerProjects '^row GAL-1 .*\| 1 \|'
+ain_do sched_edit Stray
+ain_do sched_page Scheduling
+check "the editor shows that its project is not known" wait_for 5 shows TaskField_project_warning "visible=1"
+check "it says so" shows TaskField_project_warning "Unknown project"
+ain_do sched_click "Project ID"
+check "without a project it is required" shows TaskField_project_warning "Project ID is required"
+ain_do sched_click "Project ID"
+ain_do shot "$CASE_DIR/unknown.png"
+ain_do sched_form_set project 0 GAL-1
+check "the project field is shown" shows TaskField_project_0 "visible=1"
+check "a known project has no warning" hidden TaskField_project_warning
+ain_do sched_click Submit
+check "the task gets its project" wait_for 10 sched_match "SchedulerTasks #[0-9]+ \\| Stray \\| .*\\| GAL-1"
+ain_do sched_form_set project 0 NOVA-9
+ain_do sched_click Submit
+check "any other text is accepted too" wait_for 10 sched_match "SchedulerTasks #[0-9]+ \\| Stray \\| DEFERRED .*NOVA-9' is not known"
+ain_do tab Tasks
 ain_do sched_menu Galaxy
 check "the menu of a task leads to its project" menu_has "Show project gal-1"
 ain_do popup_pick Show project gal-1

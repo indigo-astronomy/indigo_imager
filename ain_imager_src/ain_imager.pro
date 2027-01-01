@@ -59,6 +59,7 @@ SOURCES += \
 	$$PWD/scheduler/SchedulerOrbitSearch.cpp \
 	$$PWD/scheduler/SchedulerOrbitEditor.cpp \
 	$$PWD/scheduler/SchedulerTaskForm.cpp \
+	$$PWD/scheduler/SchedulerProjectField.cpp \
 	$$PWD/scheduler/SchedulerTaskEditor.cpp \
 	$$PWD/scheduler/SchedulerWidget.cpp \
 	$$PWD/scheduler/SchedulerHours.cpp \
@@ -148,6 +149,7 @@ HEADERS += \
 	$$PWD/scheduler/SchedulerOrbitSearch.h \
 	$$PWD/scheduler/SchedulerOrbitEditor.h \
 	$$PWD/scheduler/SchedulerTaskForm.h \
+	$$PWD/scheduler/SchedulerProjectField.h \
 	$$PWD/scheduler/SchedulerTaskEditor.h \
 	$$PWD/scheduler/SchedulerWidget.h \
 	$$PWD/scheduler/SchedulerHours.h \

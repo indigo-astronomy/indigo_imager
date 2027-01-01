@@ -44,6 +44,7 @@ void settle(int ms = 0);
 void testHours();
 void testAccounting();
 void testFilterField();
+void testProjectField();
 void testUsage();
 void testValueTile();
 void testTable();

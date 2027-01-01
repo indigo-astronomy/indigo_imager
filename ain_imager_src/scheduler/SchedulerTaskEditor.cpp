@@ -241,7 +241,7 @@ SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 	header->addWidget(m_status, 1, Qt::AlignTop);
 	layout->addLayout(header);
 
-	// Scheduling, Steps and Extra edit the task in forms, Text edits all of it as JavaScript;
+	// Scheduling, Steps and Data edit the task in forms, Text edits all of it as JavaScript;
 	// the pages of the side that is not edited are filled from the other one when shown
 	m_pages = new QTabWidget();
 	m_pages->setObjectName("SchedulerEditorPages");
@@ -255,11 +255,11 @@ SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 	form_scroll->setWidgetResizable(true);
 	form_scroll->setFrameShape(QFrame::NoFrame);
 	m_form_page = form_scroll;
-	QScrollArea *observer_scroll = new QScrollArea();
-	observer_scroll->setWidget(m_form->observerPage());
-	observer_scroll->setWidgetResizable(true);
-	observer_scroll->setFrameShape(QFrame::NoFrame);
-	m_observer_page = observer_scroll;
+	QScrollArea *data_scroll = new QScrollArea();
+	data_scroll->setWidget(m_form->dataPage());
+	data_scroll->setWidgetResizable(true);
+	data_scroll->setFrameShape(QFrame::NoFrame);
+	m_data_page = data_scroll;
 	m_body = new IndigoSequence();
 	m_body->setTaskMode(true);
 	connect(m_form, &SchedulerTaskForm::targetChanged, this, [this]() {
@@ -295,12 +295,16 @@ SchedulerTaskEditor::SchedulerTaskEditor(QWidget *parent) : QWidget(parent) {
 	m_pages->setTabToolTip(0, "The header of the task: when and how the scheduler runs it");
 	m_pages->addTab(m_body, "Steps");
 	m_pages->setTabToolTip(1, "The sequence the task runs");
-	m_pages->addTab(m_observer_page, "Extra");
-	m_pages->setTabToolTip(2, "The observer, PI and project written to the FITS headers of the frames");
+	m_pages->addTab(m_data_page, "Data");
+	m_pages->setTabToolTip(2, "Where the frames are saved, and the observer and the principal investigator written to their FITS headers");
 	m_pages->addTab(m_text, "Text");
 	m_pages->setTabToolTip(3, "The whole task as JavaScript with its // @key header.\nA task with code other than steps can only be edited as text.");
 
 	newTask();
+}
+
+void SchedulerTaskEditor::setAccounting(SchedulerAccounting *accounting) {
+	m_form->setAccounting(accounting);
 }
 
 void SchedulerTaskEditor::showPage(QWidget *page) {
@@ -347,8 +351,8 @@ void SchedulerTaskEditor::updateHeaderCard() {
 	for (const auto& key : m_form->header()) {
 		if (key.first == "task") {
 			name = key.second;
-		} else if (key.first != "observer" && key.first != "pi" && key.first != "project") {
-			// the FITS keys are on the Extra page, the others are shown as in the text of the task
+		} else if (key.first != "folder" && key.first != "observer" && key.first != "pi") {
+			// the keys of the Data page are not about the scheduling, the others are shown as in the text of the task
 			details.append({ "@" + key.first, key.second });
 		}
 	}

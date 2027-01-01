@@ -32,6 +32,7 @@ class QPlainTextEdit;
 class QHBoxLayout;
 class IndigoSequence;
 class SchedulerTaskForm;
+class SchedulerAccounting;
 
 /* Edits one scheduler task: the header in a form and the body in the sequence
    editor. A task the editor can not show completely, for example with a body
@@ -41,6 +42,8 @@ class SchedulerTaskEditor : public QWidget {
 	Q_OBJECT
 public:
 	explicit SchedulerTaskEditor(QWidget *parent = nullptr);
+	/* the projects a task can have */
+	void setAccounting(SchedulerAccounting *accounting);
 
 	/* Shows a task. serverName is the name of the stored task it comes from, or
 	   empty for a task that is not on the server. */
@@ -127,7 +130,7 @@ private:
 	QTabWidget *m_pages;
 	// the visual editor shows either the header form or the steps, each in the full width
 	QWidget *m_form_page;
-	QWidget *m_observer_page;
+	QWidget *m_data_page;
 	SchedulerTaskForm *m_form;
 	IndigoSequence *m_body;
 	QPlainTextEdit *m_text;

@@ -8,11 +8,13 @@
 #include "SchedulerProjectsPage.h"
 #include "SchedulerTable.h"
 #include "SchedulerTask.h"
+#include "SchedulerTaskEditor.h"
 #include "SchedulerWidget.h"
 
 #include <QApplication>
 #include <QDateTimeEdit>
 #include <QLabel>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
 #include <QLineEdit>
@@ -126,7 +128,62 @@ struct View {
 	}
 };
 
+/* the project of the task in the editor */
+static void testEditorProject() {
+	View view;
+	SchedulerTaskEditor *editor = view.widget.findChild<SchedulerTaskEditor *>();
+	QCheckBox *checked = child<QCheckBox>(editor, "TaskField_project");
+	QComboBox *field = child<QComboBox>(editor, "TaskField_project_0");
+	QLabel *warning = child<QLabel>(editor, "TaskField_project_warning");
+	auto warned = [&]() { return warning->isHidden() ? QString() : warning->text(); };
+	CHECK_TEXT(checked->text(), "Project ID");
+	QTabWidget *pages = child<QTabWidget>(editor, "SchedulerEditorPages");
+	const QString body = "// @project %1\n%2\nvar sequence = new Sequence(scheduler_task.name);\nsequence.wait(1);\nsequence.start();\n";
+	auto load = [&](const QString& project, const QString& more = QString()) {
+		editor->loadTask("// @task A\n" + body.arg(project, more), "A");
+		settle();
+	};
+	CHECK_TEXT(pages->tabText(0) + "," + pages->tabText(1) + "," + pages->tabText(2) + "," + pages->tabText(3), "Scheduling,Steps,Data,Text");
+	CHECK(pages->widget(0)->isAncestorOf(field) && pages->widget(2)->isAncestorOf(child<QCheckBox>(editor, "TaskField_folder")));
+	CHECK_TEXT(child<QCheckBox>(editor, "TaskField_pi")->text(), "Principal investigator");
+	load("2026b-017");
+	CHECK(checked->isChecked());
+	CHECK_TEXT(warned(), "");
+	CHECK_TEXT(field->currentText(), "2026b-017");
+	CHECK(!editor->isModified());
+	load("NOVAE");
+	CHECK_TEXT(warned(), "Unknown project");
+	CHECK(!editor->isModified());
+	checked->click();
+	CHECK(!editor->taskText().contains("@project"));
+	CHECK_TEXT(warned(), "Project ID is required");
+	checked->click();
+	CHECK_TEXT(warned(), "Unknown project");
+	CHECK(editor->taskText().contains("// @project NOVAE\n"));
+	field->lineEdit()->setText("2026B-031");
+	CHECK_TEXT(warned(), "");
+	CHECK(editor->isModified());
+	CHECK(editor->taskText().contains("// @project 2026B-031\n"));
+	field->lineEdit()->clear();
+	CHECK_TEXT(warned(), "Project ID is required");
+	editor->newTask();
+	CHECK_TEXT(warned(), "Project ID is required");
+	// a hook runs without a project
+	load("NOVAE", "// @priority hook\n");
+	CHECK_TEXT(warned(), "");
+	checked->click();
+	CHECK_TEXT(warned(), "");
+	load("NOVAE");
+	view.widget.accounting()->setEnabled(false);
+	view.widget.accounting()->flush();
+	CHECK_TEXT(warned(), "");
+	CHECK(!editor->isModified());
+	checked->click();
+	CHECK_TEXT(warned(), "");
+}
+
 void testSchedulerView() {
+	testEditorProject();
 	CHECK(scheduler_project_matches("@2026b", false, "2026B-017"));
 	CHECK(!scheduler_project_matches("@2026b", true, "2026B-017"));
 	CHECK(scheduler_project_matches("@2026b-017", true, "2026B-017"));

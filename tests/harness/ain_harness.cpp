@@ -766,7 +766,8 @@ static void run(const QString &line) {
 		QString value = arg.section(' ', 2);
 		if (QComboBox *combo = qobject_cast<QComboBox *>(widget)) {
 			int index = combo->findText(value);
-			if (index < 0) out("ERROR no choice " + arg);
+			if (combo->isEditable()) combo->setEditText(value);
+			else if (index < 0) out("ERROR no choice " + arg);
 			else combo->setCurrentIndex(index);
 		} else if (QDoubleSpinBox *spin = qobject_cast<QDoubleSpinBox *>(widget)) {
 			spin->setValue(value.toDouble());

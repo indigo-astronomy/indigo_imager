@@ -3,11 +3,14 @@
 #include "fake_agent.h"
 #include "SchedulerAccounting.h"
 #include "SchedulerFilterField.h"
+#include "SchedulerProjectField.h"
 #include "SchedulerSemesterStrip.h"
 #include "SchedulerTable.h"
 #include "SchedulerUsageBar.h"
 #include "SchedulerValueTile.h"
 
+#include <QAbstractItemView>
+#include <QCompleter>
 #include <QHeaderView>
 #include <QImage>
 #include <QLabel>
@@ -32,6 +35,129 @@ void testFilterField() {
 	field.setText("x");
 	QTest::keyClick(&field, Qt::Key_Escape);
 	CHECK(field.text().isEmpty());
+}
+
+void testProjectField() {
+	QWidget window;
+	window.resize(700, 300);
+	SchedulerProjectField field(&window);
+	field.setGeometry(100, 10, 200, 26);
+	window.show();
+	window.activateWindow();
+	field.setFocus();
+	QAbstractItemView *list = field.lineEdit()->completer()->popup();
+	auto shown = [&]() {
+		settle();
+		QStringList ids;
+		for (int row = 0; list->isVisible() && row < list->model()->rowCount(); row++) ids << list->model()->index(row, 0).data().toString();
+		return ids.join(" ");
+	};
+	auto type = [&](const QString& text) {
+		list->hide();
+		field.lineEdit()->clear();
+		QTest::keyClicks(field.lineEdit(), text);
+	};
+
+	// without the accounting it takes any text
+	CHECK(!field.isRequired());
+	type("SURVEY-7");
+	CHECK_TEXT(field.project(), "SURVEY-7");
+	CHECK(!field.isUnknown());
+	field.showPopup();
+	CHECK(!list->isVisible());
+
+	FakeAgent agent;
+	agent.fill();
+	agent.projects["2026b-040"].title = "Long period variable stars in the halo of the Andromeda galaxy";
+	SchedulerAccounting accounting;
+	agent.define = [&](const SchedulerProperty& property) { accounting.update(property); };
+	agent.remove = [&](const QString& property) { accounting.remove(property); };
+	agent.message = [&](const QString& property, const QString& text) { accounting.noteMessage(property, text); };
+	QObject::connect(&accounting, &SchedulerAccounting::sendRequests, &agent, &FakeAgent::onRequests);
+	accounting.setAgent(agent.device);
+	QSignalSpy changed(&field, &SchedulerProjectField::changed);
+	field.setAccounting(&accounting);
+	agent.defineAll();
+	accounting.flush();
+	CHECK(!changed.isEmpty());
+	CHECK_TEXT(field.project(), "SURVEY-7");
+	CHECK(field.isUnknown());
+
+	// the arrow lists all projects, whatever the text is, and leaves it
+	QTest::mouseClick(&field, Qt::LeftButton, Qt::NoModifier, QPoint(field.width() - 6, field.height() / 2));
+	CHECK_TEXT(shown(), "2026B-017 2026B-022 2026B-031 2026B-040 2026B-044 OUTREACH");
+	CHECK_TEXT(field.project(), "SURVEY-7");
+	// wider than the field, in the window
+	CHECK(list->width() > field.width() && field.x() + list->width() <= window.width(), "%d", list->width());
+	const int width = list->width();
+	QModelIndex row = list->model()->index(2, 0);
+	CHECK_TEXT(row.data(SchedulerProjectList::TitleRole).toString(), "Comets");
+	CHECK_TEXT(row.data(SchedulerProjectList::TimeRole).toString(), "no time left");
+	CHECK(row.data(SchedulerProjectList::NoTimeRole).toBool());
+	CHECK_TEXT(list->model()->index(5, 0).data(SchedulerProjectList::TimeRole).toString(), "no hours");
+	CHECK_TEXT(list->model()->index(4, 0).data(SchedulerProjectList::TimeRole).toString(), "10h55 left");
+	CHECK(!list->model()->index(4, 0).data(SchedulerProjectList::NoTimeRole).toBool());
+	// a time that changes while the list is open keeps it
+	agent.projects["2026b-044"].used += 1;
+	agent.defineTable();
+	accounting.flush();
+	CHECK_TEXT(shown(), "2026B-017 2026B-022 2026B-031 2026B-040 2026B-044 OUTREACH");
+	CHECK_TEXT(list->model()->index(4, 0).data(SchedulerProjectList::TimeRole).toString(), "9h55 left");
+	// one is picked
+	QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, list->visualRect(list->model()->index(4, 0)).center());
+	CHECK_TEXT(shown(), "");
+	CHECK_TEXT(field.project(), "2026B-044");
+	CHECK(!field.isUnknown());
+
+	// the text is searched in the ID and the title, in any case
+	type("GAL");
+	CHECK_TEXT(shown(), "2026B-017 2026B-040");
+	CHECK(list->width() == width, "%d, not %d", list->width(), width);
+	CHECK(!field.isUnknown(), "not while a project is picked");
+	QTest::keyClick(list, Qt::Key_Down);
+	QTest::keyClick(list, Qt::Key_Return);
+	CHECK_TEXT(field.project(), "2026B-017");
+	type("b-04");
+	CHECK_TEXT(shown(), "2026B-040 2026B-044");
+	QTest::keyClick(list, Qt::Key_Escape);
+	CHECK_TEXT(shown(), "");
+	CHECK_TEXT(field.project(), "b-04");
+	CHECK(field.isUnknown());
+	type("NOVAE");
+	CHECK_TEXT(shown(), "");
+	CHECK(field.isUnknown());
+	// the agent ignores the case, the text stays as it was written
+	field.setProject(" 2026b-031 ");
+	CHECK(!field.isUnknown());
+	field.clearFocus();
+	CHECK_TEXT(field.project(), "2026b-031");
+	field.setProject("");
+	CHECK(!field.isUnknown());
+
+	// a project that is added is known, one that is deleted is not
+	field.setProject("NOVAE");
+	accounting.addProject("Novae", "");
+	accounting.flush();
+	CHECK(!field.isUnknown());
+	accounting.deleteProject("Novae");
+	accounting.flush();
+	CHECK(field.isUnknown());
+	CHECK_TEXT(field.project(), "NOVAE");
+	// with the accounting off any project is good, the list has no times
+	CHECK(field.isRequired());
+	accounting.setEnabled(false);
+	accounting.flush();
+	CHECK(!field.isUnknown() && !field.isRequired());
+	field.showPopup();
+	CHECK_TEXT(shown(), "2026B-017 2026B-022 2026B-031 2026B-040 2026B-044 OUTREACH");
+	CHECK_TEXT(list->model()->index(0, 0).data(SchedulerProjectList::TimeRole).toString(), "");
+	list->hide();
+	// the agent goes away
+	accounting.clear();
+	accounting.flush();
+	field.showPopup();
+	CHECK_TEXT(shown(), "");
+	CHECK_TEXT(field.project(), "NOVAE");
 }
 
 static QList<QColor> painted(const SchedulerUsage& usage) {

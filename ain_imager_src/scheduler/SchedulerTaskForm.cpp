@@ -20,6 +20,7 @@
 #include "SchedulerTask.h"
 #include "SchedulerOrbit.h"
 #include "SchedulerOrbitEditor.h"
+#include "SchedulerProjectField.h"
 #include "widget_state.h"
 #include "QLineEditSG.h"
 #include "RateSpinBox.h"
@@ -143,6 +144,25 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 	QHBoxLayout *name_row = qobject_cast<QHBoxLayout*>(field("task")->rows.first()->layout());
 	name_row->insertSpacing(name_row->indexOf(m_name) + 1, gap);
 	name_row->insertWidget(name_row->indexOf(m_name) + 2, m_position_kind);
+
+	// @project, any text: without the accounting it only names the project of the frames
+	m_project = new SchedulerProjectField();
+	m_project->lineEdit()->setMaxLength(56);
+	m_project->lineEdit()->setPlaceholderText("ID or title");
+	addField("project", "Project ID", "The project or proposal identifier, written as the FITS header PROPID; with the accounting on\nthe time of the task is charged to it. Type a part of its ID or title, or any other text", { m_project },
+		[this]() { return m_project->project(); },
+		[this](const QString& value) { m_project->setProject(value); return !value.trimmed().isEmpty(); },
+		[this]() { m_project->setProject(QString()); }
+	);
+	m_project->setFixedWidth(m_name->width());
+	m_project_warning = new QLabel();
+	m_project_warning->setObjectName("TaskField_project_warning");
+	m_project_warning->setStyleSheet(QString("color: %1;").arg(STATE_BUSY_TEXT.name()));
+	QHBoxLayout *project_row = qobject_cast<QHBoxLayout*>(field("project")->rows.first()->layout());
+	project_row->insertSpacing(project_row->indexOf(m_project) + 1, gap);
+	project_row->insertWidget(project_row->indexOf(m_project) + 2, m_project_warning);
+	connect(m_project, &SchedulerProjectField::changed, this, &SchedulerTaskForm::updateProjectWarning);
+	connect(m_project->lineEdit(), &QLineEdit::textChanged, this, [this]() { if (!m_loading) emit changed(); });
 
 	// @target
 	m_target_ra = new QLineEditSG(QLineEditSG::RA);
@@ -652,16 +672,15 @@ SchedulerTaskForm::SchedulerTaskForm(QWidget *parent) : QWidget(parent) {
 	static const TextKey text_keys[] = {
 		{ "folder", "Folder", "Save the frames of this task in this subfolder, shared by tasks with the same folder; 'none' leaves the folder of the Imager Agent alone", 40 },
 		{ "observer", "Observer", "Written as the FITS header OBSERVER", 56 },
-		{ "pi", "PI", "The principal investigator, written as the FITS header PI_NAME", 56 },
-		{ "project", "Project", "The project or proposal identifier, written as the FITS header PROPID", 56 },
+		{ "pi", "Principal investigator", "The principal investigator, written as the FITS header PI_NAME", 56 },
 	};
 	for (const TextKey& text_key : text_keys) {
-		if (QString(text_key.key) == "observer") {
-			// the observer, PI and project have their own page
+		if (QString(text_key.key) == "folder") {
+			// how the frames are saved and labelled has its own page
 			m_main_layout = m_layout;
 			m_main_row = m_row;
-			m_observer_page = new QWidget(this);
-			m_layout = new QGridLayout(m_observer_page);
+			m_data_page = new QWidget(this);
+			m_layout = new QGridLayout(m_data_page);
 			m_layout->setContentsMargins(m_main_layout->contentsMargins());
 			m_layout->setVerticalSpacing(m_main_layout->verticalSpacing());
 			m_layout->setColumnStretch(1, 1);
@@ -887,6 +906,29 @@ void SchedulerTaskForm::updateEnabled() {
 		}
 	}
 	updatePositionKind();
+	updateProjectWarning();
+}
+
+void SchedulerTaskForm::setAccounting(SchedulerAccounting *accounting) {
+	m_project->setAccounting(accounting);
+}
+
+void SchedulerTaskForm::updateProjectWarning() {
+	// a hook runs without a project too
+	const Field *project = field("project");
+	QString warning, reason;
+	if (project && !isHook()) {
+		if (m_project->isRequired() && (!project->enable->isChecked() || m_project->project().isEmpty())) {
+			warning = "Project ID is required";
+			reason = "The accounting is on, a task without a project will not run";
+		} else if (project->enable->isChecked() && m_project->isUnknown()) {
+			warning = "Unknown project";
+			reason = "The accounting does not know this project, the task will not run";
+		}
+	}
+	m_project_warning->setText(warning);
+	m_project_warning->setToolTip(reason);
+	m_project_warning->setVisible(!warning.isEmpty());
 }
 
 void SchedulerTaskForm::reset() {

@@ -600,7 +600,7 @@ check "the long task is stored" wait_for 10 task_row Long "PLANNED \\|"
 ain_do sched_click Start
 check "it runs" wait_for 30 sched_has "SCHED SchedulerNow Long"
 check "the editor shows it read only" wait_for 10 sched_has_all "SCHED EditorState Running, read only" "SCHED SchedulerEditorTitle Long"
-check "all its pages can be shown" sched_has "SCHED EditorTabs Scheduling:on Steps:on Extra:on Text:on"
+check "all its pages can be shown" sched_has "SCHED EditorTabs Scheduling:on Steps:on Data:on Text:on"
 ain_do sched_page Text
 check "its text is shown read only" sched_has_all "SCHED EditorMode text" "SCHED EditorText read only"
 ain_do sched_page Steps
@@ -678,8 +678,8 @@ ain_do shot "$CASE_DIR/steps.png"
 check "the steps have the header of the task in a card" sched_has "SCHED StepsHeader Test | @duration 1"
 ain_do sched_header_click
 check "a double click on the card opens the scheduling of the task" sched_has "SCHED EditorPage Scheduling"
-ain_do tab Extra
-ain_do shot "$CASE_DIR/extra.png"
+ain_do tab Data
+ain_do shot "$CASE_DIR/data.png"
 ain_do tab Scheduling
 ain_do sched_click Target
 ain_do shot "$CASE_DIR/target.png"

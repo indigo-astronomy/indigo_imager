@@ -87,7 +87,8 @@ and the CPU time of AIN after each step. `stress/sample.sh` samples the main thr
   show is kept as text.
 - `unit/scheduler_accounting/` checks the project time accounting: how hours are read and written, the data and the
   requests of the accounting, and each widget by itself, the table with its order, filter, selection and cell editor, the
-  usage bar, the value tile, the semester strip, the filter field, the dialogs, the buttons, the Projects tab, the window with the
+  usage bar, the value tile, the semester strip, the filter field, the project
+  field of the task editor, the dialogs, the buttons, the Projects tab, the window with the
   hours and the deferred tasks in the scheduler view, all against a fake agent (`fake_agent.cpp`) that answers as the
   Scheduler Agent does. With `memory` it measures how the heap grows at the limits of the agent, with `shots DIR` it
   draws the widgets.

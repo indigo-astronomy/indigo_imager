@@ -5,13 +5,17 @@
 #include "SchedulerAccounting.h"
 #include "SchedulerAccountingDialogs.h"
 #include "SchedulerHoursWindow.h"
+#include "SchedulerProjectField.h"
 #include "SchedulerProjectModels.h"
 #include "SchedulerProjectsPage.h"
 #include "SchedulerTable.h"
 
+#include <QAbstractItemView>
+#include <QCompleter>
 #include <QElapsedTimer>
 #include <QLineEdit>
 #include <QPixmapCache>
+#include <QTest>
 #include <functional>
 #include <malloc.h>
 
@@ -103,6 +107,27 @@ void testMemory() {
 		accounting->deleteProject("NEW");
 		accounting->flush();
 		agent.requests.clear();
+		settle();
+	});
+	{
+		SchedulerProjectField field;
+		field.setAccounting(accounting);
+		field.show();
+		repeat("the list of the project field", 20, 0.5, [&]() {
+			field.showPopup();
+			settle();
+			QTest::keyClicks(field.lineEdit(), "P01");
+			settle();
+			field.lineEdit()->completer()->popup()->hide();
+			field.lineEdit()->clear();
+			settle();
+		});
+	}
+	repeat("the project field is made and deleted", 20, 1, [&]() {
+		SchedulerProjectField field;
+		field.setAccounting(accounting);
+		field.show();
+		field.showPopup();
 		settle();
 	});
 	repeat("an empty window", 10, 2, [&]() {

@@ -71,6 +71,7 @@ int main(int argc, char *argv[]) {
 		testHours();
 		testAccounting();
 		testFilterField();
+		testProjectField();
 		testUsage();
 		testValueTile();
 		testTable();

@@ -999,6 +999,7 @@ SchedulerWidget::SchedulerWidget(QWidget *parent) : QWidget(parent) {
 	   the task list, the header form and the steps need the room, and its back button returns
 	   to the list or the tab it was opened from */
 	m_editor = new SchedulerTaskEditor();
+	m_editor->setAccounting(m_accounting);
 	// the arrow of the previous image button of the image viewer and the tab it returns to;
 	// a push button as Submit beside it, a tool button does not center an icon with a text
 	m_editor_back = new QPushButton();

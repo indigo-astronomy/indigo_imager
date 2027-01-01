@@ -633,7 +633,7 @@ If the editor is left with changes that are not submitted, with its back button 
 
 ![](images_v4/scheduler_unsaved.png)
 
-The task is edited in four pages: **Scheduling**, **Steps**, **Extra** and **Text**.
+The task is edited in four pages: **Scheduling**, **Steps**, **Data** and **Text**.
 
 #### Scheduling Page
 
@@ -644,6 +644,7 @@ This page defines when and how the scheduler runs the task. Every field, except 
 | Field | Description |
 |---|---|
 | **Task name** | The name of the task, unique, up to 40 characters, required. Next to it: **coordinates** or **orbital elements**, how the target is given. |
+| **Project ID** | The project of the task, see [The Project of a Task](#the-project-of-a-task). |
 | **Target** | With **coordinates**: the J2000 coordinates of the target. The search button selects the object from the database. The first slew or precise goto of the steps goes to the target; if **precise** is checked, the scheduler uses a precise goto with the given exposure to center the target. |
 | **Motion** | With **coordinates**: the motion of a comet or an asteroid from an ephemeris (JPL Horizons, MPC): the RA rate on the sky, dRA·cos(dec), the Dec rate and their unit. It needs the target. The **Set Object Motion** step, which applies it, is added after the first slew or precise goto of the steps, and is removed when **Motion** is unchecked. |
 | **Orbit** | With **orbital elements**: the orbital elements of a comet or an asteroid, from which the scheduler computes the position and the motion of the object at the start of every run. The edit button opens the [Orbital Elements](#orbital-elements) editor. **precise** and its exposure are those of **Target**. |
@@ -665,9 +666,15 @@ This page defines when and how the scheduler runs the task. Every field, except 
 | **When preempted** | What happens to the task when an urgent task interrupts it: retry or fail. |
 | **Enabled** | A disabled task is kept but never selected. |
 | **Restore defaults** | **no** runs the task without the steps of the **Restore defaults** hook (see [Hooks Tab](#hooks-tab)). Without it the task gets them. |
-| **Folder** | The subfolder for the images of this task (see [Where the Data Goes](#where-the-data-goes)). |
 
 When the priority class is **hook**, the constraints are disabled, as a hook task has none.
+
+##### The Project of a Task
+![](images_v4/scheduler_editor_project.png)
+
+**Project ID** is the ID of the project the task belongs to. It is written to the FITS headers of the frames, and when the [Projects tab](#projects-tab) has the accounting on, the time of the task is charged to it. The arrow lists the projects of the scheduler with their titles and the time they have left. To find a project, type a part of its ID or title.
+
+The project does not have to be in the list, any other text can be typed. With the accounting on, *Ain* shows **Unknown project** next to it, or **Project ID is required** when there is none. Such a task can be submitted, but it will not run until it has a project that is in the **Projects** tab. Hooks run without a project. With the accounting off every task runs, whatever its project is.
 
 ##### Target by Coordinates or by Orbital Elements
 The choice next to the task name says how the target is given, and shows the fields of that kind only:
@@ -717,11 +724,13 @@ The steps of the task are edited the same way as a sequence in the **Sequence** 
 
 Steps with coordinates, such as **Slew** or **Precise Goto**, have a link button next to the magnifier. When it is on (the icon is bright), the step uses the target of the task and its fields show *task target*. When it is off (the icon is dim), the step uses its own coordinates. When the target is set on the **Scheduling** page, the first slew or precise goto is updated to use it, or one is added. The link button of **Set Object Motion** makes the step use the **Motion** of the task, its rates and their unit, instead of its own, and is on by default. Time based steps such as **Wait Until** have a **Date** button; in tasks it is unchecked by default, so that the step uses the time of day of any night.
 
-#### Extra Page
+#### Data Page
 
-![](images_v4/scheduler_editor_extra.png)
+![](images_v4/scheduler_editor_data.png)
 
-The observer, the principal investigator (PI) and the project written to the FITS headers of the frames.
+How the frames of the task are saved and labelled:
+- **Folder** - the subfolder for the frames of this task (see [Where the Data Goes](#where-the-data-goes)).
+- **Observer** and **Principal investigator** - written to the FITS headers of the frames.
 
 #### Text Page
 
@@ -743,7 +752,7 @@ Selecting a run selects its task in the **Tasks** tab and highlights it in the c
 
 ![](images_v4/scheduler_projects.png)
 
-An observatory that shares its time between projects can let the scheduler keep the books. Each project gets a number of hours for each semester, a task names its project in the **Project** field (`@project`), and every successful run is charged to it. With **Accounting on** a task starts only when its project has hours left in the current semester. The other tasks wait under **Deferred by accounting** in the **Tasks** tab with the reason. Hooks always run and are never charged. With the accounting off all the tasks run and nothing is charged, but the semesters, the projects and the hours can still be edited, so everything can be prepared in advance.
+An observatory that shares its time between projects can let the scheduler keep the books. Each project gets a number of hours for each semester, a task names its project in the **Project ID** field (`@project`), and every successful run is charged to it. With **Accounting on** a task starts only when its project has hours left in the current semester. The other tasks wait under **Deferred by accounting** in the **Tasks** tab with the reason. Hooks always run and are never charged. With the accounting off all the tasks run and nothing is charged, but the semesters, the projects and the hours can still be edited, so everything can be prepared in advance.
 
 Below the check box are the current semester with its dates, the time left in it, the part of it that has passed, and the next semester. The table shows the projects in the current semester:
 
@@ -825,7 +834,7 @@ All changes on the **Hooks** and **Settings** tabs are sent to the agent immedia
   - **Task name as object name** - the task name is used as the object name of the frames.
   - **Task FITS keywords** - the frames get the task name, the run and the night in the FITS keywords SCHTASK, SCHRUN and SCHNIGHT.
   - **Folder per task** - the frames of each task are saved in their own folder (see below).
-  - **Folder per project** - the frames of each task with a project (set on the **Extra** page of the task editor) are saved in a folder named after the project. With **Folder per task** too, the task folder is inside the project folder.
+  - **Folder per project** - the frames of each task with a project (set on the **Scheduling** page of the task editor) are saved in a folder named after the project. With **Folder per task** too, the task folder is inside the project folder.
   - **Base subfolder** - the folder of the task folders, relative to the folder of the *Imager Agent*. It can use placeholders, like "%-N" for the night. Empty puts the task folders directly into the folder of the *Imager Agent*.
 - **Task selection** - the **Strategy**: **Compact** starts the best task as soon as one can run and fills the night from dusk; **Best visibility** plans the whole night and places the runs where their targets stand highest. The weights fine-tune the selection; see the [INDIGO Scheduler Agent - User Guide](https://github.com/indigo-astronomy/indigo/blob/master/indigo_docs/INDIGO_SCHEDULER_GUIDE.md) for details.
 - **Target altitude** - the global minimum and maximum altitude for all targets. The altitude of a task can only raise the minimum.

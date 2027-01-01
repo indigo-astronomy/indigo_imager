@@ -34,6 +34,8 @@ class QDoubleSpinBox;
 class QDateTimeEdit;
 class QLabel;
 class QLineEditSG;
+class SchedulerAccounting;
+class SchedulerProjectField;
 
 /* The header of a scheduler task as a form. Every key except @task has a check
    box: an unchecked key is not written and the agent uses its default. A value
@@ -79,8 +81,10 @@ public:
 	void setGoto(bool precise, double exposure);
 
 	void setReadOnly(bool readOnly);
-	/* the page with @observer, @pi and @project, shown apart from the form */
-	QWidget *observerPage() const { return m_observer_page; }
+	/* the projects of the field of @project */
+	void setAccounting(SchedulerAccounting *accounting);
+	/* the page with @folder, @observer and @pi, shown apart from the form */
+	QWidget *dataPage() const { return m_data_page; }
 
 signals:
 	void changed();
@@ -111,6 +115,7 @@ private:
 	void addField(const QString& key, const QString& label, const QString& tooltip, QList<QWidget*> widgets,
 		std::function<QString()> format, std::function<bool(const QString&)> parse, std::function<void()> reset);
 	void updateEnabled();
+	void updateProjectWarning();
 	/* the fields that are not in the text get the values they had before it */
 	void restoreValues();
 	void emitTargetChanged();
@@ -127,7 +132,7 @@ private:
 	QGridLayout *m_layout;
 	QGridLayout *m_main_layout = nullptr;
 	int m_main_row = 0;
-	QWidget *m_observer_page = nullptr;
+	QWidget *m_data_page = nullptr;
 	QList<Field> m_fields;
 	int m_row = 0;
 	// the columns of the values: a value, a word or a check box that joins it to the next value, a value
@@ -163,6 +168,8 @@ private:
 	QString m_kept_dec;
 
 	QLineEdit *m_name;
+	SchedulerProjectField *m_project;
+	QLabel *m_project_warning;
 	QComboBox *m_priority_class;
 	QSpinBox *m_priority_level;
 	QLineEditSG *m_target_ra;
