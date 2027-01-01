@@ -20,7 +20,7 @@ struct SNRResult {
 	double background_inner_radius;
 	double background_outer_radius;
 	double eccentricity;  // Star roundness: 0=perfect circle, 1=linear
-	double major_axis_angle; // Angle of major axis in degrees, 0 = +X axis, range [0,180)
+	double major_axis_angle; // Angle of major axis in degrees from the Y axis towards the X axis, range [0,180)
 	double peak_value;    // Maximum pixel value in star
 	double total_flux;    // Total background-subtracted flux
 	// Normalized central second moments computed per-star (useful for aggregating cell morphology)

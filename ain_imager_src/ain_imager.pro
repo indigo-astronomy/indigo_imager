@@ -93,6 +93,7 @@ SOURCES += \
 	$$PWD/../common_src/image_stats.cpp \
 	$$PWD/../common_src/dslr_raw.c \
 	$$PWD/../common_src/snr_calculator.cpp \
+	$$PWD/../common_src/star_measure.cpp \
 	$$PWD/../common_src/snr_overlay.cpp \
 	$$PWD/../common_src/image_inspector.cpp \
 	$$PWD/../common_src/image_inspector_overlay.cpp \
@@ -189,6 +190,7 @@ HEADERS += \
 	$$PWD/../common_src/stretcher.h \
 	$$PWD/../common_src/image_stats.h \
 	$$PWD/../common_src/snr_calculator.h \
+	$$PWD/../common_src/star_measure.h \
 	$$PWD/../common_src/snr_overlay.h \
 	$$PWD/../common_src/image_inspector_overlay.h \
 	$$PWD/../common_src/image_inspector.h \

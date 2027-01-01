@@ -72,16 +72,11 @@ double ImageInspectorOverlay::computeUiPixelScale() const {
 }
 
 void ImageInspectorOverlay::runInspection(const preview_image &img) {
-	// prepare a heap copy of the image (preview_image copy may require non-const ref)
-	preview_image *pimg = new preview_image(const_cast<preview_image&>(const_cast<preview_image&>(img)));
+	// prepare a heap copy of the image (preview_image copy may require non-const ref).
+	// It is shared, because a cancelled inspection may never run.
+	std::shared_ptr<preview_image> pimg(new preview_image(const_cast<preview_image&>(img)));
 
-	// increment sequence token and cancel previous watcher if any
-	const uint64_t seq = ++m_seq;
-	if (m_watcher) {
-		try { m_watcher->future().cancel(); } catch (...) {}
-		m_watcher->deleteLater();
-		m_watcher = nullptr;
-	}
+	cancelInspection();
 
 	// clear any existing inspection overlay immediately so UI doesn't show stale results
 	setInspectionResult(InspectionResult());
@@ -103,22 +98,11 @@ void ImageInspectorOverlay::runInspection(const preview_image &img) {
 		auto t1 = std::chrono::high_resolution_clock::now();
 		double elapsed_ms = std::chrono::duration_cast<std::chrono::duration<double, std::milli>>(t1 - t0).count();
 		indigo_log("ImageInspector::inspect (overlay): %.3f ms\n", elapsed_ms);
-		delete pimg;
 		return r;
 	});
 
 	m_watcher = new QFutureWatcher<InspectionResult>(this);
-	m_watcher->setFuture(future);
-	connect(m_watcher, &QFutureWatcher<InspectionResult>::finished, this, [this, seq, base_image_px]() {
-		// only apply result if still latest
-		if (seq != m_seq.load()) {
-			if (m_watcher) {
-				m_watcher->deleteLater();
-				m_watcher = nullptr;
-			}
-			return;
-		}
-
+	connect(m_watcher, &QFutureWatcher<InspectionResult>::finished, this, [this, base_image_px]() {
 		InspectionResult r = m_watcher->future().result();
 
 		m_busy_message.clear();
@@ -130,24 +114,27 @@ void ImageInspectorOverlay::runInspection(const preview_image &img) {
 		m_base_image_px = (base_image_px > 0.0) ? base_image_px : 0.0;
 		update();
 
-		if (m_watcher) {
-			m_watcher->deleteLater();
-			m_watcher = nullptr;
-		}
+		m_watcher->deleteLater();
+		m_watcher = nullptr;
 
 		// restore cursor (only for the latest run)
 		// if (QApplication::overrideCursor()) QApplication::restoreOverrideCursor();
 	});
+	m_watcher->setFuture(future);
+}
+
+void ImageInspectorOverlay::cancelInspection() {
+	if (!m_watcher) return;
+	// its finished signal may be already on the way and must not be taken for the one of the next inspection
+	disconnect(m_watcher, nullptr, this, nullptr);
+	m_watcher->future().cancel();
+	m_watcher->deleteLater();
+	m_watcher = nullptr;
 }
 
 void ImageInspectorOverlay::clearInspection() {
-	// bump sequence token to invalidate any pending result
-	++m_seq;
-	if (m_watcher) {
-		try { m_watcher->future().cancel(); } catch (...) {}
-		m_watcher->deleteLater();
-		m_watcher = nullptr;
-	}
+	cancelInspection();
+	m_busy_message.clear();
 	// clear displayed results
 	setInspectionResult(InspectionResult());
 }
@@ -312,7 +299,18 @@ void ImageInspectorOverlay::paintEvent(QPaintEvent *event) {
 	}
 
 	// Use center HFD as the reference for scaling vertices so the reference circle represents center HFD
-	double center_ref = (m_center_hfd > 0) ? m_center_hfd : 1.0;
+	double center_ref = m_center_hfd;
+	if (center_ref <= 0) {
+		// no stars in the centre, use the mean of the directions
+		int count = 0;
+		center_ref = 0;
+		for (double hfd : m_dirs) {
+			if (hfd <= 0) continue;
+			center_ref += hfd;
+			count++;
+		}
+		center_ref = count ? center_ref / count : 1.0;
+	}
 
 	QPolygonF poly;
 	for (int i = 0; i < 8; ++i) {
@@ -332,7 +330,10 @@ void ImageInspectorOverlay::paintEvent(QPaintEvent *event) {
 	QPen polyPen(octColor, penWidth, Qt::DashLine, Qt::RoundCap, Qt::RoundJoin);
 	p.setPen(polyPen);
 	p.setBrush(Qt::NoBrush);
-	p.drawPolygon(poly);
+	// a direction without stars has no size, leave its sides out
+	for (int i = 0; i < 8; ++i) {
+		if (m_dirs[i] > 0 && m_dirs[(i + 1) % 8] > 0) p.drawLine(poly.at(i), poly.at((i + 1) % 8));
+	}
 
 	// draw a reference circle corresponding to the center HFD (solid, distinct color).
 	// The circle radius equals base_view which represents center HFD in the vertex scaling.
@@ -422,7 +423,7 @@ void ImageInspectorOverlay::paintEvent(QPaintEvent *event) {
 			QPointF dir = pt - center;
 			double len = std::hypot(dir.x(), dir.y());
 			// compute representative major axis (same logic as ellipse drawing)
-			double maj = (m_dirs.size() > static_cast<size_t>(i) && m_dirs[i] > 0) ? (m_dirs[i] * m_pixel_scale) : (base_view * 0.20);
+			double maj = m_dirs[i] * m_pixel_scale;
 			maj = std::min(maj, base_view * 0.6);
 			maj = std::max(2.0, maj);
 			maj *= 4.0;
@@ -430,7 +431,7 @@ void ImageInspectorOverlay::paintEvent(QPaintEvent *event) {
 			// offset label center by half the major axis length plus a larger gap
 			vertexEffective[i] = base_effective + (maj * 0.5) + std::max(12.0, 6.0 * m_pixel_scale);
 
-			QString mainTxt = hfdFormat.arg(QString::number(m_dirs[i], 'f', 2));
+			QString mainTxt = m_dirs[i] > 0 ? hfdFormat.arg(QString::number(m_dirs[i], 'f', 2)) : tr("no stars");
 			QString morphTxt;
 			QString cntTxt;
 				if (!m_detected.empty() && i < static_cast<int>(m_detected.size())) {
@@ -453,6 +454,8 @@ void ImageInspectorOverlay::paintEvent(QPaintEvent *event) {
 			double vang = (v_idx >= 0 && v_idx < static_cast<int>(m_cell_major_angle.size())) ? m_cell_major_angle[v_idx] : 0.0;
 			if (!std::isnan(vecc) && vecc > 0.0) {
 				morphTxt = morphFormat.arg(QString::number(vecc, 'f', 2)).arg(QString::number(vang, 'f', 0));
+			} else if (m_dirs[i] > 0) {
+				morphTxt = tr("few stars");
 			}
 
 			QRectF tbMain = fmHfd.boundingRect(mainTxt);
@@ -482,7 +485,11 @@ void ImageInspectorOverlay::paintEvent(QPaintEvent *event) {
 
 			// choose label colors to match ellipse coloring (green <0.4, default 0.4-0.55, red >0.55)
 			QColor labEdge, labLine;
-			if (vecc < 0.4) {
+			if (!(vecc > 0.0)) {
+				// not enough stars to tell
+				labEdge = QColor(160,160,160, static_cast<int>(m_opacity*220));
+				labLine = QColor(200,200,200, static_cast<int>(m_opacity*220));
+			} else if (vecc < 0.4) {
 				labEdge = QColor(0,200,120, static_cast<int>(m_opacity*220));
 				labLine = QColor(120,240,200, static_cast<int>(m_opacity*220));
 			} else if (vecc > 0.55) {
@@ -497,6 +504,7 @@ void ImageInspectorOverlay::paintEvent(QPaintEvent *event) {
 
 		// draw small vertex markers first
 		for (int i = 0; i < poly.size(); ++i) {
+			if (!(m_dirs[i] > 0)) continue;
 			QPointF v = poly.at(i);
 			double vr = std::max(2.0, 3.0 * m_pixel_scale);
 			QPen vp(Qt::black, std::max(1.5, 1.2 * m_pixel_scale));
@@ -508,9 +516,10 @@ void ImageInspectorOverlay::paintEvent(QPaintEvent *event) {
 
 		// draw oriented ellipses at vertices to indicate per-cell eccentricity/angle
 		// assume the inspection grid is 5x5 and per-cell vectors follow that layout
-		// Always draw the ellipse (do not hide when eccentricity is small)
+		// Draw the ellipse when the eccentricity is small too, but not without stars
 		int gx = 5;
 		for (int i = 0; i < 8; ++i) {
+			if (!(m_dirs[i] > 0)) continue;
 			QPointF v = poly.at(i);
 			int cx = 0, cy = 0;
 			switch (i) {
@@ -526,8 +535,8 @@ void ImageInspectorOverlay::paintEvent(QPaintEvent *event) {
 			int idx = cy * gx + cx;
 			double ecc = (idx >= 0 && idx < static_cast<int>(m_cell_eccentricity.size())) ? m_cell_eccentricity[idx] : 0.0;
 			double ang = (idx >= 0 && idx < static_cast<int>(m_cell_major_angle.size())) ? m_cell_major_angle[idx] : 0.0;
-			// representative major axis length in view pixels: use vertex HFD if available
-			double major_view = (m_dirs.size() > static_cast<size_t>(i) && m_dirs[i] > 0) ? (m_dirs[i] * m_pixel_scale) : (base_view * 0.20);
+			// representative major axis length in view pixels
+			double major_view = m_dirs[i] * m_pixel_scale;
 			major_view = std::min(major_view, base_view * 0.6);
 			major_view = std::max(2.0, major_view);
 			// make ellipse visually larger (user request): scale up by 4x
@@ -537,7 +546,12 @@ void ImageInspectorOverlay::paintEvent(QPaintEvent *event) {
 			// always draw a colored ellipse for the cell; keep color thresholds:
 			// green (<0.4), default (0.4-0.55), red (>0.55)
 			QColor edgeCol, fillCol, lineCol;
-			if (ecc < 0.4) {
+			if (!(ecc > 0.0)) {
+				// not enough stars to tell
+				edgeCol = QColor(160,160,160, static_cast<int>(m_opacity*220));
+				fillCol = QColor(160,160,160, static_cast<int>(m_opacity*60));
+				lineCol = edgeCol;
+			} else if (ecc < 0.4) {
 				edgeCol = QColor(0,200,120, static_cast<int>(m_opacity*220));
 				fillCol = QColor(0,200,120, static_cast<int>(m_opacity*80));
 				lineCol = QColor(120,240,200, static_cast<int>(m_opacity*220));
@@ -560,7 +574,7 @@ void ImageInspectorOverlay::paintEvent(QPaintEvent *event) {
 			p.drawEllipse(QPointF(0,0), major_view, minor_view);
 			// draw major-axis line (along ellipse major axis)
 			p.setPen(QPen(lineCol, std::max(1.0, 1.0 * m_pixel_scale)));
-			p.drawLine(QPointF(-major_view, 0), QPointF(major_view, 0));
+			if (ecc > 0.0) p.drawLine(QPointF(-major_view, 0), QPointF(major_view, 0));
 			p.restore();
 		}
 
@@ -612,9 +626,9 @@ void ImageInspectorOverlay::paintEvent(QPaintEvent *event) {
 	}
 
 	// draw center HFD label (smaller and nudge down if it would overlap the north vertex)
-	if (m_center_hfd > 0) {
+	{
 		p.setFont(hfdFont);
-		QString txt = hfdFormat.arg(QString::number(m_center_hfd, 'f', 2));
+		QString txt = m_center_hfd > 0 ? hfdFormat.arg(QString::number(m_center_hfd, 'f', 2)) : tr("no stars");
 		QRectF tb = p.fontMetrics().boundingRect(txt);
 		// prefer centered position but nudge down if it intersects the north vertex
 		QPointF labelPos(center.x(), center.y());
@@ -654,6 +668,10 @@ void ImageInspectorOverlay::paintEvent(QPaintEvent *event) {
 				cmorphCol = QColor(255,220,120, static_cast<int>(m_opacity*220));
 			}
 
+			tbMorph = fmMorph.boundingRect(cmorph);
+		} else if (m_center_hfd > 0) {
+			cmorph = tr("few stars");
+			cmorphCol = QColor(200,200,200, static_cast<int>(m_opacity*220));
 			tbMorph = fmMorph.boundingRect(cmorph);
 		}
 

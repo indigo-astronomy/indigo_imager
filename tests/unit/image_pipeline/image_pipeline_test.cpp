@@ -11,8 +11,11 @@
 #include <clocale>
 #include <vector>
 #include <string>
-#include <QGuiApplication>
+#include <QApplication>
 #include <QBuffer>
+#include <QElapsedTimer>
+#include <QThread>
+#include <QThreadPool>
 #include <QImage>
 #include <zlib.h>
 #include <lz4.h>
@@ -22,6 +25,7 @@
 #include <image_stats.h>
 #include <snr_calculator.h>
 #include <image_inspector.h>
+#include <image_inspector_overlay.h>
 #include <live_stacker.h>
 #include <fits.h>
 #include <xisf.h>
@@ -1284,6 +1288,334 @@ static void test_inspector() {
 	check(inspector.config().grid_x == 7, "the inspector keeps its configuration");
 }
 
+// ---- the accuracy of the inspector and of the SNR on stars of a known size
+
+struct Sky {
+	int width = 1500;
+	int height = 1000;
+	double level = 1000;
+	double gradient = 0;       // from the left to the right edge
+	double noise = 10;
+	double hfd_left = 4;       // of the stars at the left and at the right edge
+	double hfd_right = 4;
+	double axes = 1;           // minor to major axis
+	double angle = 0;          // of the major axis from the X axis, degrees
+	double flux = 60000;
+	bool ring = false;         // defocused stars of a telescope with a secondary mirror
+	int hot_pixels = 0;
+};
+
+static std::vector<uint16_t> draw_sky(const Sky &sky, const std::vector<Star> &stars) {
+	std::vector<double> frame(sky.width * sky.height);
+	for (int y = 0; y < sky.height; y++) {
+		for (int x = 0; x < sky.width; x++) frame[y * sky.width + x] = sky.level + sky.gradient * x / sky.width + sky.noise * gaussian();
+	}
+	const double a = sky.angle * M_PI / 180, axes = sqrt(sky.axes);
+	for (const Star &star : stars) {
+		const double hfr = (sky.hfd_left + (sky.hfd_right - sky.hfd_left) * star.x / sky.width) / 2;
+		const double sigma = hfr / 1.17741, outer = hfr / sqrt(0.58), inner = 0.4 * outer;
+		const int radius = (int)ceil(4.5 * hfr + 2);
+		// 5x5 points in a pixel
+		for (int y = std::max(0, (int)star.y - radius); y <= std::min(sky.height - 1, (int)star.y + radius); y++) {
+			for (int x = std::max(0, (int)star.x - radius); x <= std::min(sky.width - 1, (int)star.x + radius); x++) {
+				double value = 0;
+				for (int k = 0; k < 25; k++) {
+					const double dx = x + (k % 5 - 2) / 5.0 - star.x, dy = y + (k / 5 - 2) / 5.0 - star.y;
+					const double u = (cos(a) * dx + sin(a) * dy) * axes, v = (-sin(a) * dx + cos(a) * dy) / axes;
+					const double r2 = u * u + v * v;
+					if (sky.ring) value += r2 < outer * outer && r2 > inner * inner ? 1 / (M_PI * (outer * outer - inner * inner)) : 0;
+					else value += exp(-r2 / (2 * sigma * sigma)) / (2 * M_PI * sigma * sigma);
+				}
+				frame[y * sky.width + x] += star.flux * value / 25;
+			}
+		}
+	}
+	for (int i = 0; i < sky.hot_pixels; i++) {
+		const int x = (int)(uniform() * sky.width), y = (int)(uniform() * sky.height);
+		frame[y * sky.width + x] += 500 + 20000 * uniform();
+	}
+	std::vector<uint16_t> result(frame.size());
+	for (size_t i = 0; i < frame.size(); i++) result[i] = (uint16_t)std::max(0.0, std::min(65535.0, frame[i] + 0.5));
+	return result;
+}
+
+static std::vector<Star> sky_stars(const Sky &sky, int count, double distance) {
+	std::vector<Star> stars;
+	for (int i = 0; i < 100000 && (int)stars.size() < count; i++) {
+		Star star = { uniform() * sky.width, uniform() * sky.height, sky.flux * (0.3 + 1.7 * uniform()) };
+		bool apart = true;
+		for (const Star &other : stars) apart = apart && hypot(star.x - other.x, star.y - other.y) > distance;
+		if (apart) stars.push_back(star);
+	}
+	return stars;
+}
+
+static InspectionResult inspect_sky(const Sky &sky, const std::vector<Star> &stars, int threads = 0) {
+	std::vector<uint16_t> frame = draw_sky(sky, stars);
+	preview_image *image = create_preview(sky.width, sky.height, PIX_FMT_Y16, (char *)frame.data(), config());
+	InspectorConfig inspector_config;
+	inspector_config.threads = threads;
+	InspectionResult result = ImageInspector(inspector_config).inspect(*image);
+	delete image;
+	return result;
+}
+
+static const int direction_cells[8] = { 2, 4, 14, 24, 22, 20, 10, 0 };
+
+// the largest difference of the HFD of the 9 cells from the true one, relative
+static double hfd_error(const InspectionResult &result, const Sky &sky) {
+	if (!result.error_message.empty() || result.dirs.size() != 8) return 1e9;
+	double error = 0;
+	for (int i = -1; i < 8; i++) {
+		const int column = i < 0 ? 2 : direction_cells[i] % 5;
+		const double expected = sky.hfd_left + (sky.hfd_right - sky.hfd_left) * (column + 0.5) / 5;
+		error = std::max(error, fabs((i < 0 ? result.center_hfd : result.dirs[i]) / expected - 1));
+	}
+	return error;
+}
+
+static void test_inspector_accuracy() {
+	section("accuracy of the image inspector");
+	// the size, a pixel makes the small stars larger
+	for (double hfd : { 3.0, 4.0, 6.0, 8.0, 12.0, 16.0 }) {
+		Sky sky;
+		sky.hfd_left = sky.hfd_right = hfd;
+		sky.flux = 30000 * hfd;
+		random_state = 21;
+		std::vector<Star> stars = sky_stars(sky, 300, 20 + 3 * hfd);
+		InspectionResult result = inspect_sky(sky, stars);
+		const double error = hfd_error(result, sky);
+		check(error < 0.08, "stars of HFD %.0f are measured in all cells, the largest error is %.1f%%, the centre %.2f of %d stars", hfd, 100 * error, result.center_hfd, result.center_used);
+	}
+	for (double hfd : { 8.0, 14.0 }) {
+		Sky sky;
+		sky.ring = true;
+		sky.hfd_left = sky.hfd_right = hfd;
+		sky.flux = 40000 * hfd;
+		random_state = 22;
+		std::vector<Star> stars = sky_stars(sky, 300, 20 + 3 * hfd);
+		InspectionResult result = inspect_sky(sky, stars);
+		double eccentricity = 0;
+		for (double e : result.cell_eccentricity) eccentricity = std::max(eccentricity, e);
+		check(hfd_error(result, sky) < 0.06, "defocused rings of HFD %.0f are whole stars, the largest error is %.1f%%", hfd, 100 * hfd_error(result, sky));
+		check(eccentricity < 0.35, "defocused rings are round, %.2f", eccentricity);
+	}
+
+	// the level of the sky and its gradient do not change anything
+	Sky sky;
+	random_state = 23;
+	const std::vector<Star> stars = sky_stars(sky, 400, 25);
+	random_state = 24;
+	const InspectionResult reference = inspect_sky(sky, stars);
+	check(hfd_error(reference, sky) < 0.05, "the reference field is measured, the error is %.1f%%", 100 * hfd_error(reference, sky));
+	for (double level : { 100.0, 10000.0, 30000.0 }) {
+		Sky other = sky;
+		other.level = level;
+		random_state = 24;
+		InspectionResult result = inspect_sky(other, stars);
+		check(hfd_error(result, sky) < 0.05 && abs(result.center_used - reference.center_used) <= 1, "a sky of %.0f has the same stars, %d and %d in the centre", level, result.center_used, reference.center_used);
+	}
+	Sky other = sky;
+	other.gradient = 3000;
+	random_state = 24;
+	InspectionResult result = inspect_sky(other, stars);
+	check(hfd_error(result, sky) < 0.05 && result.used_points.size() > 0.9 * reference.used_points.size(), "a sky gradient keeps the stars, %zu of %zu", result.used_points.size(), reference.used_points.size());
+
+	// the shape
+	for (double axes : { 1.0, 0.9, 0.8, 0.6 }) {
+		other = sky;
+		other.axes = axes;
+		other.angle = 30;
+		random_state = 24;
+		result = inspect_sky(other, stars);
+		const double expected = sqrt(1 - axes * axes);
+		bool good = result.error_message.empty(), direction = good;
+		double worst = 0;
+		for (int i = -1; good && i < 8; i++) {
+			const int cell = i < 0 ? 12 : direction_cells[i];
+			const double e = result.cell_eccentricity[cell];
+			if (fabs(e - expected) > fabs(worst - expected) || i < 0) worst = e;
+			direction = direction && near(result.cell_major_angle[cell], 60, 12);
+		}
+		if (axes == 1.0) check(good && worst < 0.25, "round stars are round in all cells, at most %.2f", worst);
+		else check(good && near(worst, expected, 0.06) && direction, "stars with axes 1:%.1f have the eccentricity %.2f and the direction, the worst is %.2f", axes, expected, worst);
+	}
+
+	// tilt
+	other = sky;
+	other.hfd_left = 3.5;
+	other.hfd_right = 4.0;
+	random_state = 24;
+	result = inspect_sky(other, stars);
+	check(hfd_error(result, other) < 0.05 && result.dirs[6] + 0.25 < result.dirs[2] && result.dirs[6] < result.center_hfd && result.center_hfd < result.dirs[2],
+		"a small tilt is seen, %.2f at the left, %.2f in the centre, %.2f at the right", result.dirs[6], result.center_hfd, result.dirs[2]);
+	check(result.dirs_error.size() == 8 && result.dirs_error[2] > 0 && result.dirs_error[2] < 0.15, "the error of the HFD is known, %.3f", result.dirs_error[2]);
+
+	// cells without stars or with a few do not stop the others
+	std::vector<Star> some;
+	int few = 0;
+	for (const Star &star : stars) {
+		const bool top = star.y < 220;
+		if (top && star.x < 320) continue;
+		if (top && star.x > 1180 && star.x < 1470 && star.y > 30 && star.y < 180 && few++ >= 2) continue;
+		if (top && star.x > 1180 && !(star.x < 1470 && star.y > 30 && star.y < 180)) continue;
+		some.push_back(star);
+	}
+	random_state = 24;
+	result = inspect_sky(sky, some);
+	check(result.error_message.empty() && result.dirs[7] == 0 && result.used_dirs[7] == 0, "a cell without stars has no HFD: %s", result.error_message.c_str());
+	check(result.error_message.empty() && result.used_dirs[1] > 0 && result.used_dirs[1] < 4 && near(result.dirs[1], 4, 0.4) && result.cell_eccentricity[4] == 0,
+		"a cell with %d stars has a HFD and no eccentricity", result.error_message.empty() ? result.used_dirs[1] : -1);
+	check(result.error_message.empty() && near(result.center_hfd, 4, 0.2) && result.cell_eccentricity[12] > 0, "the other cells are measured");
+	random_state = 24;
+	result = inspect_sky(sky, std::vector<Star>());
+	check(!result.error_message.empty(), "noise has no stars: %s", result.error_message.c_str());
+	random_state = 24;
+	other = sky;
+	other.hot_pixels = 3000;
+	result = inspect_sky(other, std::vector<Star>());
+	check(!result.error_message.empty(), "hot pixels are not stars: %s", result.error_message.c_str());
+	random_state = 24;
+	result = inspect_sky(other, stars);
+	check(hfd_error(result, sky) < 0.07, "hot pixels do not change the HFD, the largest error is %.1f%%", 100 * hfd_error(result, sky));
+
+	// any number of threads
+	random_state = 24;
+	const InspectionResult one = inspect_sky(sky, stars, 1);
+	random_state = 24;
+	const InspectionResult many = inspect_sky(sky, stars, 7);
+	check(one.dirs == many.dirs && one.center_hfd == many.center_hfd && one.cell_eccentricity == many.cell_eccentricity && one.cell_major_angle == many.cell_major_angle &&
+		one.used_points == many.used_points && one.rejected_points == many.rejected_points, "one and seven threads give the same result");
+
+	// float images with pixels that are not numbers, 8-bit and colour
+	random_state = 24;
+	const std::vector<uint16_t> frame = draw_sky(sky, stars);
+	std::vector<float> f32(frame.size());
+	std::vector<uint8_t> y8(frame.size());
+	std::vector<uint16_t> rgb(frame.size() * 3);
+	for (size_t i = 0; i < frame.size(); i++) {
+		f32[i] = i % 5003 == 0 ? NAN : frame[i] / 65535.0f;
+		y8[i] = std::min(255, frame[i] / 32);
+		rgb[3 * i] = rgb[3 * i + 1] = rgb[3 * i + 2] = frame[i] / 2;
+	}
+	struct { const char *name; void *data; int format; } formats[] = { { "float", f32.data(), PIX_FMT_F32 }, { "8-bit", y8.data(), PIX_FMT_Y8 }, { "colour", rgb.data(), PIX_FMT_RGB48 } };
+	for (auto &format : formats) {
+		preview_image *image = create_preview(sky.width, sky.height, format.format, (char *)format.data, config());
+		result = ImageInspector().inspect(*image);
+		check(hfd_error(result, sky) < 0.08, "the stars of a %s image are measured, the largest error is %.1f%% %s", format.name, 100 * hfd_error(result, sky), result.error_message.c_str());
+		delete image;
+	}
+}
+
+static void test_snr_accuracy() {
+	section("accuracy of the SNR");
+	Sky sky;
+	sky.width = 300;
+	sky.height = 300;
+	const double x = 150.3, y = 149.8;
+	for (double hfd : { 3.0, 4.0, 8.0, 14.0, 24.0 }) {
+		sky.hfd_left = sky.hfd_right = hfd;
+		random_state = 31;
+		const double flux = 20000 * hfd;
+		std::vector<uint16_t> frame = draw_sky(sky, { { x, y, flux } });
+		SNRResult result = calculateSNR((const uint8_t *)frame.data(), sky.width, sky.height, PIX_FMT_Y16, x + 2, y - 1);
+		check(result.valid && near(result.hfd, hfd, 0.08 * hfd), "a star of HFD %.0f has %.2f", hfd, result.hfd);
+		check(result.valid && near(result.star_x, x + 0.5, 0.2) && near(result.star_y, y + 0.5, 0.2), "its centre is at %.2f, %.2f", result.star_x, result.star_y);
+		check(result.valid && near(result.total_flux, flux, 0.08 * flux), "its flux is %.0f of %.0f", result.total_flux, flux);
+		check(result.valid && near(result.background_mean, 1000, 3), "its sky is %.1f", result.background_mean);
+		// the noise of the star and of the sky in the aperture
+		const double expected = flux / sqrt(flux + result.star_pixels * sky.noise * sky.noise);
+		check(result.valid && near(result.snr, expected, 0.1 * expected), "its SNR is %.1f of %.1f", result.snr, expected);
+		check(result.valid && result.eccentricity < 0.3, "it is round, %.2f", result.eccentricity);
+	}
+
+	// the same star on any sky
+	sky.hfd_left = sky.hfd_right = 4;
+	double first = 0;
+	for (double level : { 100.0, 1000.0, 10000.0, 40000.0 }) {
+		sky.level = level;
+		random_state = 32;
+		std::vector<uint16_t> frame = draw_sky(sky, { { x, y, 8000 } });
+		SNRResult result = calculateSNR((const uint8_t *)frame.data(), sky.width, sky.height, PIX_FMT_Y16, x, y);
+		if (first == 0) first = result.snr;
+		check(result.valid && near(result.snr, first, 0.02 * first) && near(result.hfd, 4, 0.4) && !result.is_saturated, "a star on a sky of %.0f has the SNR %.1f and the HFD %.2f", level, result.snr, result.hfd);
+	}
+
+	sky.level = 1000;
+	sky.axes = 0.8;
+	sky.angle = 30;
+	random_state = 33;
+	std::vector<uint16_t> frame = draw_sky(sky, { { x, y, 100000 } });
+	SNRResult result = calculateSNR((const uint8_t *)frame.data(), sky.width, sky.height, PIX_FMT_Y16, x, y);
+	check(result.valid && near(result.eccentricity, 0.6, 0.05) && near(result.major_axis_angle, 60, 6), "a star with axes 1:0.8 has the eccentricity 0.6, got %.2f at %.0f", result.eccentricity, result.major_axis_angle);
+
+	// a star near the corner, and clicks on the sky
+	sky.axes = 1;
+	random_state = 34;
+	frame = draw_sky(sky, { { 9, 7, 50000 } });
+	result = calculateSNR((const uint8_t *)frame.data(), sky.width, sky.height, PIX_FMT_Y16, 9, 7);
+	check(result.valid && near(result.hfd, 4, 0.5), "a star near the corner has the HFD %.2f", result.hfd);
+	int found = 0, clicks = 0;
+	for (int cy = 40; cy < 300; cy += 20) {
+		for (int cx = 40; cx < 300; cx += 20) {
+			result = calculateSNR((const uint8_t *)frame.data(), sky.width, sky.height, PIX_FMT_Y16, cx, cy);
+			clicks++;
+			if (result.valid && result.snr > 5) found++;
+		}
+	}
+	check(found == 0, "%d of %d clicks on the sky find a star", found, clicks);
+}
+
+// ---- the overlay of the inspector when the images change fast
+
+static bool overlay_finishes(ImageInspectorOverlay &overlay) {
+	QElapsedTimer timer;
+	timer.start();
+	while (overlay.isBusy() && timer.elapsed() < 5000) QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+	QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+	return !overlay.isBusy();
+}
+
+static void test_inspector_overlay() {
+	section("overlay of the image inspector");
+	Sky sky;
+	random_state = 41;
+	std::vector<uint16_t> frame = draw_sky(sky, sky_stars(sky, 400, 25));
+	preview_image *image = create_preview(sky.width, sky.height, PIX_FMT_Y16, (char *)frame.data(), config());
+	ImageInspectorOverlay overlay;
+	overlay.resize(600, 400);
+	overlay.runInspection(*image);
+	check(overlay.isBusy() && !overlay.hasResult(), "the overlay is busy while the image is analyzed");
+	check(overlay_finishes(overlay) && overlay.hasResult(), "the overlay shows the result");
+
+	// the first inspection is done but its signal is handled after the second one is started
+	overlay.runInspection(*image);
+	QThreadPool::globalInstance()->waitForDone();
+	overlay.runInspection(*image);
+	check(overlay_finishes(overlay) && overlay.hasResult(), "the result is shown if the previous inspection ends after the image is changed");
+
+	// as the viewer does it, with any time between the images
+	bool shown = true;
+	for (int delay = 0; delay < 12; delay++) {
+		for (int i = 0; i < 8; i++) {
+			overlay.clearInspection();
+			overlay.runInspection(*image);
+			QThread::msleep(delay * i);
+			if (i % 2) QCoreApplication::processEvents();
+		}
+		shown = overlay_finishes(overlay) && overlay.hasResult() && shown;
+	}
+	check(shown, "the result of the last image is shown when the images change fast");
+
+	overlay.runInspection(*image);
+	overlay.clearInspection();
+	check(!overlay.isBusy() && !overlay.hasResult(), "a cleared overlay is empty and not busy");
+	QThreadPool::globalInstance()->waitForDone();
+	QCoreApplication::processEvents();
+	check(!overlay.hasResult(), "the result of a cleared inspection is not shown");
+	delete image;
+}
+
 // ---- the live stacker
 
 // the mean of the stack at the stars of the reference frame against the peak of the stars
@@ -1473,7 +1805,7 @@ static void test_preview_image() {
 
 int main(int argc, char **argv) {
 	if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) qputenv("QT_QPA_PLATFORM", "offscreen");
-	QGuiApplication app(argc, argv);
+	QApplication app(argc, argv);
 	// Ain reads the numbers of the files with the C locale, see main.cpp
 	setlocale(LC_NUMERIC, "C");
 
@@ -1487,6 +1819,9 @@ int main(int argc, char **argv) {
 	test_stats();
 	test_snr();
 	test_inspector();
+	test_inspector_accuracy();
+	test_snr_accuracy();
+	test_inspector_overlay();
 	test_live_stacker();
 	test_preview_image();
 

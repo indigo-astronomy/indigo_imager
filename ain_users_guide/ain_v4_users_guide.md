@@ -95,6 +95,8 @@ When the image area is active, several shortcut keys can be used for zooming:
 
   ![](images_v4/image_inspector.png)
 
+  The HFD is the median of the isolated stars of the cell. Saturated, touching and cut stars are not used. The eccentricity is 0 for round stars; it is green below 0.4 and red above 0.55. A cell with less than four usable stars is gray with **few stars** instead of the eccentricity, and a cell without usable stars shows **no stars**.
+
 * **Live image Stack** - turns live stacking on and off (see below).
 * **Reset live stack** - clears the stack and starts again from the last frame.
 

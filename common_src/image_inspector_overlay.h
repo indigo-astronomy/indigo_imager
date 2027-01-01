@@ -5,7 +5,7 @@
 #include <vector>
 #include "snr_calculator.h"
 #include <QFutureWatcher>
-#include <atomic>
+#include <memory>
 #include "image_inspector.h"
 #include <string>
 
@@ -29,6 +29,10 @@ public:
 
 	// Clear any current inspection results and cancel running inspection.
 	void clearInspection();
+
+	// an inspection is running, its result is not displayed yet
+	bool isBusy() const { return !m_busy_message.empty(); }
+	bool hasResult() const { return !m_dirs.empty() || !m_error_message.empty(); }
 
 	// set the view used for mapping scene coordinates to view coordinates
 	void setView(QGraphicsView *view);
@@ -70,9 +74,9 @@ private:
 	// optional pointer to the QGraphicsView so we can map scene->view dynamically
 	QGraphicsView *m_viewptr = nullptr;
 
-	// async inspection watcher and sequence token
+	// async inspection watcher, of the last inspection only
 	QFutureWatcher<InspectionResult> *m_watcher = nullptr;
-	std::atomic<uint64_t> m_seq {0};
+	void cancelInspection();
 
 	// optional error message returned by the inspector - if non-empty paintEvent will
 	// display it in the center and skip other overlays

@@ -4,45 +4,27 @@
 #include <vector>
 #include <QPointF>
 #include <string>
-#include <memory>
 
 class preview_image;
 
-// =============================================================================
-// Data Structures
-// =============================================================================
-
-// A single star candidate detected in the image
-struct StarCandidate {
-	double x;
-	double y;
-	double hfd;
-	double star_radius;
-	double snr;
-	double moment_m20;
-	double moment_m02;
-	double moment_m11;
-	double eccentricity;
-	int cell_index;  // which cell owns this candidate
-};
-
-// Statistics for a single grid cell
-struct CellStatistics {
-	int cell_index = -1;
-	double hfd = 0.0;
-	double eccentricity = 0.0;
-	double major_angle_deg = 0.0;
-	int detected = 0;
-	int used = 0;
-	int rejected = 0;
-	std::vector<StarCandidate> used_candidates;
-	std::vector<StarCandidate> rejected_candidates;
-};
+// The inspector measures the stars in 9 cells of a grid: the corners, the middles of the edges and
+// the centre. Each cell gets the median HFD of its stars, their eccentricity and its direction:
+//
+//  1. the sky of each cell is a mesh of clipped medians, it is subtracted with the gradients
+//  2. single hot pixels are removed and the cell is smoothed
+//  3. connected pixels above the noise are an object, so a defocused ring is one star
+//  4. saturated, touching, irregular and cut objects are skipped
+//  5. the brightest stars are measured in an aperture of the typical size of the stars of the image
+//
+// The steps run on all cores but one. The result does not depend on the number of threads.
 
 // Final inspection result
 struct InspectionResult {
-	std::vector<double> dirs;              // 8 directions HFD values
+	// 8 directions clockwise from the top: N, NE, E, SE, S, SW, W, NW. A HFD of 0 means no stars.
+	std::vector<double> dirs;
+	std::vector<double> dirs_error;        // standard errors of the HFD
 	double center_hfd = 0.0;
+	double center_error = 0.0;
 	int center_detected = 0;
 	int center_used = 0;
 	int center_rejected = 0;
@@ -55,166 +37,23 @@ struct InspectionResult {
 	std::vector<double> used_radii;        // radii in image pixels
 	std::vector<QPointF> rejected_points;  // scene coords
 
-	std::vector<double> cell_eccentricity; // size gx*gy
+	// size gx*gy, 0 in the cells with less than InspectorConfig::min_stars used stars
+	std::vector<double> cell_eccentricity;
 	std::vector<double> cell_major_angle;  // degrees, range [0,180)
 
 	std::string error_message;
 };
 
-// =============================================================================
-// Configuration
-// =============================================================================
-
 struct InspectorConfig {
 	int grid_x = 5;
 	int grid_y = 5;
-	double snr_threshold = 10.0;
-	double detection_threshold_sigma = 4.0;  // MAD-derived sigma multiplier
-	double hfd_outlier_threshold = 1.5;      // sigma-clip threshold
-	double duplicate_radius = 5.0;           // for within-cell deduplication
-	int search_margin = 8;
-	int centroid_margin = 8;
+	double snr_threshold = 20.0;
+	double detection_threshold_sigma = 4.0;  // of the noise of the smoothed image
+	double hfd_outlier_threshold = 3.0;      // of the MAD based sigma of the cell
+	int min_stars = 4;                       // a cell with less has no eccentricity
+	int max_stars = 300;                     // measured in a cell, the brightest
+	int threads = 0;                         // 0 - all cores but one
 };
-
-// =============================================================================
-// Image Preprocessor - handles format conversion
-// =============================================================================
-
-class ImagePreprocessor {
-public:
-	// Convert color image to grayscale if needed
-	// Returns pointer to grayscale image (may return input if already grayscale)
-	// If conversion was performed, stores converted image in 'converted_out'
-	static const preview_image* toGrayscale(const preview_image& img, std::unique_ptr<preview_image>& converted_out, std::string& error_out);
-
-private:
-	static bool isColorFormat(int pix_format);
-	static std::unique_ptr<preview_image> convertToFloat32Grayscale(const preview_image& img);
-};
-
-// =============================================================================
-// Background Estimator - robust background statistics
-// =============================================================================
-
-class BackgroundEstimator {
-public:
-	struct Result {
-		double median = 0.0;
-		double sigma = 0.0;  // MAD-derived standard deviation
-	};
-
-	// Compute median and MAD-based sigma for a rectangular region
-	static Result computeMedianMAD(const preview_image& img, int x0, int y0, int x1, int y1);
-};
-
-// =============================================================================
-// Star Detector - finds and measures star candidates in a region
-// =============================================================================
-
-class StarDetector {
-public:
-	StarDetector(const InspectorConfig& config);
-
-	// Find all star candidates in a cell region
-	std::vector<StarCandidate> detectInCell(
-		const preview_image& img,
-		int cell_x, int cell_y,
-		int cell_w, int cell_h,
-		int grid_x, int grid_y
-	) const;
-
-private:
-	const InspectorConfig& m_config;
-
-	// Check if pixel is a local maximum above threshold
-	bool isLocalMaximum(const preview_image& img, int x, int y, double threshold) const;
-
-	// Measure star properties at a peak position
-	bool measureStar(const preview_image& img, int peak_x, int peak_y, StarCandidate& out) const;
-};
-
-// =============================================================================
-// Candidate Filter - deduplication and outlier rejection
-// =============================================================================
-
-class CandidateFilter {
-public:
-	CandidateFilter(const InspectorConfig& config);
-
-	// Remove duplicates within a cell, keeping highest-SNR
-	std::vector<StarCandidate> deduplicateWithinCell(const std::vector<StarCandidate>& candidates) const;
-
-	// Global deduplication across all cells
-	std::vector<StarCandidate> deduplicateGlobal(const std::vector<StarCandidate>& candidates) const;
-
-	// Apply sigma-clipping to HFD values, returns indices of kept candidates
-	std::vector<size_t> sigmaClipHFD(const std::vector<StarCandidate>& candidates) const;
-
-private:
-	const InspectorConfig& m_config;
-};
-
-// =============================================================================
-// Cell Analyzer - processes a single grid cell
-// =============================================================================
-
-class CellAnalyzer {
-public:
-	CellAnalyzer(const InspectorConfig& config);
-
-	// Analyze a single cell and return statistics
-	CellStatistics analyze(const preview_image& img, int cell_x, int cell_y, int cell_w, int cell_h, int grid_x, int grid_y ) const;
-
-private:
-	const InspectorConfig& m_config;
-	StarDetector m_detector;
-	CandidateFilter m_filter;
-
-	// Compute weighted eccentricity and angle from candidates
-	void computeMorphology(const std::vector<StarCandidate>& used, double& eccentricity_out, double& angle_out) const;
-};
-
-// =============================================================================
-// Grid Analyzer - coordinates parallel cell analysis
-// =============================================================================
-
-class GridAnalyzer {
-public:
-	GridAnalyzer(const InspectorConfig& config);
-
-	// Analyze all target cells (corners, edges, center) in parallel
-	std::vector<CellStatistics> analyzeTargetCells(const preview_image& img) const;
-
-	// Get the list of target cell indices (9 cells: 4 corners + 4 edges + center)
-	std::vector<std::pair<int, int>> getTargetCells() const;
-
-private:
-	const InspectorConfig& m_config;
-	CellAnalyzer m_cell_analyzer;
-};
-
-// =============================================================================
-// Result Assembler - builds final InspectionResult from cell statistics
-// =============================================================================
-
-class ResultAssembler {
-public:
-	ResultAssembler(const InspectorConfig& config);
-
-	InspectionResult assemble(const std::vector<CellStatistics>& cell_stats, const std::vector<StarCandidate>& all_candidates) const;
-
-private:
-	const InspectorConfig& m_config;
-
-	// Map cell coordinates to 8-direction index
-	int cellToDirectionIndex(int cell_x, int cell_y) const;
-
-	bool isCenterCell(int cell_x, int cell_y) const;
-};
-
-// =============================================================================
-// Main ImageInspector class - orchestrates the pipeline
-// =============================================================================
 
 class ImageInspector {
 public:
@@ -230,8 +69,6 @@ public:
 
 private:
 	InspectorConfig m_config;
-
-	bool validateInput(const preview_image& img, std::string& error_out) const;
 };
 
 #endif // IMAGE_INSPECTOR_H
