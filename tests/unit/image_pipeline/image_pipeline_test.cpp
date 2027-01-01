@@ -25,6 +25,8 @@
 #include <image_stats.h>
 #include <snr_calculator.h>
 #include <image_inspector.h>
+#include <QGraphicsView>
+#include <imageviewer.h>
 #include <image_inspector_overlay.h>
 #include <live_stacker.h>
 #include <fits.h>
@@ -1232,13 +1234,29 @@ static void test_snr() {
 	};
 	for (auto &format : formats) {
 		result = calculateSNR((const uint8_t *)format.data, field.width, field.height, format.format, 61, 51);
-		if (format.format == PIX_FMT_Y8 || format.format == PIX_FMT_Y32 || format.format == PIX_FMT_F32) {
-			check(result.valid && near(result.star_x, 60.5, 0.3) && near(result.star_y, 50.5, 0.3), "the star of a %s image is at 60.5, 50.5, got %.2f, %.2f", format.name, result.star_x, result.star_y);
-		} else {
-			// the SNR is measured on monochrome images only
-			check(!result.valid && result.error_message.find("Unsupported") != std::string::npos, "a %s image has no SNR: %s", format.name, result.error_message.c_str());
-		}
+		check(result.valid && near(result.star_x, 60.5, 0.3) && near(result.star_y, 50.5, 0.3), "the star of a %s image is at 60.5, 50.5, got %.2f, %.2f", format.name, result.star_x, result.star_y);
 	}
+
+	// the same star has the same SNR in any format with the same values
+	const SNRResult mono = calculateSNR((const uint8_t *)frame.data(), field.width, field.height, PIX_FMT_Y16, 61, 51);
+	std::vector<float> adu(frame.begin(), frame.end());
+	const SNRResult same[] = {
+		calculateSNR((const uint8_t *)f32.data(), field.width, field.height, PIX_FMT_F32, 61, 51),
+		calculateSNR((const uint8_t *)adu.data(), field.width, field.height, PIX_FMT_F32, 61, 51),
+		calculateSNR((const uint8_t *)rgbf.data(), field.width, field.height, PIX_FMT_RGBF, 61, 51),
+		calculateSNR((const uint8_t *)rgb48.data(), field.width, field.height, PIX_FMT_RGB48, 61, 51),
+	};
+	const char *names[] = { "float image of 0 to 1", "float image in ADU", "colour float image in ADU", "colour image" };
+	for (int i = 0; i < 4; i++) {
+		const double unit = i == 0 ? 65535 : 1;
+		check(near(same[i].snr, mono.snr, 0.1 * mono.snr) && near(same[i].hfd, mono.hfd, 0.01), "a %s has the SNR %.1f of %.1f", names[i], same[i].snr, mono.snr);
+		check(near(same[i].signal_stddev * unit, mono.signal_stddev, 0.02 * mono.signal_stddev), "the error of the signal of a %s is %.2f of %.2f", names[i], same[i].signal_stddev * unit, mono.signal_stddev);
+	}
+
+	// one saturated colour is enough
+	for (size_t i = 0; i < frame.size(); i++) rgb48[3 * i] = std::min<int>(frame[i], 12000);
+	result = calculateSNR((const uint8_t *)rgb48.data(), field.width, field.height, PIX_FMT_RGB48, 61, 51);
+	check(result.valid && result.is_saturated, "a star with one saturated colour is saturated");
 }
 
 // ---- the image inspector
@@ -1692,6 +1710,124 @@ static void test_snr_accuracy() {
 	check(found == 0, "%d of %d clicks on the sky find a star", found, clicks);
 }
 
+static SNRResult snr_of_sky(const Sky &sky, const std::vector<Star> &stars, int format, double x, double y) {
+	std::vector<uint16_t> frame = draw_sky(sky, stars);
+	preview_image *image = create_preview(sky.width, sky.height, format, (char *)frame.data(), config());
+	SNRResult result = calculateSNR((const uint8_t *)image->m_raw_data, sky.width, sky.height, image->m_pix_format, x, y);
+	delete image;
+	return result;
+}
+
+static void test_snr_colour_and_close_stars() {
+	section("SNR of debayered images and of close stars");
+	Sky sky;
+	sky.width = sky.height = 200;
+	sky.noise = 30;
+	sky.hfd_left = sky.hfd_right = 5;
+	const double x = 100.3, y = 99.8;
+
+	// the shown SNR is the one of the flux measured many times
+	for (int format : { PIX_FMT_Y16, PIX_FMT_SRGGB16 }) {
+		const char *name = format == PIX_FMT_Y16 ? "monochrome" : "debayered";
+		random_state = 61;
+		double sum = 0, squares = 0, snr = 0, hfd = 0;
+		const int count = 100;
+		for (int i = 0; i < count; i++) {
+			const SNRResult result = snr_of_sky(sky, { { x, y, 40000 } }, format, x, y);
+			sum += result.total_flux / count;
+			squares += result.total_flux * result.total_flux / count;
+			snr += result.snr / count;
+			hfd += result.hfd / count;
+		}
+		const double scatter = sqrt(squares - sum * sum + sum);  // the drawn star has no photon noise
+		check(near(sum, 40000, 1200), "the flux of a star of a %s image is %.0f of 40000", name, sum);
+		check(near(snr, sum / scatter, 0.25 * snr), "the SNR of a star of a %s image is %.1f, %.1f from the scatter of its flux", name, snr, sum / scatter);
+		check(near(hfd, 5, 0.5), "the HFD of a star of a %s image is %.2f of 5", name, hfd);
+
+		// a star with another one in the aperture, and the same star alone
+		int close = 0, alone = 0, defocused = 0;
+		for (int i = 0; i < 20; i++) {
+			close += snr_of_sky(sky, { { x, y, 60000 }, { x + 7, y + 5, 20000 } }, format, x, y).has_close_star;
+			alone += snr_of_sky(sky, { { x, y, 1000.0 * (i + 3) * (i + 3) } }, format, x, y).has_close_star;
+			Sky ring = sky;
+			ring.ring = true;
+			ring.hfd_left = ring.hfd_right = 14;
+			defocused += snr_of_sky(ring, { { x, y, 200000 } }, format, x, y).has_close_star;
+		}
+		check(close == 20, "a close star in a %s image is found in %d of 20", name, close);
+		check(alone == 0, "a star alone in a %s image has a close star in %d of 20", name, alone);
+		check(defocused == 0, "a defocused star in a %s image has a close star in %d of 20", name, defocused);
+	}
+}
+
+// ---- the place of the SNR overlay in the viewer
+
+static void test_snr_overlay() {
+	section("SNR overlay");
+	Sky sky;
+	sky.width = 400;
+	sky.height = 300;
+	random_state = 71;
+	const std::vector<Star> stars = { { 25, 25, 50000 }, { 375, 25, 50000 }, { 25, 275, 50000 }, { 375, 275, 50000 }, { 200, 150, 50000 }, { 200, 20, 50000 }, { 20, 150, 50000 } };
+	std::vector<uint16_t> frame = draw_sky(sky, stars);
+	preview_image *image = create_preview(sky.width, sky.height, PIX_FMT_Y16, (char *)frame.data(), config());
+
+	for (const QSize &size : { QSize(900, 640), QSize(600, 450), QSize(420, 320) }) {
+		ImageViewer viewer;
+		viewer.resize(size);
+		viewer.enableSNRMode(true);
+		viewer.show();
+		QCoreApplication::processEvents();
+		emit viewer.setImage(*image);
+		QGraphicsView *view = viewer.findChild<QGraphicsView *>();
+		SNROverlay *overlay = viewer.findChild<SNROverlay *>();
+		int outside = 0, over = 0, count = 0;
+		for (int zoom = 0; zoom < 10; zoom++) {
+			if (zoom == 0) viewer.zoomFit();
+			else if (zoom == 1) viewer.zoomOriginal();
+			else viewer.zoomIn();
+			for (const Star &star : stars) {
+				view->centerOn(star.x, star.y);
+				viewer.calculateAndShowSNR(star.x, star.y);
+				QCoreApplication::processEvents();
+				const QRect place = overlay->geometry();
+				count++;
+				if (!overlay->isVisible() || !view->viewport()->geometry().contains(place)) outside++;
+				if (place.contains(view->mapFromScene(QPointF(star.x, star.y)) + view->viewport()->pos())) over++;
+			}
+		}
+		check(outside == 0, "the overlay is in the view of %dx%d, outside %d of %d", size.width(), size.height(), outside, count);
+		if (size.width() > 420) check(over == 0, "the overlay is not over the star in a window of %dx%d, over it %d of %d", size.width(), size.height(), over, count);
+
+		// it goes with the star and with the click
+		auto distance = [&](double x, double y) { return overlay->pos() - view->mapFromScene(QPointF(x, y)); };
+		if (size.width() == 900) {
+			viewer.zoomOriginal();
+			viewer.calculateAndShowSNR(200, 150);
+			QCoreApplication::processEvents();
+			const QPoint before = distance(200, 150);
+			viewer.resize(800, 560);
+			QCoreApplication::processEvents();
+			check(distance(200, 150) == before, "the overlay follows the star when the window is resized");
+
+			viewer.calculateAndShowSNR(100, 100);
+			QCoreApplication::processEvents();
+			const QPoint click = distance(100, 100);
+			viewer.zoomIn();
+			QCoreApplication::processEvents();
+			const QPoint moved = distance(100, 100) - click;
+			check(overlay->isVisible() && moved.manhattanLength() <= 2, "the message without a star follows the click when the image is zoomed");
+			viewer.zoomFit();
+			viewer.calculateAndShowSNR(398, 200);
+			QCoreApplication::processEvents();
+			check(view->viewport()->geometry().contains(overlay->geometry()), "the message near the edge is not cut");
+			viewer.enableSNRMode(false);
+			check(!overlay->isVisible(), "the overlay is hidden when the SNR is switched off");
+		}
+	}
+	delete image;
+}
+
 // ---- the overlay of the inspector when the images change fast
 
 static bool overlay_finishes(ImageInspectorOverlay &overlay) {
@@ -1948,6 +2084,8 @@ int main(int argc, char **argv) {
 	test_inspector_accuracy();
 	test_inspector_false_stars();
 	test_snr_accuracy();
+	test_snr_colour_and_close_stars();
+	test_snr_overlay();
 	test_inspector_overlay();
 	test_live_stacker();
 	test_preview_image();

@@ -30,6 +30,7 @@ struct SNRResult {
 
 	bool valid;
 	bool is_saturated;
+	bool has_close_star;  // another star is in the aperture, its light is measured too
 	std::string error_message;  // Error description if valid == false
 
 	SNRResult() :
@@ -40,7 +41,7 @@ struct SNRResult {
 		background_inner_radius(0), background_outer_radius(0),
 		eccentricity(0), major_axis_angle(0), peak_value(0), total_flux(0),
 		moment_m20(0), moment_m02(0), moment_m11(0),
-		valid(false), is_saturated(false), error_message("")
+		valid(false), is_saturated(false), has_close_star(false), error_message("")
 	{}
 
 };

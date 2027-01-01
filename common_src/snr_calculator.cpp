@@ -3,6 +3,7 @@
 #include <cmath>
 #include <vector>
 #include <algorithm>
+#include <limits>
 #include "indigo/indigo_bus.h"
 
 // SNR Calculation Constants
@@ -41,6 +42,45 @@ const int SATURATION_CHECK_RADIUS = 5;         // Radius to check for flat peak
 const double SATURATION_FLATNESS_THRESHOLD = 0.001;  // Max variation for flat peak, of the height of the star
 const int SATURATION_MIN_FLAT_PIXELS = 6;      // Min number of pixels at peak for saturation
 
+// The noise of a debayered image. Its pixels are not independent, a sum of them is noisier than it seems
+const int NOISE_BLOCK = 8;
+const int NOISE_BLOCK_STEP = 4;
+const double NOISE_RING_WIDTH = 24.0;
+const size_t MIN_NOISE_BLOCKS = 20;
+const double MAX_NOISE_CORRELATION = 2.5;      // of a bilinear interpolation, more is a nebula or faint stars
+
+// Another star in the aperture
+const double CLOSE_STAR_MIN_DISTANCE = 2.5;
+const double CLOSE_STAR_RADIUS = 1.25;         // of the aperture, a star at its edge has light in it
+const double CLOSE_STAR_SMOOTHING = 0.4;       // of the HFR, a large star needs more against the noise
+const double CLOSE_STAR_MIN_HEIGHT = 0.1;      // of the height of the star
+const double CLOSE_STAR_SIGMA = 5.0;           // above the sky and above the light between the stars
+const double CLOSE_STAR_MAX_DIP = 0.85;        // the light between the stars, of the height of the fainter one
+const double CLOSE_STAR_MAX_RING = 0.7;        // the light around at the same distance, a defocused star is a ring
+const double HOT_PIXEL_PART = 0.5;             // of the light around it
+
+// A float image is normalized to 1 if the star is not brighter than that, otherwise it is in ADU
+const double NORMALIZED_MAX = 1.5;
+const double NORMALIZED_GAIN = 65535.0;        // 1.0 = 65535 electrons
+
+// The pixels of an image. A pixel of a colour image is the mean of its colours. The colours of a
+// debayered image are interpolated, the sum would count its light three times.
+template <typename T>
+struct Pixels {
+	const T *data;
+	int width;
+	int height;
+	int channels;
+
+	double channel(int x, int y, int c) const {
+		return static_cast<double>(data[(static_cast<size_t>(y) * width + x) * channels + c]);
+	}
+	double at(int x, int y) const {
+		if (channels == 1) return channel(x, y, 0);
+		return (channel(x, y, 0) + channel(x, y, 1) + channel(x, y, 2)) / 3;
+	}
+};
+
 // A part of the image around the star. Out of the image it has the value of the nearest pixel.
 struct Patch {
 	std::vector<float> pixels;
@@ -52,17 +92,17 @@ struct Patch {
 };
 
 template <typename T>
-Patch cutPatch(const T* data, int width, int height, int cx, int cy) {
+Patch cutPatch(const Pixels<T> &image, int cx, int cy) {
 	Patch patch;
 	patch.size = 2 * PATCH_RADIUS + 1;
 	patch.x0 = cx - PATCH_RADIUS;
 	patch.y0 = cy - PATCH_RADIUS;
 	patch.pixels.resize(static_cast<size_t>(patch.size) * patch.size);
 	for (int y = 0; y < patch.size; y++) {
-		const int row = std::min(std::max(patch.y0 + y, 0), height - 1);
+		const int row = std::min(std::max(patch.y0 + y, 0), image.height - 1);
 		for (int x = 0; x < patch.size; x++) {
-			const int column = std::min(std::max(patch.x0 + x, 0), width - 1);
-			patch.pixels[static_cast<size_t>(y) * patch.size + x] = static_cast<float>(data[static_cast<size_t>(row) * width + column]);
+			const int column = std::min(std::max(patch.x0 + x, 0), image.width - 1);
+			patch.pixels[static_cast<size_t>(y) * patch.size + x] = static_cast<float>(image.at(column, row));
 		}
 	}
 	return patch;
@@ -86,18 +126,102 @@ bool skyInRing(const Patch &patch, int width, int height, double x, double y, do
 	return true;
 }
 
-template <typename T>
-double getPixelValue(const T* data, int x, int y, int width) {
-	return static_cast<double>(data[static_cast<size_t>(y) * width + x]);
+// The noise of a sum of pixels to the noise of independent pixels, measured with blocks in the ring.
+// It is 1 for a monochrome image.
+double noiseCorrelation(const Patch &patch, int width, int height, double x, double y, double inner, double outer, double sigma) {
+	std::vector<float> sums;
+	for (int j = 0; j + NOISE_BLOCK <= patch.size; j += NOISE_BLOCK_STEP) {
+		if (patch.y0 + j < 0 || patch.y0 + j + NOISE_BLOCK > height) continue;
+		for (int i = 0; i + NOISE_BLOCK <= patch.size; i += NOISE_BLOCK_STEP) {
+			if (patch.x0 + i < 0 || patch.x0 + i + NOISE_BLOCK > width) continue;
+			const double r = std::hypot(i + NOISE_BLOCK / 2.0 - x, j + NOISE_BLOCK / 2.0 - y);
+			if (r < inner || r > outer) continue;
+			double sum = 0;
+			for (int v = 0; v < NOISE_BLOCK; v++) {
+				for (int u = 0; u < NOISE_BLOCK; u++) sum += patch.star().at(i + u, j + v);
+			}
+			sums.push_back(static_cast<float>(sum));
+		}
+	}
+	if (sums.size() < MIN_NOISE_BLOCKS || sigma <= 0) return 1;
+	float middle = 0, block_sigma = 0;
+	clippedSky(sums, middle, block_sigma);
+	return std::min(MAX_NOISE_CORRELATION, std::max(1.0, block_sigma / (NOISE_BLOCK * sigma)));
 }
 
-template <typename T>
-bool checkSaturation(const T* data, int width, int height, int peak_x, int peak_y, double peak_value, double sky) {
-	if (peak_value <= sky) {
-		return false;
+// Is there another star in the aperture? It has its own peak, with less light between the two.
+bool hasCloseStar(const Patch &patch, double x, double y, double star_radius, double hfr, double sky, double sigma, double correlation, double gain) {
+	const double radius = CLOSE_STAR_RADIUS * star_radius;
+	const int box = std::max(1, static_cast<int>(CLOSE_STAR_SMOOTHING * hfr + 0.5));
+	const int box_pixels = (2 * box + 1) * (2 * box + 1);
+	const int reach = static_cast<int>(std::ceil(radius)) + 2;
+	const int cx = static_cast<int>(x + 0.5), cy = static_cast<int>(y + 0.5);
+	const int size = 2 * reach + 1;
+	if (cx - reach < box || cy - reach < box || cx + reach + box >= patch.size || cy + reach + box >= patch.size) return false;
+
+	// the mean of the pixels around above the sky
+	std::vector<double> smooth(static_cast<size_t>(size) * size);
+	for (int j = 0; j < size; j++) {
+		for (int i = 0; i < size; i++) {
+			double sum = 0;
+			for (int v = -box; v <= box; v++) {
+				for (int u = -box; u <= box; u++) sum += patch.star().at(cx - reach + i + u, cy - reach + j + v) - sky;
+			}
+			smooth[static_cast<size_t>(j) * size + i] = sum / box_pixels;
+		}
+	}
+	auto light = [&](double px, double py) {
+		const int i = std::min(std::max(static_cast<int>(px + 0.5), 0), size - 1), j = std::min(std::max(static_cast<int>(py + 0.5), 0), size - 1);
+		return smooth[static_cast<size_t>(j) * size + i];
+	};
+	x -= cx - reach;
+	y -= cy - reach;
+
+	struct Peak { int x; int y; double height; };
+	std::vector<Peak> peaks;
+	Peak top = { 0, 0, 0 };
+	for (int j = 1; j < size - 1; j++) {
+		for (int i = 1; i < size - 1; i++) {
+			if (std::hypot(i - x, j - y) > radius) continue;
+			const double height = smooth[static_cast<size_t>(j) * size + i];
+			bool highest = height > 0;
+			for (int v = -1; v <= 1 && highest; v++) {
+				for (int u = -1; u <= 1; u++) highest = highest && smooth[static_cast<size_t>(j + v) * size + i + u] <= height;
+			}
+			if (!highest) continue;
+			float pixel = 0;
+			for (int v = -box; v <= box; v++) {
+				for (int u = -box; u <= box; u++) pixel = std::max(pixel, patch.star().at(cx - reach + i + u, cy - reach + j + v));
+			}
+			if (pixel - sky > HOT_PIXEL_PART * box_pixels * height) continue;
+			peaks.push_back({ i, j, height });
+			if (height > top.height) top = { i, j, height };
+		}
 	}
 
-	// Count pixels within a small radius that are at or very close to the peak value
+	for (const Peak &peak : peaks) {
+		const double distance = std::hypot(peak.x - top.x, peak.y - top.y);
+		if (distance < CLOSE_STAR_MIN_DISTANCE || peak.height < CLOSE_STAR_MIN_HEIGHT * top.height) continue;
+		const double noise = correlation * std::sqrt((sigma * sigma + peak.height / gain) / box_pixels);
+		if (peak.height < CLOSE_STAR_SIGMA * noise) continue;
+		double dip = peak.height;
+		for (double step = 1; step < distance; step++) {
+			dip = std::min(dip, light(peak.x + (top.x - peak.x) * step / distance, peak.y + (top.y - peak.y) * step / distance));
+		}
+		if (dip > CLOSE_STAR_MAX_DIP * peak.height || peak.height - dip < CLOSE_STAR_SIGMA * noise) continue;
+		std::vector<float> ring;
+		const double ring_radius = std::hypot(peak.x - x, peak.y - y);
+		for (int k = 0; k < 24; k++) {
+			ring.push_back(static_cast<float>(light(x + ring_radius * std::cos(k * M_PI / 12), y + ring_radius * std::sin(k * M_PI / 12))));
+		}
+		if (medianOf(ring) < CLOSE_STAR_MAX_RING * peak.height) return true;
+	}
+	return false;
+}
+
+// Count the pixels within a small radius that are at or very close to the peak value of the channel
+template <typename T>
+bool isFlatTop(const Pixels<T> &image, int channel, int peak_x, int peak_y, double peak_value, double sky) {
 	int flat_pixel_count = 0;
 	double threshold = peak_value - (peak_value - sky) * SATURATION_FLATNESS_THRESHOLD;
 
@@ -105,9 +229,8 @@ bool checkSaturation(const T* data, int width, int height, int peak_x, int peak_
 		for (int dx = -SATURATION_CHECK_RADIUS; dx <= SATURATION_CHECK_RADIUS; dx++) {
 			int px = peak_x + dx;
 			int py = peak_y + dy;
-			if (px >= 0 && px < width && py >= 0 && py < height) {
-				double val = getPixelValue(data, px, py, width);
-				if (val >= threshold) {
+			if (px >= 0 && px < image.width && py >= 0 && py < image.height) {
+				if (image.channel(px, py, channel) >= threshold) {
 					flat_pixel_count++;
 				}
 			}
@@ -119,21 +242,47 @@ bool checkSaturation(const T* data, int width, int height, int peak_x, int peak_
 		indigo_debug("SNR: Star appears saturated - %d pixels at peak value %.1f", flat_pixel_count, peak_value);
 		return true;
 	}
-
 	return false;
 }
 
+// One saturated colour is enough. A colour with little light is not checked.
+template <typename T>
+bool checkSaturation(const Pixels<T> &image, int center_x, int center_y, int search, double sky_radius) {
+	struct Top { int x; int y; double value; double sky; };
+	std::vector<Top> tops;
+	double highest = 0;
+	for (int c = 0; c < image.channels; c++) {
+		Top top = { center_x, center_y, -1, 0 };
+		std::vector<float> ring;
+		const int reach = static_cast<int>(sky_radius) + 3;
+		for (int y = std::max(0, center_y - reach); y <= std::min(image.height - 1, center_y + reach); y++) {
+			for (int x = std::max(0, center_x - reach); x <= std::min(image.width - 1, center_x + reach); x++) {
+				const double value = image.channel(x, y, c);
+				if (std::hypot(x - center_x, y - center_y) >= sky_radius) ring.push_back(static_cast<float>(value));
+				if (std::abs(x - center_x) <= search && std::abs(y - center_y) <= search && value > top.value) top = { x, y, value, 0 };
+			}
+		}
+		top.sky = medianOf(ring);
+		highest = std::max(highest, top.value - top.sky);
+		tops.push_back(top);
+	}
+	for (int c = 0; c < image.channels; c++) {
+		const Top &top = tops[c];
+		if (top.value > top.sky && top.value - top.sky >= highest / 2 && isFlatTop(image, c, top.x, top.y, top.value, top.sky)) return true;
+	}
+	return false;
+}
 
 template <typename T>
 bool calculateSignalStatistics(
-	const T* data,
-	int width,
-	int height,
+	const Pixels<T> &image,
 	double centroid_x,
 	double centroid_y,
 	double star_radius,
+	double gain,
 	SNRResult& result
 ) {
+	const int width = image.width, height = image.height;
 	std::vector<double> signal_pixels;
 	int aperture_left = std::max(0, static_cast<int>(centroid_x - star_radius - 1));
 	int aperture_right = std::min(width - 1, static_cast<int>(centroid_x + star_radius + 1));
@@ -147,7 +296,7 @@ bool calculateSignalStatistics(
 				(y - centroid_y) * (y - centroid_y)
 			);
 			if (dist <= star_radius) {
-				signal_pixels.push_back(getPixelValue(data, x, y, width));
+				signal_pixels.push_back(image.at(x, y));
 			}
 		}
 	}
@@ -167,9 +316,9 @@ bool calculateSignalStatistics(
 
 	// For the signal error, use Poisson statistics based on total signal
 	// The noise in the net signal comes from:
-	// 1. Photon noise from star+background: sqrt(raw_signal_mean)
+	// 1. Photon noise from star+background: sqrt(raw_signal_mean), of the electrons
 	// 2. Uncertainty in background subtraction: background_stddev
-	double photon_noise = std::sqrt(std::max(0.0, raw_signal_mean));
+	double photon_noise = std::sqrt(std::max(0.0, raw_signal_mean) / gain);
 	double bg_noise = result.background_stddev;
 	result.signal_stddev = std::sqrt(photon_noise * photon_noise + bg_noise * bg_noise);
 	result.star_pixels = signal_pixels.size();
@@ -179,15 +328,14 @@ bool calculateSignalStatistics(
 
 template <typename T>
 bool calculateBackgroundStatistics(
-	const T* data,
-	int width,
-	int height,
+	const Pixels<T> &image,
 	double centroid_x,
 	double centroid_y,
 	double star_radius,
 	double max_radius,
 	SNRResult& result
 ) {
+	const int width = image.width, height = image.height;
 	double inner_radius = star_radius * BG_INNER_RADIUS_MULTIPLIER;
 	double outer_radius = star_radius * BG_OUTER_RADIUS_MULTIPLIER;
 	// a large star still has a ring
@@ -210,7 +358,7 @@ bool calculateBackgroundStatistics(
 				(y - centroid_y) * (y - centroid_y)
 			);
 			if (dist >= inner_radius && dist <= outer_radius) {
-				bg_annulus_pixels.push_back(getPixelValue(data, x, y, width));
+				bg_annulus_pixels.push_back(image.at(x, y));
 			}
 		}
 	}
@@ -261,7 +409,7 @@ bool calculateBackgroundStatistics(
 	return true;
 }
 
-void computeFinalSNR(SNRResult& result, double centroid_x, double centroid_y, double star_radius, double gain) {
+void computeFinalSNR(SNRResult& result, double centroid_x, double centroid_y, double star_radius, double gain, double correlation) {
 	// the background is already subtracted from the signal mean
 	double net_signal = result.signal_mean * result.star_pixels;
 
@@ -274,7 +422,7 @@ void computeFinalSNR(SNRResult& result, double centroid_x, double centroid_y, do
 	// Poisson noise in electrons = sqrt(electrons)
 	// noise² = signal_electrons + n_pixels × bg_variance_electrons
 
-	double background_variance = result.background_stddev * result.background_stddev;
+	double background_variance = result.background_stddev * result.background_stddev * correlation * correlation;
 
 	// Convert to electrons using gain, apply Poisson noise, then compute SNR
 	double net_signal_electrons = net_signal * gain;
@@ -299,21 +447,19 @@ void computeFinalSNR(SNRResult& result, double centroid_x, double centroid_y, do
 
 template <typename T>
 SNRResult calculateSNRTemplate(
-	const T *data,
-	int width,
-	int height,
+	const Pixels<T> &pixels_of_image,
 	double click_x,
-	double click_y,
-	double gain
+	double click_y
 ) {
+	const int width = pixels_of_image.width, height = pixels_of_image.height;
 	SNRResult result;
 	const int cx = static_cast<int>(click_x), cy = static_cast<int>(click_y);
-	if (!data || cx < 0 || cy < 0 || cx >= width || cy >= height) {
+	if (!pixels_of_image.data || cx < 0 || cy < 0 || cx >= width || cy >= height) {
 		return result;
 	}
 
 	// Step 1: Find the peak near the click, of the mean of 3x3 pixels, so that it is not a noisy pixel
-	const Patch patch = cutPatch(data, width, height, cx, cy);
+	const Patch patch = cutPatch(pixels_of_image, cx, cy);
 	const StarPatch image = patch.star();
 	double peak = 0;
 	int peak_x = -1, peak_y = -1;
@@ -404,33 +550,36 @@ SNRResult calculateSNRTemplate(
 	y += patch.y0;
 
 	// Step 5: The peak pixel and the saturation
-	int top_x = static_cast<int>(x + 0.5), top_y = static_cast<int>(y + 0.5);
 	const int search = std::max(STAR_SEARCH_RADIUS, static_cast<int>(hfr * 1.5));
-	const int center_x = top_x, center_y = top_y;
+	const int center_x = static_cast<int>(x + 0.5), center_y = static_cast<int>(y + 0.5);
 	result.peak_value = 0;
 	for (int py = std::max(0, center_y - search); py <= std::min(height - 1, center_y + search); py++) {
 		for (int px = std::max(0, center_x - search); px <= std::min(width - 1, center_x + search); px++) {
-			const double value = getPixelValue(data, px, py, width);
-			if (value > result.peak_value) {
-				result.peak_value = value;
-				top_x = px;
-				top_y = py;
-			}
+			result.peak_value = std::max(result.peak_value, pixels_of_image.at(px, py));
 		}
 	}
-	result.is_saturated = checkSaturation(data, width, height, top_x, top_y, result.peak_value, sky);
+	result.is_saturated = checkSaturation(pixels_of_image, center_x, center_y, search, std::max(MIN_SKY_RADIUS, aperture));
+	// 1 electron per ADU, it is not known
+	const double gain = !std::numeric_limits<T>::is_integer && result.peak_value < NORMALIZED_MAX ? NORMALIZED_GAIN : 1.0;
 
 	// Step 6: Background and signal statistics
 	double star_radius = std::min(std::max(hfr * STAR_APERTURE_MULTIPLIER, 2.0), STAR_APERTURE_MAX_RADIUS);
-	if (!calculateBackgroundStatistics(data, width, height, x, y, star_radius, BG_MAX_RADIUS, result)) {
+	if (!calculateBackgroundStatistics(pixels_of_image, x, y, star_radius, BG_MAX_RADIUS, result)) {
 		return result;
 	}
-	if (!calculateSignalStatistics(data, width, height, x, y, star_radius, result)) {
+	if (!calculateSignalStatistics(pixels_of_image, x, y, star_radius, gain, result)) {
 		return result;
 	}
 
 	// Step 7: Compute final SNR
-	computeFinalSNR(result, x, y, star_radius, gain);
+	const double patch_x = x - patch.x0, patch_y = y - patch.y0;
+	double correlation = 1;
+	if (pixels_of_image.channels > 1) {
+		const double inner = std::max(MIN_SKY_RADIUS, star_radius * BG_INNER_RADIUS_MULTIPLIER);
+		correlation = noiseCorrelation(patch, width, height, patch_x, patch_y, inner, inner + NOISE_RING_WIDTH, result.background_stddev);
+	}
+	computeFinalSNR(result, x, y, star_radius, gain, correlation);
+	result.has_close_star = hasCloseStar(patch, patch_x, patch_y, star_radius, hfr, result.background_mean, result.background_stddev, correlation, gain);
 
 	return result;
 }
@@ -447,25 +596,21 @@ SNRResult calculateSNR(
 ) {
 	switch (pix_fmt) {
 		case PIX_FMT_Y8:
-			return calculateSNRTemplate(
-				reinterpret_cast<const uint8_t*>(image_data),
-				width, height, click_x, click_y, 1.0  // gain = 1 e-/ADU
-			);
+			return calculateSNRTemplate(Pixels<uint8_t>{ image_data, width, height, 1 }, click_x, click_y);
 		case PIX_FMT_Y16:
-			return calculateSNRTemplate(
-				reinterpret_cast<const uint16_t*>(image_data),
-				width, height, click_x, click_y, 1.0  // gain = 1 e-/ADU
-			);
+			return calculateSNRTemplate(Pixels<uint16_t>{ reinterpret_cast<const uint16_t*>(image_data), width, height, 1 }, click_x, click_y);
 		case PIX_FMT_Y32:
-			return calculateSNRTemplate(
-				reinterpret_cast<const uint32_t*>(image_data),
-				width, height, click_x, click_y, 1.0  // gain = 1 e-/ADU
-			);
+			return calculateSNRTemplate(Pixels<uint32_t>{ reinterpret_cast<const uint32_t*>(image_data), width, height, 1 }, click_x, click_y);
 		case PIX_FMT_F32:
-			return calculateSNRTemplate(
-				reinterpret_cast<const float*>(image_data),
-				width, height, click_x, click_y, 65535.0  // normalized: 1.0 = 65535 electrons
-			);
+			return calculateSNRTemplate(Pixels<float>{ reinterpret_cast<const float*>(image_data), width, height, 1 }, click_x, click_y);
+		case PIX_FMT_RGB24:
+			return calculateSNRTemplate(Pixels<uint8_t>{ image_data, width, height, 3 }, click_x, click_y);
+		case PIX_FMT_RGB48:
+			return calculateSNRTemplate(Pixels<uint16_t>{ reinterpret_cast<const uint16_t*>(image_data), width, height, 3 }, click_x, click_y);
+		case PIX_FMT_RGB96:
+			return calculateSNRTemplate(Pixels<uint32_t>{ reinterpret_cast<const uint32_t*>(image_data), width, height, 3 }, click_x, click_y);
+		case PIX_FMT_RGBF:
+			return calculateSNRTemplate(Pixels<float>{ reinterpret_cast<const float*>(image_data), width, height, 3 }, click_x, click_y);
 		default: {
 			SNRResult result;
 			result.error_message = "SNR: Unsupported pixel format";

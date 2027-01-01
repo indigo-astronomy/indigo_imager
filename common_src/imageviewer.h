@@ -40,6 +40,7 @@ public:
 
 public:
 	explicit ImageViewer(QWidget *parent = nullptr, bool show_prev_next = false, bool show_debayer = true);
+	~ImageViewer();
 
 	/// Text displayed on the left side of the toolbar
 	QString text() const;
@@ -216,7 +217,6 @@ private:
 	double m_snr_star_x;
 	double m_snr_star_y;
 	double m_snr_star_radius;
-	double m_snr_background_inner_radius;
 	double m_snr_background_outer_radius;
 };
 

@@ -32,6 +32,11 @@ public:
 		setMouseTracking(true);
 	}
 
+	// The view is destroyed after its viewer and may still scroll then
+	void forgetViewer() {
+		m_viewer = nullptr;
+	}
+
 protected:
 	void wheelEvent(QWheelEvent *event) override {
 		if (event->modifiers() == Qt::NoModifier) {
@@ -45,11 +50,14 @@ protected:
 		}
 	}
 
+	void resizeEvent(QResizeEvent *event) override {
+		QGraphicsView::resizeEvent(event);
+		updateOverlays();
+	}
+
 	void scrollContentsBy(int dx, int dy) override {
 		QGraphicsView::scrollContentsBy(dx, dy);
-		// Update SNR overlay position when scrolling
-		m_viewer->updateSNROverlayPosition();
-		m_viewer->updateInspectionOverlayPosition();
+		updateOverlays();
 	}
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -71,6 +79,12 @@ protected:
 	}
 
 private:
+	void updateOverlays() {
+		if (m_viewer == nullptr) return;
+		m_viewer->updateSNROverlayPosition();
+		m_viewer->updateInspectionOverlayPosition();
+	}
+
 	ImageViewer *m_viewer;
 };
 
@@ -84,7 +98,6 @@ ImageViewer::ImageViewer(QWidget *parent, bool show_prev_next, bool show_debayer
 	, m_snr_star_x(0)
 	, m_snr_star_y(0)
 	, m_snr_star_radius(0)
-	, m_snr_background_inner_radius(0)
 	, m_snr_background_outer_radius(0)
 	, m_stack_button(nullptr)
 	, m_show_stack(false)
@@ -176,7 +189,7 @@ ImageViewer::ImageViewer(QWidget *parent, bool show_prev_next, bool show_debayer
 	// give overlay a pointer to the view so it can map scene->view dynamically (keeps markers correct while zooming)
 	m_inspection_overlay->setView(m_view);
 	m_inspection_overlay->setVisible(false);
-	connect(m_inspection_overlay, &ImageInspectorOverlay::destroyed, [this](){ m_inspection_overlay = nullptr; });
+	connect(m_inspection_overlay, &ImageInspectorOverlay::destroyed, this, [this](){ m_inspection_overlay = nullptr; });
 	m_snr_mode_enabled = false;  // SNR mode disabled by default
 	m_snr_overlay_visible = false;
 
@@ -761,6 +774,11 @@ void ImageViewer::resizeEdgeClipping(double edge_clipping) {
 }
 
 
+ImageViewer::~ImageViewer() {
+	m_view->forgetViewer();
+	if (m_inspection_overlay) disconnect(m_inspection_overlay, nullptr, this, nullptr);
+}
+
 const preview_image &ImageViewer::image() const {
 	return m_pixmap->image();
 }
@@ -1050,7 +1068,6 @@ void ImageViewer::calculateAndShowSNR(double x, double y) {
 		m_snr_star_x = result.star_x;
 		m_snr_star_y = result.star_y;
 		m_snr_star_radius = result.star_radius;
-		m_snr_background_inner_radius = result.background_inner_radius;
 		m_snr_background_outer_radius = result.background_outer_radius;
 
 		// Set the result first so the overlay gets sized properly
@@ -1090,15 +1107,11 @@ void ImageViewer::calculateAndShowSNR(double x, double y) {
 			result.star_y - result.background_outer_radius
 		);
 	} else {
+		// the message follows the click
+		m_snr_star_x = x;
+		m_snr_star_y = y;
 		m_snr_star_radius = 0;
-		m_snr_background_inner_radius = 0;
 		m_snr_background_outer_radius = 0;
-
-		// Convert click position from scene to view coordinates
-		QPointF click_view = m_view->mapFromScene(QPointF(x, y));
-
-		QPoint view_pos(click_view.x() + 10, click_view.y() + 10);
-		m_snr_overlay->move(view_pos);
 
 		m_snr_overlay->setSNRResult(result);
 		m_snr_overlay->setVisible(true);
@@ -1108,6 +1121,7 @@ void ImageViewer::calculateAndShowSNR(double x, double y) {
 		m_snr_background_outer_ring->setVisible(false);
 
 		m_snr_overlay_visible = true;
+		updateSNROverlayPosition();
 	}
 }
 
@@ -1116,35 +1130,49 @@ void ImageViewer::updateSNROverlayPosition() {
 		return;
 	}
 
-	if (m_snr_star_radius <= 0) {
-		return;
-	}
-
 	// Ensure the widget has correct size
 	m_snr_overlay->adjustSize();
-	int overlay_width = m_snr_overlay->width();
-	int overlay_height = m_snr_overlay->height();
+	const QSize size = m_snr_overlay->size();
 
-	// Use actual background outer radius from SNR calculation
-	double annulus_radius_scene = m_snr_background_outer_radius;
+	// The overlay is a child of the view, the scene is mapped to its viewport
+	const QRect viewport = m_view->viewport()->geometry();
+	const QPoint star = m_view->mapFromScene(QPointF(m_snr_star_x, m_snr_star_y)) + viewport.topLeft();
+	const double scale = m_view->transform().m11();
+	const int ring = m_snr_star_radius > 0 ? static_cast<int>(m_snr_background_outer_radius * scale) : 10;
+	const int circle = static_cast<int>(m_snr_star_radius * scale) + 3;
 
-	// Convert annulus radius from scene to view coordinates (accounts for zoom)
-	QPointF star_view = m_view->mapFromScene(QPointF(m_snr_star_x, m_snr_star_y));
-	QPointF annulus_edge_view = m_view->mapFromScene(QPointF(m_snr_star_x + annulus_radius_scene, m_snr_star_y + annulus_radius_scene));
-	double annulus_radius_view = annulus_edge_view.x() - star_view.x(); // View space distance
+	auto placed = [&](int distance, bool left, bool above) {
+		return QRect(QPoint(
+			left ? star.x() - distance - size.width() : star.x() + distance,
+			above ? star.y() - distance - size.height() : star.y() + distance
+		), size);
+	};
+	QRect place = placed(ring, false, false);
 
-	QPoint view_pos(star_view.x() + annulus_radius_view, star_view.y() + annulus_radius_view);
-
-	QRect viewport_rect = m_view->viewport()->rect();
-
-	if (view_pos.x() + overlay_width > viewport_rect.right()) {
-		view_pos.setX(star_view.x() - annulus_radius_view - overlay_width);
+	// A star out of the view takes its overlay with it
+	if (viewport.contains(star)) {
+		// At a corner of the sky ring, then at the star circle, then at the edge of the view over the
+		// ring, and if there is no space at all, in the corner of the view that is away from the star
+		bool found = false;
+		for (int distance : { ring, circle }) {
+			for (int corner = 0; corner < 4 && !found; corner++) {
+				place = placed(distance, corner == 1 || corner == 3, corner >= 2);
+				found = viewport.contains(place);
+			}
+		}
+		const QRect star_rect(star.x() - circle, star.y() - circle, 2 * circle + 1, 2 * circle + 1);
+		for (int corner = 0; corner < 4 && !found; corner++) {
+			place = placed(circle, corner == 1 || corner == 3, corner >= 2);
+			place.moveLeft(qMax(viewport.left(), qMin(place.left(), viewport.right() + 1 - size.width())));
+			place.moveTop(qMax(viewport.top(), qMin(place.top(), viewport.bottom() + 1 - size.height())));
+			found = viewport.contains(place) && !place.intersects(star_rect);
+		}
+		if (!found) {
+			place.moveLeft(star.x() < viewport.center().x() ? qMax(viewport.left(), viewport.right() + 1 - size.width()) : viewport.left());
+			place.moveTop(star.y() < viewport.center().y() ? qMax(viewport.top(), viewport.bottom() + 1 - size.height()) : viewport.top());
+		}
 	}
-	if (view_pos.y() + overlay_height > viewport_rect.bottom()) {
-		view_pos.setY(star_view.y() - annulus_radius_view - overlay_height);
-	}
-
-	m_snr_overlay->move(view_pos);
+	m_snr_overlay->move(place.topLeft());
 }
 
 void ImageViewer::updateInspectionOverlayPosition() {

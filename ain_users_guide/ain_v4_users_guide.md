@@ -116,6 +116,8 @@ The live stack is for viewing only, the individual frames are saved as usual.
 
 **Control + Left-Click** or **Double-Click** on a star in the **Capture**, **Sequence** or **Guider** image shows the signal-to-noise ratio of the star with a quality verdict (from "Noisy" to "Excellent", or "SATURATED"), its peak value, total flux, mean signal and background, HFD, eccentricity, center and the radius used. The star is marked with a green circle and the background annulus with yellow circles. A plain **Left-Click** on the image hides it.
 
+The verdict is "Close star" if there is another star in or at the green circle. The light of both is measured then, and the values are not of one star. In color images the mean of the three colors is measured, and the star is "SATURATED" if one of its colors is.
+
 ![](images_v4/snr_overlay.png)
 
 ### Log Area

@@ -19,6 +19,9 @@ SOURCES += \
 	$$COMMON/star_measure.cpp \
 	$$COMMON/image_inspector.cpp \
 	$$COMMON/image_inspector_overlay.cpp \
+	$$COMMON/imageviewer.cpp \
+	$$COMMON/snr_overlay.cpp \
+	$$COMMON/antialiaseditems.cpp \
 	$$COMMON/live_stacker.cpp \
 	$$COMMON/utils.cpp \
 	$$COMMON/coordconv.c \
@@ -27,7 +30,7 @@ SOURCES += \
 	$$COMMON/xml.c \
 	$$COMMON/dslr_raw.c
 
-HEADERS += $$COMMON/image_inspector_overlay.h
+HEADERS += $$COMMON/image_inspector_overlay.h $$COMMON/imageviewer.h $$COMMON/snr_overlay.h $$COMMON/antialiaseditems.h
 
 INCLUDEPATH += $$COMMON $$ROOT/ain_imager_src $$ROOT/indigo/indigo_libs $$ROOT/external $$ROOT/external/libraw \
 	$$ROOT/external/lz4 $$ROOT/external/libjpeg

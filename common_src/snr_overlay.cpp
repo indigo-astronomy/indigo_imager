@@ -53,6 +53,9 @@ void SNROverlay::setSNRResult(const SNRResult &result) {
 	if (result.is_saturated) {
 		qualityText = "SATURATED";
 		qualityColor = "#FF00FF";  // Magenta - warning color
+	} else if (result.has_close_star) {
+		qualityText = "Close star";
+		qualityColor = "#FFA500";  // Orange - the values are of more than one star
 	} else if (result.snr < 3.0) {
 		qualityText = "Noisy";
 		qualityColor = "#FF0000";  // Red
