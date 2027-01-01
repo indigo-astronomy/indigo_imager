@@ -534,9 +534,9 @@ The drop-down menu at the top lists all available *Scheduler Agents*.
   | Aborting, Aborting the task | yellow | **Abort** or **Abort task** was pressed and the task is being stopped. |
   | Stopped | green | The scheduler stopped normally. |
   | Stopped, see the log | red | The scheduler was aborted or stopped because of a problem. |
-- **Now** - the name and the run ID of the running task and, on the second line, its planned start and end in UTC and the time left (or by how much it is over), for example "**NGC2414** #200.1" and "23:19 – 00:34 UTC, 1h 11m left". The run ID consists of the task ID and the run number, e.g. "#3.2" is the second run of task #3. When no task runs, it says why, for example "waiting: target below the altitude limit", or "nothing runs" when the scheduler is not started or is stopped.
-- **Next** - the next run in the night plan with its run ID and, on the second line, its start and end in UTC and how soon it starts, for example "**NGC2841** #170.4" and "00:34 – 02:14 UTC, in 1h 11m". The date, with the year, is added when the run is not tonight.
-- **Tonight** - the runs left in the night plan, the runs of the tasks and the runs of the hooks counted apart, and their total time, for example "3 runs, 1 hook planned, 3h 37m", and, on the second line, the sunset and the sunrise at the site in UTC.
+- **Now** - the name and the run ID of the running task and, on the second line, its planned start and end in UTC and the time left (or by how much it is over), for example "**Jellyfish Nebula** #5.22" and "19:18 – 21:18 UTC, 1h 40m left". The run ID consists of the task ID and the run number, e.g. "#3.2" is the second run of task #3. When no task runs, it says why, for example "waiting: target below the altitude limit", or "nothing runs" when the scheduler is not started or is stopped.
+- **Next** - the next run in the night plan with its run ID and, on the second line, its start and end in UTC and how soon it starts, for example "**Seagull Nebila** #14.11" and "21:18 – 23:18 UTC, in 1h 40m". The date, with the year, is added when the run is not tonight.
+- **Tonight** - the runs left in the night plan, the runs of the tasks and the runs of the hooks counted apart, and their total time, for example "3 runs, 1 hook planned, 5h 22m", and, on the second line, the sunset and the sunrise at the site in UTC.
 
 Each of the rows **Now**, **Next** and **Tonight** has two lines and is shown also when no *Scheduler Agent* is selected, with a dash for every value, so nothing below it moves when the agent comes or goes.
 
@@ -578,7 +578,7 @@ The chart at the bottom, titled **Tonight**, shows the night from one hour befor
 - The task selected in the **Tasks** list or in the **Night plan** is highlighted and labeled, with its own minimum altitude as a dotted line. The running task is labeled too.
 - The red vertical line is the current time.
 
-While the project time accounting is on (see [Projects Tab](#projects-tab)), the current semester and the time left in it are shown on the right of the title, for example "Semester 2026B, 31d 05h left". When no semester is current, it says so with a red LED, because no task can start then. The tool-tip shows the dates of the semester.
+While the project time accounting is on (see [Projects Tab](#projects-tab)), the current semester and the time left in it are shown on the right of the title, for example "Semester 2027A, 30d 04h left". When no semester is current, it says so with a red LED, because no task can start then. The tool-tip shows the dates of the semester.
 
 Hovering the mouse over the chart shows the time, the altitude of the targets, the Moon and the Sun and the runs at this time.
 
@@ -596,7 +596,7 @@ The selected card has a pale blue bar on its left edge. Selecting a task selects
 
 The field above the list on the left filters the tasks as you type, as the one of the **History** tab does. Text shows only the tasks whose name contains it, ignoring case, for example "jelly" shows "Jellyfish Nebula", and "#" with a number shows the tasks whose ID starts with it: "#1" shows the tasks #1, #10 and #15, and with a dot at the end, "#1.", only the task #1. While the project time accounting is on, "@" with the beginning of a project ID shows the tasks of these projects. While the list is filtered, the tasks found in folded groups are shown too, and the group headers show how many of their tasks match, for example "2 of 14". The (✕) button clears the filter. The filter changes only what is shown: the actions of **Manage** still work on all the tasks.
 
-**Order by**, on the right of the filter, lists the tasks by **ID**, or grouped by **State** (the default), by **Priority** or by **Target type**, as described above. The choice is saved.
+**Order by**, on the right of the filter, lists the tasks by **ID**, or grouped by **State** (the default), by **Priority**, by **Target type** or, while the project time accounting is on, by **Project**, as described above. The choice is saved.
 
 The buttons below the list, with the icons of the INDIGO web UI:
 - **New** (plus icon) - writes a new task in the task editor.
@@ -805,7 +805,7 @@ The buttons below the table:
 
 ![](images_v4/scheduler_history.png)
 
-The finished runs, oldest first. Each card shows in its time column the state LED and the start and end time (UTC) of the run, with the date below when it was not tonight, then the task name, the run ID and on the right the result of the run: **green** for succeeded, **red** for failed, aborted or preempted runs. The second line shows the priority, the run number and the quality, and on the right, under the result, the icon of the target type, as in the **Tasks** list, and the J2000 coordinates the run was given. For a task with orbital elements they change from run to run: in the picture *1 Ceres* is at 07:28:50 +28:46:49, and four nights earlier it was at 07:32:21 +28:19:59. The unsafe holds and the stops of the scheduler are listed too, with their reason in italics. The list follows the newest entry, like a log. The runs can not be selected, as in a log, but a **Double-Click** on a run opens its task in the editor.
+The finished runs, oldest first. Each card shows in its time column the state LED and the start and end time (UTC) of the run, with the date below when it was not tonight, then the task name, the run ID and on the right the result of the run: **green** for succeeded, **red** for failed, aborted or preempted runs. The second line shows the priority, the run number and the quality, and on the right, under the result, the icon of the target type, as in the **Tasks** list, and the J2000 coordinates the run was given. For a task with orbital elements they change from run to run, because the object moves. The unsafe holds and the stops of the scheduler are listed too, with their reason in italics. The list follows the newest entry, like a log. The runs can not be selected, as in a log, but a **Double-Click** on a run opens its task in the editor.
 
 The field above the list on the left filters the history as you type. Text shows only the runs of the tasks whose name contains it, ignoring case, for example "jelly" shows the runs of "Jellyfish Nebula". "#" with a number shows the runs whose ID starts with it: "#1" shows the runs of the tasks #1, #10 and #15, "#15." only the runs of the task #15, and "#15.1" its run #15.1, and #15.10 if there is one. The (✕) button clears the filter.
 
