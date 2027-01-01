@@ -62,13 +62,13 @@ void testAccountsModel() {
 	table.show();
 	QStringList row;
 	for (int i = 0; i < Accounts::ColumnCount; i++) row << cell(&table, "2026b-031", i);
-	CHECK_TEXT(row.join("|"), "2026B-031|Comets|12h00|12h45|0h00|-0h45|3|");
+	CHECK_TEXT(row.join("|"), "2026B-031|Comets|3|12h00|12h45|0h00|-0h45|");
 	row.clear();
 	for (int i = 0; i < Accounts::ColumnCount; i++) row << cell(&table, "outreach", i);
-	CHECK_TEXT(row.join("|"), QString::fromUtf8("OUTREACH|Public nights|\u2013|\u2013|\u2013|\u2013|2|no hours"));
+	CHECK_TEXT(row.join("|"), QString::fromUtf8("OUTREACH|Public nights|2|\u2013|\u2013|\u2013|\u2013|no hours"));
 	row.clear();
 	for (int i = 0; i < Accounts::ColumnCount; i++) row << cell(&table, "", i);
-	CHECK_TEXT(row.join("|"), "Total||122h00|90h15|4h51|31h45|23|");
+	CHECK_TEXT(row.join("|"), "Total||23|122h00|90h15|4h51|31h45|");
 	CHECK(model->index(2, Accounts::Use).data(SchedulerTableModel::UsageRole).value<SchedulerUsage>().isExhausted());
 	CHECK(!model->index(0, Accounts::Use).data(SchedulerTableModel::UsageRole).value<SchedulerUsage>().isExhausted());
 
@@ -559,7 +559,7 @@ void testPage() {
 	// all columns are in sight and no value is cut
 	settle();
 	CHECK(table->horizontalHeader()->length() == table->viewport()->width(), "%d of %d", table->horizontalHeader()->length(), table->viewport()->width());
-	for (int column = SchedulerAccountsModel::Hours; column <= SchedulerAccountsModel::Tasks; column++) {
+	for (int column = SchedulerAccountsModel::Tasks; column <= SchedulerAccountsModel::Left; column++) {
 		CHECK(table->columnWidth(column) >= table->sizeHintForIndex(table->model()->index(table->model()->rowCount() - 1, column)).width() && table->columnWidth(column) < 100, "column %d: %d", column, table->columnWidth(column));
 	}
 	filter->setText("comet");

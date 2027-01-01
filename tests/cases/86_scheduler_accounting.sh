@@ -135,10 +135,10 @@ check "the next one is taken" wait_for 10 table_match SchedulerHours '^row COMET
 ain_do press SchedulerHoursClose
 check "Close closes the window" wait_for 5 closed SchedulerHoursWindow
 ain_do table_edit SchedulerProjects VAR-3 Hours 30
-check "the Projects tab has the same cell" wait_for 10 table_match SchedulerProjects '^row VAR-3 \| Variable stars \| 30h00 \| 0h00 \| 0h00 \| 30h00 \| 0 \|'
-check "the total of all" wait_for 5 table_match SchedulerProjects '^row Total \|[^|]*\| 44h30 '
+check "the Projects tab has the same cell" wait_for 10 table_match SchedulerProjects '^row VAR-3 \| Variable stars \| 0 \| 30h00 \| 0h00 \| 0h00 \| 30h00 \|'
+check "the total of all" wait_for 5 table_match SchedulerProjects '^row Total \|[^|]*\|[^|]*\| 44h30 '
 ain_do table_edit SchedulerProjects VAR-3 Hours
-check "an empty cell takes the hours away" wait_for 10 table_match SchedulerProjects '^row VAR-3 \| Variable stars \| – '
+check "an empty cell takes the hours away" wait_for 10 table_match SchedulerProjects '^row VAR-3 \| Variable stars \|[^|]*\| – '
 
 section "the order and the filter"
 check "by ID" rows_are SchedulerProjects "COMET-2 GAL-1 VAR-3 Total"
@@ -149,7 +149,7 @@ check "the other way, the total last" rows_are SchedulerProjects "GAL-1 COMET-2 
 ain_do table_sort SchedulerProjects Project
 ain_do type SchedulerProjectsFilter galax
 check "the filter finds a title" rows_are SchedulerProjects "GAL-1 Total"
-check "the total is of what is shown" table_match SchedulerProjects '^row Total of 1 of 3 \|  \| 12h30 '
+check "the total is of what is shown" table_match SchedulerProjects '^row Total of 1 of 3 \|  \|[^|]*\| 12h30 '
 ain_do type SchedulerProjectsFilter ""
 
 section "the tasks of the projects"
@@ -180,7 +180,7 @@ check "the menu of a task without hours gives them" menu_has "Give hours to VAR-
 ain_do popup_pick Give hours to VAR-3...
 check "the cell of its hours is open" wait_for 5 table_has SchedulerProjects "editor VAR-3"
 ain_do table_edit SchedulerProjects VAR-3 Hours 0.001
-check "the hours are given" wait_for 10 table_match SchedulerProjects '^row VAR-3 \| Variable stars \| 0h00 '
+check "the hours are given" wait_for 10 table_match SchedulerProjects '^row VAR-3 \| Variable stars \|[^|]*\| 0h00 '
 ain_do tab Tasks
 check "its task is not deferred any more" wait_for 10 sched_match "SchedulerTasks #[0-9]+ \| Stars \| (UNPLANNED|PLANNED|QUEUED) "
 
@@ -211,7 +211,7 @@ check "and what it is now" shows SchedulerAdjustLeftBefore "text=now 2h00"
 check "it warns that the tasks will be deferred" shows SchedulerAdjustNote "No time will be left"
 check "the button says what it does" shows SchedulerDialogAccept "text=Charge checked"
 ain_do press SchedulerDialogAccept
-check "the project has less than nothing left" wait_for 10 table_match SchedulerProjects '^row COMET-2 \| Comets \| 2h00 \| 2h30 \| 0h00 \| -0h30 '
+check "the project has less than nothing left" wait_for 10 table_match SchedulerProjects '^row COMET-2 \| Comets \|[^|]*\| 2h00 \| 2h30 \| 0h00 \| -0h30 '
 check "the history has it" wait_for 10 sched_match 'SchedulerHistory .*adjust.*COMET-2 \| \+2h30 .*Manual run'
 wait_for 5 closed SchedulerAdjustDialog
 ain_do press SchedulerProjectAdjust
@@ -223,10 +223,10 @@ check "the used time does not go below zero" shows SchedulerAdjustUsedValue "tex
 check "it tells how much is too much" shows SchedulerAdjustUsedBefore "text=6h30 too much"
 ain_do press SchedulerDialogCancel
 ain_do table_edit SchedulerProjects COMET-2 Hours
-check "the agent does not clear used hours, the cell keeps the value and its error" wait_for 10 table_match SchedulerProjects '^row COMET-2 \| Comets \| [^|]*\[refused\]'
+check "the agent does not clear used hours, the cell keeps the value and its error" wait_for 10 table_match SchedulerProjects '^row COMET-2 \| Comets \|[^|]*\| [^|]*\[refused\]'
 check "the tooltip says why" tip_has "SchedulerProjects COMET-2 Hours" "set 0 instead"
 ain_do table_edit SchedulerProjects COMET-2 Hours 2
-check "the hours are as before" wait_for 10 table_match SchedulerProjects '^row COMET-2 \| Comets \| 2h00 \|'
+check "the hours are as before" wait_for 10 table_match SchedulerProjects '^row COMET-2 \| Comets \|[^|]*\| 2h00 \|'
 
 section "the next semester"
 ain_do press SchedulerShowHours
@@ -257,7 +257,7 @@ ain_do table_select SchedulerProjects GAL-1
 prop_set "${ACC}_ADD_PROJECT.PROJECT=OTHER-7;TITLE=From elsewhere"
 check "its project comes" wait_for 10 table_has SchedulerProjects "row OTHER-7 | From elsewhere"
 prop_set "${ACC}_PROJECT_GAL-1.NOW=15"
-check "so do its hours" wait_for 10 table_match SchedulerProjects '^row GAL-1 \| Nearby galaxies \| 15h00 '
+check "so do its hours" wait_for 10 table_match SchedulerProjects '^row GAL-1 \| Nearby galaxies \|[^|]*\| 15h00 '
 prop_set "${ACC}_PROJECT_GAL-1.TITLE=Galaxies"
 check "and its title" wait_for 10 table_has SchedulerProjects "row GAL-1 | Galaxies |"
 check "the selection stays" table_has SchedulerProjects "selected GAL-1"
@@ -291,7 +291,7 @@ prop_set "Server.DRIVERS.indigo_agent_scheduler=OFF"
 check "the window closes with it" wait_for 20 closed SchedulerHoursWindow
 prop_set "Server.DRIVERS.indigo_agent_scheduler=ON"
 wait_for 20 agent_present "$AGENT"
-check "the projects are back, the agent kept them" wait_for 20 table_match SchedulerProjects '^row COMET-2 \| Comets \| 2h00 \| 2h30 '
+check "the projects are back, the agent kept them" wait_for 20 table_match SchedulerProjects '^row COMET-2 \| Comets \|[^|]*\| 2h00 \| 2h30 '
 check "nothing went wrong in the tables" bash -c "! grep -q '^ERROR no \(cell\|table\|column\|editor\)' '$CASE_DIR/ain.out'"
 stop_ain
 finish_case

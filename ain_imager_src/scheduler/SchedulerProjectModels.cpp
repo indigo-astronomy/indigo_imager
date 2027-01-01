@@ -236,16 +236,16 @@ SchedulerAccountsModel::SchedulerAccountsModel(SchedulerAccounting *accounting, 
 }
 
 QVariant SchedulerAccountsModel::headerData(int section, Qt::Orientation orientation, int role) const {
-	static const char *titles[ColumnCount] = { "Project", "Title", "Hours", "Used", "Planned", "Left", "Tasks", "Use" };
+	static const char *titles[ColumnCount] = { "Project", "Title", "Tasks", "Hours", "Used", "Planned", "Left", "Use" };
 	static const char *tips[ColumnCount] = {
 		"The ID of the project, the @project of its tasks",
 		"The title of the project",
+		"The tasks of the project",
 		"The hours the project has in the current semester; edit them in the cell, like 12.5 or 12h30, empty for none",
 		"The time of the runs that succeeded in this semester, with the adjustments",
 		"The time of the runs of the project in the night plan",
 		"What is left of the hours; a task of the project starts while it is above zero",
-		"The tasks of the project",
-		"Green is used, yellow is planned, grey is left; red when the hours are used up"
+		"Green is used, orange is planned, grey is left; red when the hours are used up"
 	};
 	if (orientation != Qt::Horizontal || section < 0 || section >= ColumnCount) return QVariant();
 	switch (role) {

@@ -5,6 +5,7 @@
 #include "SchedulerAccounting.h"
 #include "SchedulerAccountingDialogs.h"
 #include "SchedulerHoursWindow.h"
+#include "SchedulerProjectModels.h"
 #include "SchedulerProjectsPage.h"
 #include "SchedulerTable.h"
 
@@ -79,13 +80,13 @@ void testMemory() {
 		settle();
 	});
 	repeat("hours are edited in the cell", 400, 0.1, [&]() {
-		typeIn(page->table(), "p003", 2, ++round % 2 ? "11" : "12");
+		typeIn(page->table(), "p003", SchedulerAccountsModel::Hours, ++round % 2 ? "11" : "12");
 		accounting->flush();
 		agent.requests.clear();
 	});
 	repeat("a refused value", 50, 0.2, [&]() {
-		typeIn(page->table(), "p003", 2, "x");
-		typeIn(page->table(), "p003", 2, "12");
+		typeIn(page->table(), "p003", SchedulerAccountsModel::Hours, "x");
+		typeIn(page->table(), "p003", SchedulerAccountsModel::Hours, "12");
 		accounting->flush();
 		agent.requests.clear();
 	});

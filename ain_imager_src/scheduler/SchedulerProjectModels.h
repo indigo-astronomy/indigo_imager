@@ -91,7 +91,7 @@ private:
 class SchedulerAccountsModel : public SchedulerProjectsBaseModel {
 	Q_OBJECT
 public:
-	enum Column { Id, Title, Hours, Used, Planned, Left, Tasks, Use, ColumnCount };
+	enum Column { Id, Title, Tasks, Hours, Used, Planned, Left, Use, ColumnCount };
 
 	explicit SchedulerAccountsModel(SchedulerAccounting *accounting, QObject *parent = nullptr);
 
