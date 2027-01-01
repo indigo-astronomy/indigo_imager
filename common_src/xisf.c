@@ -45,6 +45,12 @@ static int xisf_metadata_init(xisf_metadata *metadata) {
 	metadata->sensor_temperature = -1;
 }
 
+// copies as much of the text as fits, always with a terminating zero
+static void copy_text(char *destination, const char *source, size_t size) {
+	strncpy(destination, source, size - 1);
+	destination[size - 1] = '\0';
+}
+
 static void un_shuffle(uint8_t *output, const uint8_t *input, size_t size, size_t item_size) {
 	if (size > 0) {
 		if (item_size > 0) {
@@ -163,9 +169,9 @@ int xisf_read_metadata(uint8_t *xisf_data, int xisf_size, xisf_metadata *metadat
 				metadata->big_endian = false;
 			}
 		} else if (!strncmp(name, "colorSpace", strlen(name))) {
-			strncpy(metadata->color_space, content, sizeof(metadata->color_space));
+			copy_text(metadata->color_space, content, sizeof(metadata->color_space));
 		} else if (!strncmp(name, "imageType", strlen(name))) {
-			strncpy(metadata->image_type, content, sizeof(metadata->image_type));
+			copy_text(metadata->image_type, content, sizeof(metadata->image_type));
 		} else if (!strncmp(name, "location", strlen(name))) {
 			char location[100] = {0};
 			int data_offset = 0;
@@ -185,12 +191,12 @@ int xisf_read_metadata(uint8_t *xisf_data, int xisf_size, xisf_metadata *metadat
 			char compression[30] = {0};
 			int data_size = 0;
 			int shuffle_size = 0;
-			int scanned = sscanf(content, "%30[^:]:%d:%d", compression, &data_size, &shuffle_size);
+			int scanned = sscanf(content, "%29[^:]:%d:%d", compression, &data_size, &shuffle_size);
 			if (scanned != 2 && scanned != 3) {
 				xml_document_free(document, false);
 				return XISF_INVALIDDATA;
 			}
-			strncpy(metadata->compression, compression, sizeof(metadata->compression));
+			copy_text(metadata->compression, compression, sizeof(metadata->compression));
 			metadata->uncompressed_data_size = data_size;
 			metadata->shuffle_size = shuffle_size;
 		}
@@ -216,7 +222,7 @@ int xisf_read_metadata(uint8_t *xisf_data, int xisf_size, xisf_metadata *metadat
 					xml_string_copy(attr_content_s, attr_content, xml_string_length(attr_content_s));
 
 					if (!strcmp(attr_name, "pattern")) {
-						strncpy(metadata->bayer_pattern, attr_content, sizeof(metadata->bayer_pattern));
+						copy_text(metadata->bayer_pattern, attr_content, sizeof(metadata->bayer_pattern));
 					}
 
 					free(attr_name);
@@ -224,8 +230,8 @@ int xisf_read_metadata(uint8_t *xisf_data, int xisf_size, xisf_metadata *metadat
 				}
 			} else if (!strcmp(node_name, "Property")) {
 				int attr = xml_node_attributes(child);
-				char id[255];
-				char value[255];
+				char id[255] = {0};
+				char value[255] = {0};
 				for (int i = 0; i < attr; i++) {
 					struct xml_string* attr_name_s = xml_node_attribute_name(child, i);
 					char* attr_name = calloc(xml_string_length(attr_name_s) + 1, sizeof(uint8_t));
@@ -236,10 +242,10 @@ int xisf_read_metadata(uint8_t *xisf_data, int xisf_size, xisf_metadata *metadat
 					xml_string_copy(attr_content_s, attr_content, xml_string_length(attr_content_s));
 
 					if (!strcmp(attr_name, "id")) {
-						strncpy(id, attr_content, sizeof(id));
+						copy_text(id, attr_content, sizeof(id));
 					}
 					if (!strcmp(attr_name, "value")) {
-						strncpy(value, attr_content, sizeof(value));
+						copy_text(value, attr_content, sizeof(value));
 					}
 
 					free(attr_name);
@@ -251,23 +257,23 @@ int xisf_read_metadata(uint8_t *xisf_data, int xisf_size, xisf_metadata *metadat
 				xml_string_copy(node_content_s, node_content, xml_string_length(node_content_s));
 
 				if (!strcmp(id, "Instrument:Camera:Name")) {
-					strncpy(metadata->camera_name, node_content, sizeof(metadata->camera_name));
+					copy_text(metadata->camera_name, node_content, sizeof(metadata->camera_name));
 				} else if (!strcmp(id, "Instrument:ExposureTime")) {
 					metadata->exposure_time = atof(value);
 				} else if (!strcmp(id, "Instrument:Sensor:Temperature")) {
 					metadata->sensor_temperature = atof(value);
 				} else if (!strcmp(id, "Observation:Time:Start")) {
-					strncpy(metadata->observation_time, value, sizeof(metadata->observation_time));
+					copy_text(metadata->observation_time, value, sizeof(metadata->observation_time));
 				} else if (!strcmp(id, "PCL:CFASourcePattern") && (metadata->bayer_pattern[0] == '\0') && !strcmp(metadata->color_space, "Gray")) {
 					// Pixinsight does not follow its own specs. It writes PCL:CFASourcePattern. It writes it even with debayered images!!!
-					strncpy(metadata->bayer_pattern, node_content, sizeof(metadata->bayer_pattern));
+					copy_text(metadata->bayer_pattern, node_content, sizeof(metadata->bayer_pattern));
 				}
 
 				free(node_content);
 			} else if (!strcmp(node_name, "FITSKeyword")) {
 				int attr = xml_node_attributes(child);
-				char name[255];
-				char value[255];
+				char name[255] = {0};
+				char value[255] = {0};
 				for (int i = 0; i < attr; i++) {
 					struct xml_string* attr_name_s = xml_node_attribute_name(child, i);
 					char* attr_name = calloc(xml_string_length(attr_name_s) + 1, sizeof(uint8_t));
@@ -278,10 +284,10 @@ int xisf_read_metadata(uint8_t *xisf_data, int xisf_size, xisf_metadata *metadat
 					xml_string_copy(attr_content_s, attr_content, xml_string_length(attr_content_s));
 
 					if (!strcmp(attr_name, "name")) {
-						strncpy(name, attr_content, sizeof(name));
+						copy_text(name, attr_content, sizeof(name));
 					}
 					if (!strcmp(attr_name, "value")) {
-						strncpy(value, attr_content, sizeof(value));
+						copy_text(value, attr_content, sizeof(value));
 					}
 
 					free(attr_name);
@@ -291,11 +297,11 @@ int xisf_read_metadata(uint8_t *xisf_data, int xisf_size, xisf_metadata *metadat
 					// Pixinsight does not copy this from FITS so if not found, copy it from fits header.
 					// Vablue is written like "'RGGB    '" so remove single quotes and spaces first
 					char *start = value;
-					while (*start == '\'' || *start == ' ' || *start == '\0') start++;
+					while (*start == '\'' || *start == ' ') start++;
 					char *end = start;
 					while (*end != '\'' && *end != ' ' && *end != '\0') end++;
 					*end = '\0';
-					strncpy(metadata->bayer_pattern, start, sizeof(metadata->bayer_pattern));
+					copy_text(metadata->bayer_pattern, start, sizeof(metadata->bayer_pattern));
 				}
 			}
 			free(node_name);

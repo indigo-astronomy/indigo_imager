@@ -633,6 +633,28 @@ static void test_xisf() {
 	image = load(xisf_file(mono16 + " compression='zstd:" + std::to_string(plain.size()) + "'", "", plain), ".xisf");
 	check(image == nullptr, "XISF compressed with zstd is refused");
 
+	section("XISF with too long or missing texts");
+	for (int length : { 29, 30, 31, 300 }) {
+		const std::string name(length, 'z');
+		check(load(xisf_file(mono16 + " compression='" + name + ":" + std::to_string(plain.size()) + "'", "", plain), ".xisf") == nullptr, "XISF with a compression name of %d characters is refused", length);
+	}
+	const std::string long_text(400, 'x');
+	file = xisf_file(geometry(w, h, 1) + " sampleFormat='UInt16' imageType='" + long_text + "' colorSpace='" + long_text + "'",
+		"<ColorFilterArray pattern='" + long_text + "' width='2' height='2'/>"
+		"<Property id='Instrument:Camera:Name' type='String'>" + long_text + "</Property>"
+		"<Property id='Observation:Time:Start' type='TimePoint' value='" + long_text + "'/>"
+		"<Property id='" + long_text + "' type='String' value='1'/>", plain);
+	check(xisf_read_metadata(file.data(), file.size(), &metadata) == XISF_OK, "XISF with too long texts is read");
+	check(strnlen(metadata.image_type, sizeof(metadata.image_type)) == sizeof(metadata.image_type) - 1 &&
+		strnlen(metadata.color_space, sizeof(metadata.color_space)) == sizeof(metadata.color_space) - 1 &&
+		strnlen(metadata.bayer_pattern, sizeof(metadata.bayer_pattern)) == sizeof(metadata.bayer_pattern) - 1 &&
+		strnlen(metadata.camera_name, sizeof(metadata.camera_name)) == sizeof(metadata.camera_name) - 1 &&
+		strnlen(metadata.observation_time, sizeof(metadata.observation_time)) == sizeof(metadata.observation_time) - 1, "the too long texts are cut and terminated");
+	file = xisf_file(mono16, "<FITSKeyword name='BAYERPAT' value='' comment=''/><FITSKeyword comment='x'/><Property type='String'>x</Property>", plain);
+	check(xisf_read_metadata(file.data(), file.size(), &metadata) == XISF_OK && metadata.bayer_pattern[0] == '\0', "an empty BAYERPAT and elements without a name are ignored");
+	file = xisf_file(mono16, "<FITSKeyword name='BAYERPAT' value=\"'RGGB    '\" comment=''/>", plain);
+	check(xisf_read_metadata(file.data(), file.size(), &metadata) == XISF_OK && !strcmp(metadata.bayer_pattern, "RGGB"), "the BAYERPAT keyword is read without quotes and spaces");
+
 	section("XISF that cannot be shown");
 	check(load(xisf_file(geometry(w, h, 2) + " sampleFormat='UInt16'", "", plain), ".xisf") == nullptr, "XISF with two channels is refused");
 	check(load(xisf_file(geometry(w, h, 1) + " sampleFormat='Float64'", "", plain), ".xisf") == nullptr, "XISF with Float64 samples is refused");
