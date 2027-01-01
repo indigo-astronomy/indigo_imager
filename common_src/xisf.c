@@ -80,19 +80,25 @@ int xisf_read_metadata(uint8_t *xisf_data, int xisf_size, xisf_metadata *metadat
 
 	xisf_header *header = (xisf_header*)xisf_data;
 
-	if (strncmp(header->signature,"XISF0100", 8)) {
+	if (xisf_size < (int)sizeof(xisf_header) || strncmp(header->signature,"XISF0100", 8)) {
 		return XISF_NOT_XISF;
 	}
 
-	uint32_t xml_offset = 0;
-	while (strncmp((char*)xisf_data + xml_offset, "<xisf", 5)) {
-		xml_offset++;
-		if (xml_offset > header->xml_length) {
-			return XISF_NOT_XISF;
-		}
+	// the XML header may be cut
+	if (header->xml_length > xisf_size - sizeof(xisf_header)) {
+		return XISF_INVALIDDATA;
 	}
 
-	struct xml_document* document = xml_parse_document(xisf_data + xml_offset, header->xml_length);
+	const size_t xml_end = sizeof(xisf_header) + header->xml_length;
+	size_t xml_offset = sizeof(xisf_header);
+	while (xml_offset + 5 <= xml_end && strncmp((char*)xisf_data + xml_offset, "<xisf", 5)) {
+		xml_offset++;
+	}
+	if (xml_offset + 5 > xml_end) {
+		return XISF_NOT_XISF;
+	}
+
+	struct xml_document* document = xml_parse_document(xisf_data + xml_offset, xml_end - xml_offset);
 
 	if (!document) {
 		return XISF_INVALIDDATA;
@@ -134,10 +140,14 @@ int xisf_read_metadata(uint8_t *xisf_data, int xisf_size, xisf_metadata *metadat
 			int width = 0, height = 0, channels = 0;
 			int scanned = sscanf(content, "%d:%d:%d", &width, &height, &channels);
 			if (scanned != 3) {
+				free(name);
+				free(content);
 				xml_document_free(document, false);
 				return XISF_INVALIDDATA;
 			}
 			if (channels != 1 && channels != 3) {
+				free(name);
+				free(content);
 				xml_document_free(document, false);
 				return XISF_UNSUPPORTED;
 			}
@@ -178,10 +188,14 @@ int xisf_read_metadata(uint8_t *xisf_data, int xisf_size, xisf_metadata *metadat
 			int data_size = 0;
 			int scanned = sscanf(content, "%30[^:]:%d:%d", location, &data_offset, &data_size);
 			if (scanned != 3) {
+				free(name);
+				free(content);
 				xml_document_free(document, false);
 				return XISF_INVALIDDATA;
 			}
 			if (strncmp(location, "attachment", strlen(location))) {
+				free(name);
+				free(content);
 				xml_document_free(document, false);
 				return XISF_UNSUPPORTED;
 			}
@@ -193,6 +207,8 @@ int xisf_read_metadata(uint8_t *xisf_data, int xisf_size, xisf_metadata *metadat
 			int shuffle_size = 0;
 			int scanned = sscanf(content, "%29[^:]:%d:%d", compression, &data_size, &shuffle_size);
 			if (scanned != 2 && scanned != 3) {
+				free(name);
+				free(content);
 				xml_document_free(document, false);
 				return XISF_INVALIDDATA;
 			}
@@ -313,10 +329,14 @@ int xisf_read_metadata(uint8_t *xisf_data, int xisf_size, xisf_metadata *metadat
 
 int xisf_decompress(uint8_t *xisf_data, xisf_metadata *metadata, uint8_t *decompressed_data) {
 	//indigo_error("XISF decompress: %s %d %d", metadata->compression, metadata->uncompressed_data_size, metadata->shuffle_size);
-	size_t uncompressed_data_size = metadata->uncompressed_data_size;
+	if (metadata->uncompressed_data_size <= 0 || metadata->data_size <= 0 || metadata->shuffle_size < 0) {
+		return XISF_INVALIDDATA;
+	}
+	const size_t expected_size = metadata->uncompressed_data_size;
+	size_t uncompressed_data_size = expected_size;
 	if (!strcmp(metadata->compression, "zlib")) {
 		int err = uncompress(decompressed_data, &uncompressed_data_size, xisf_data + metadata->data_offset, metadata->data_size);
-		if (err == Z_OK) {
+		if (err == Z_OK && uncompressed_data_size == expected_size) {
 			return XISF_OK;
 		} else {
 			return XISF_INVALIDDATA;
@@ -324,7 +344,7 @@ int xisf_decompress(uint8_t *xisf_data, xisf_metadata *metadata, uint8_t *decomp
 	} else if (!strcmp(metadata->compression, "zlib+sh")) {
 		char *shuffled_data = (char*)malloc(uncompressed_data_size);
 		int err = uncompress(shuffled_data, &uncompressed_data_size, xisf_data + metadata->data_offset, metadata->data_size);
-		if (err != Z_OK) {
+		if (err != Z_OK || uncompressed_data_size != expected_size) {
 			free(shuffled_data);
 			return XISF_INVALIDDATA;
 		}
@@ -333,7 +353,7 @@ int xisf_decompress(uint8_t *xisf_data, xisf_metadata *metadata, uint8_t *decomp
 		return XISF_OK;
 	} else if (!strcmp(metadata->compression, "lz4") || !strcmp(metadata->compression, "lz4hc")) {
 		int result = LZ4_decompress_safe(xisf_data + metadata->data_offset, decompressed_data, metadata->data_size, uncompressed_data_size);
-		if (result > 0) {
+		if (result > 0 && (size_t)result == expected_size) {
 			return XISF_OK;
 		} else {
 			return XISF_INVALIDDATA;
@@ -341,7 +361,7 @@ int xisf_decompress(uint8_t *xisf_data, xisf_metadata *metadata, uint8_t *decomp
 	} else if (!strcmp(metadata->compression, "lz4+sh") || !strcmp(metadata->compression, "lz4hc+sh")) {
 		char *shuffled_data = (char*)malloc(uncompressed_data_size);
 		int result = LZ4_decompress_safe(xisf_data + metadata->data_offset, shuffled_data, metadata->data_size, uncompressed_data_size);
-		if (result <= 0) {
+		if (result <= 0 || (size_t)result != expected_size) {
 			free(shuffled_data);
 			return XISF_INVALIDDATA;
 		}

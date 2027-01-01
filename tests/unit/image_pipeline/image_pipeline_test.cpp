@@ -655,6 +655,31 @@ static void test_xisf() {
 	file = xisf_file(mono16, "<FITSKeyword name='BAYERPAT' value=\"'RGGB    '\" comment=''/>", plain);
 	check(xisf_read_metadata(file.data(), file.size(), &metadata) == XISF_OK && !strcmp(metadata.bayer_pattern, "RGGB"), "the BAYERPAT keyword is read without quotes and spaces");
 
+	section("damaged XISF");
+	// the file is copied to a buffer of its own size, the memory checkers see every read after its end
+	file = xisf_file(mono16, properties, plain);
+	for (size_t size : { (size_t)4, (size_t)12, (size_t)16, (size_t)20, (size_t)200, (size_t)XISF_DATA_OFFSET - 1, (size_t)XISF_DATA_OFFSET, file.size() / 2 + 100, file.size() - 1 }) {
+		check(load(Bytes(file.begin(), file.begin() + size), ".xisf") == nullptr, "XISF cut to %zu bytes is refused", size);
+	}
+	check(load(xisf_file(geometry(w, h + 1, 1) + " sampleFormat='UInt16' colorSpace='Gray'", "", plain), ".xisf") == nullptr, "XISF with less data than its geometry needs is refused");
+	check(load(xisf_file(geometry(60000, 60000, 3) + " sampleFormat='UInt16' colorSpace='RGB'", "", plain), ".xisf") == nullptr, "XISF with a too large geometry is refused");
+	check(load(xisf_file(geometry(-w, -h, 1) + " sampleFormat='UInt16' colorSpace='Gray'", "", plain), ".xisf") == nullptr, "XISF with a negative geometry is refused");
+	for (const char *location : { "attachment:-100:2400", "attachment:4096:-1", "attachment:2147483647:2147483647" }) {
+		check(load(xisf_file(mono16, "", plain, location), ".xisf") == nullptr, "XISF with its data at %s is refused", location);
+	}
+	for (auto &compression : compressions) {
+		const bool shuffle = strchr(compression.name, '+') != nullptr;
+		auto described = [&](const std::string &size, const char *item) { return mono16 + " compression='" + compression.name + ":" + size + (shuffle ? item : "") + "'"; };
+		const std::string right = std::to_string(plain.size());
+		Bytes cut = xisf_file(described(right, ":2"), "", compression.data);
+		cut.resize(cut.size() - 20);
+		check(load(cut, ".xisf") == nullptr, "cut XISF compressed with %s is refused", compression.name);
+		check(load(xisf_file(described(std::to_string(plain.size() / 2), ":2"), "", compression.data), ".xisf") == nullptr, "XISF with a too small size of its %s data is refused", compression.name);
+		check(load(xisf_file(described(std::to_string(plain.size() * 2), ":2"), "", compression.data), ".xisf") == nullptr, "XISF with a too large size of its %s data is refused", compression.name);
+		check(load(xisf_file(described("-1", ":2"), "", compression.data), ".xisf") == nullptr, "XISF with a negative size of its %s data is refused", compression.name);
+		if (shuffle) check(load(xisf_file(described(right, ":-2"), "", compression.data), ".xisf") == nullptr, "XISF with a negative item size of its %s data is refused", compression.name);
+	}
+
 	section("XISF that cannot be shown");
 	check(load(xisf_file(geometry(w, h, 2) + " sampleFormat='UInt16'", "", plain), ".xisf") == nullptr, "XISF with two channels is refused");
 	check(load(xisf_file(geometry(w, h, 1) + " sampleFormat='Float64'", "", plain), ".xisf") == nullptr, "XISF with Float64 samples is refused");

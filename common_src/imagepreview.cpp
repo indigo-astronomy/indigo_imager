@@ -498,13 +498,22 @@ preview_image* create_xisf_preview(unsigned char *xisf_buffer, unsigned long xis
 		return nullptr;
 	}
 
-	if (header.compression[0] == '\0') {
-		indigo_debug("XISF: file_size = %d, required_size = %d", xisf_size, header.data_offset + header.data_size);
-		if (header.data_offset + header.data_size > xisf_size) {
-			indigo_error("XISF: Wrong size (file_size = %d, required_size = %d)", xisf_size, header.data_offset + header.data_size);
-			return nullptr;
-		}
+	// a damaged file may be cut or may have less data than its geometry needs
+	const int64_t data_end = (int64_t)header.data_offset + header.data_size;
+	indigo_debug("XISF: file_size = %lu, required_size = %lld", xisf_size, (long long)data_end);
+	if (header.data_offset <= 0 || header.data_size <= 0 || data_end > (int64_t)xisf_size) {
+		indigo_error("XISF: Wrong size (file_size = %lu, required_size = %lld)", xisf_size, (long long)data_end);
+		return nullptr;
+	}
 
+	const int64_t sample_bytes = (int64_t)header.channels * abs(header.bitpix) / 8;
+	const int64_t image_bytes = (header.compression[0] == '\0') ? header.data_size : header.uncompressed_data_size;
+	if (header.width <= 0 || header.height <= 0 || (int64_t)header.width * header.height > image_bytes / sample_bytes) {
+		indigo_error("XISF: Not enough data for the image (%dx%d, %lld bytes)", header.width, header.height, (long long)image_bytes);
+		return nullptr;
+	}
+
+	if (header.compression[0] == '\0') {
 		if (header.channels == 1) {
 			int bayer_pix_fmt = bayer_to_pix_format(header.bayer_pattern, header.bitpix, sconfig.bayer_pattern);
 			if (bayer_pix_fmt != 0) pix_format = bayer_pix_fmt;
@@ -962,7 +971,8 @@ preview_image* create_preview(indigo_item *item, const stretch_config_t sconfig)
 
 preview_image* create_preview(unsigned char *data, size_t size, const char* format, const stretch_config_t sconfig) {
 	preview_image *preview = nullptr;
-	if (data != NULL && format != NULL) {
+	// the format is recognized by up to 8 bytes
+	if (data != NULL && size >= 8 && format != NULL) {
 		if ((((uint8_t *)data)[0] == 0xFF && ((uint8_t *)data)[1] == 0xD8 && ((uint8_t *)data)[2] == 0xFF)) {
 			preview = create_jpeg_preview(data, size);
 		} else if (!strncmp((const char*)data, "SIMPLE", 6)) {
