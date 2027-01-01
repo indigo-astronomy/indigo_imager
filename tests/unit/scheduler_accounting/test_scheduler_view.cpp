@@ -197,6 +197,27 @@ void testSchedulerView() {
 		CHECK_TEXT(View::rows(view.tasks, 1), "[Unplanned (1)] M31 [Deferred by accounting (3)] Halley Encke Stray [Held back (1)] Flats");
 		CHECK(view.widget.accounting()->exhaustedTasks("2026B-031") == 2);
 
+		// the current semester over the chart
+		QLabel *semester = child<QLabel>(view.widget.controlPanel(), "SchedulerCurrentSemester");
+		CHECK(semester->text().startsWith("Semester 2026B, ") && semester->text().endsWith(" left"), "%s", semester->text().toUtf8().constData());
+		CHECK(semester->toolTip().contains("2026B, from "));
+		const QList<FakeAgent::Semester> semesters = view.agent.semesters;
+		const qint64 now = QDateTime::currentSecsSinceEpoch();
+		auto only = [&](const QList<FakeAgent::Semester>& list) {
+			for (const FakeAgent::Semester& old : view.agent.semesters) view.agent.remove("AGENT_SCHEDULER_SEMESTER_" + old.name);
+			view.agent.semesters = list;
+			for (const FakeAgent::Semester& added : list) view.agent.defineSemester(added);
+			view.agent.defineCurrent();
+			settle(250);
+		};
+		only({ { "A-very-long-name-of-a-semester", now - 1000, 0 } });
+		CHECK_TEXT(semester->text(), QString::fromUtf8("Semester A-very-long-nam\u2026"));
+		CHECK(semester->toolTip().contains("A-very-long-name-of-a-semester, from ") && semester->toolTip().contains("with no end"));
+		only({});
+		CHECK(semester->text().contains("led-red") && semester->text().endsWith(" No current semester"), "%s", semester->text().toUtf8().constData());
+		only(semesters);
+		CHECK(semester->text().startsWith("Semester 2026B, "));
+
 		// the order by project
 		QComboBox *order = child<QComboBox>(&view.widget, "SchedulerTasksOrder");
 		CHECK(order->findText("Project") >= 0);
@@ -261,6 +282,8 @@ void testSchedulerView() {
 		view.defineTasks(false);
 		view.defineHistory(false);
 		settle(300);
+		CHECK_TEXT(semester->text(), "");
+		CHECK_TEXT(semester->toolTip(), "");
 		CHECK(view.tabNames().contains("Projects") && history_filter->placeholderText() == "Filter by name or #ID" && order->findText("Project") < 0);
 
 		// the connection is lost with the tab open: it stays, disabled, and the window closes
@@ -298,6 +321,8 @@ void makeShots(const QString& dir) {
 		widget->grab().save(QDir(dir).filePath(QString(name) + ".png"));
 	};
 	shot(&view.widget, "tasks");
+	view.widget.controlPanel()->resize(400, 640);
+	shot(view.widget.controlPanel(), "control_panel");
 	view.tabs->setCurrentIndex(3);
 	shot(&view.widget, "history");
 	view.tabs->setCurrentWidget(page);

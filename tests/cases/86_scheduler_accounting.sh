@@ -51,6 +51,9 @@ closed() {	# name: there is no such widget any more
 	ain_do widget "$1"
 	grep -E "^(WIDGET|ERROR no widget) $1( |$)" "$CASE_DIR/ain.out" | tail -1 | grep -q '^ERROR'
 }
+no_text() {	# name: the label is there and empty
+	shown "$1" | grep -qE "text=$"
+}
 iso() {	# a time of date
 	date -u -d "$1" +%Y-%m-%dT%H:%M:%SZ
 }
@@ -101,6 +104,7 @@ check "the agent has it" wait_for 10 prop_is "${ACC}_CURRENT_SEMESTER" NAME '"NO
 check "with its times" prop_is "${ACC}_SEMESTER_NOW" START "\"$start\""
 check "the dialog is closed" wait_for 5 closed SchedulerSemesterDialog
 check "the strip has it" wait_for 5 shows SchedulerSemester "Semester NOW"
+check "nothing over the chart while the accounting is off" no_text SchedulerCurrentSemester
 ain_do press SchedulerSemesterNew
 ain_do type SchedulerSemesterName CLASH
 ain_do set SchedulerSemesterStart "$(iso '1 day')"
@@ -156,6 +160,7 @@ section "the tasks of the projects"
 ain_do toggle SchedulerAccounting on
 check "the accounting is on in the agent" wait_for 10 prop_is "${ACC}_ACCOUNTING" ENABLED ON
 check "and in the tab" wait_for 5 shows SchedulerAccounting "checked=1"
+check "the current semester is over the chart" wait_for 5 shows SchedulerCurrentSemester "Semester NOW, "
 ain_do tab Tasks
 task_file Galaxy "// @project gal-1" 5
 task_file Comet "// @project COMET-2" 5

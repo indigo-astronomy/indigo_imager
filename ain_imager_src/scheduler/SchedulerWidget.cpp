@@ -1298,7 +1298,10 @@ void SchedulerWidget::buildControlPanel() {
 	layout->addItem(new QSpacerItem(1, 4), row++, 0);
 	title = new QLabel("Tonight:");
 	title->setStyleSheet("font-weight: bold;");
-	layout->addWidget(title, row++, 0, 1, 3);
+	layout->addWidget(title, row, 0);
+	m_semester_label = new QLabel();
+	m_semester_label->setObjectName("SchedulerCurrentSemester");
+	layout->addWidget(m_semester_label, row++, 1, 1, 2, Qt::AlignRight);
 	m_chart = new SchedulerAltitudeChart();
 	layout->addWidget(m_chart, row, 0, 1, 3);
 	layout->setRowStretch(row++, 1);
@@ -1814,6 +1817,9 @@ void SchedulerWidget::onAgentSelected(int index) {
 
 /* the tab with the projects and the order by project come and go with the accounting of the agent */
 void SchedulerWidget::onAccountingChanged(const SchedulerAccountingChange& change) {
+	if (change.what & (SchedulerAccountingChange::Mode | SchedulerAccountingChange::Semesters | SchedulerAccountingChange::Current)) {
+		showCurrentSemester();
+	}
 	if (change.what & SchedulerAccountingChange::Mode) {
 		showProjectsTab();
 		showTasksOrder();
@@ -1826,6 +1832,27 @@ void SchedulerWidget::onAccountingChanged(const SchedulerAccountingChange& chang
 		filterTasks();
 		filterHistory();
 	}
+}
+
+/* the semester the runs are charged to, over the chart; a light only when there is none, nothing while the accounting
+   is off */
+void SchedulerWidget::showCurrentSemester() {
+	static const int MAX_NAME = 16;	// a longer name would make the panel wider, the tool-tip has all of it
+	const SchedulerSemester *current = m_accounting->currentSemester();
+	QString text, tip;
+	if (m_accounting->isEnabled() && current) {
+		QString name = current->name;
+		if (name.size() > MAX_NAME) name = name.left(MAX_NAME - 1) + QString::fromUtf8("\u2026");
+		text = "Semester " + name.toHtmlEscaped();
+		if (current->end) text += ", " + m_accounting->timeLeft().toHtmlEscaped() + " left";
+		tip = QString("The current semester %1, from %2 %3, in UTC.\nThe runs are charged to the hours the projects have in it")
+			.arg(current->name, short_date(current->start), current->end ? "to " + short_date(current->end) : QString("with no end"));
+	} else if (m_accounting->isEnabled()) {
+		text = scheduler_led_html(SCHEDULER_ALERT) + " No current semester";
+		tip = "The project time accounting is on but no semester is current, so no task starts";
+	}
+	m_semester_label->setText(text);
+	m_semester_label->setToolTip(tip);
 }
 
 /* without an agent the tab stays as the other ones, so that a lost connection does not take away the page the user

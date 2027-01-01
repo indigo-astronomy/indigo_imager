@@ -148,6 +148,7 @@ private:
 	void showTasksOrder();
 	void onAccountingChanged(const SchedulerAccountingChange& change);
 	void showProjectsTab();
+	void showCurrentSemester();
 	bool isWholeProject(const QString& filter, QTreeWidget *list, int column) const;
 	void showProject(const QString& project);
 	void showProjectTasks(const QString& project);
@@ -197,6 +198,7 @@ private:
 	QPushButton *m_abort_button;
 	QPushButton *m_abort_task_button;
 	QLabel *m_state_label;
+	QLabel *m_semester_label;
 	// the status above the progress: rows of two lines and the tiles of the results
 	QLabel *m_now_label;
 	QLabel *m_next_label;

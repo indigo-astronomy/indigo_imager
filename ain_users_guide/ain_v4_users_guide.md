@@ -578,6 +578,8 @@ The chart at the bottom, titled **Tonight**, shows the night from one hour befor
 - The task selected in the **Tasks** list or in the **Night plan** is highlighted and labeled, with its own minimum altitude as a dotted line. The running task is labeled too.
 - The red vertical line is the current time.
 
+While the project time accounting is on (see [Projects Tab](#projects-tab)), the current semester and the time left in it are shown on the right of the title, for example "Semester 2026B, 31d 05h left". When no semester is current, it says so with a red LED, because no task can start then. The tool-tip shows the dates of the semester.
+
 Hovering the mouse over the chart shows the time, the altitude of the targets, the Moon and the Sun and the runs at this time.
 
 If the site is not known, the chart shows a message that the *Mount Agent* of the scheduler sets it.
