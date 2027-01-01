@@ -38,6 +38,8 @@ static const QColor HEADER(0x34, 0x34, 0x34);
 static const QColor HEADER_SORTED(0x48, 0x48, 0x48);
 static const int MARK_WIDTH = 3;
 static const int PADDING = 8;
+// the length of a usage bar
+static const int USAGE_WIDTH = 102;
 
 void SchedulerTableModel::setFilter(const QString& filter) {
 	QString text = filter.trimmed();
@@ -94,7 +96,7 @@ public:
 
 	QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
 		QFontMetrics metrics(font(option, index));
-		if (index.data(SchedulerTableModel::UsageRole).isValid()) return QSize(84, metrics.height() + 14);
+		if (index.data(SchedulerTableModel::UsageRole).isValid()) return QSize(USAGE_WIDTH + 2 * PADDING, metrics.height() + 14);
 		// the advance is rounded, a text of exactly the width would be cut
 		int width = metrics.horizontalAdvance(index.data().toString()) + 2 * PADDING + 4;
 		if (index.data(SchedulerTableModel::FieldRole).toBool()) width = qMax(width, metrics.horizontalAdvance("0000h00")) + 2 * PADDING;

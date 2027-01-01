@@ -22,10 +22,11 @@
 #include <QColor>
 #include <QMetaType>
 #include <QRectF>
+#include "widget_state.h"
 
 class QPainter;
 
-/* The use of the hours of a project: what is used in green, what is planned for tonight in pale yellow and
+/* The use of the hours of a project: what is used in green, what is planned for tonight in orange and
    what is left in grey. The whole bar is red when nothing is left, the limit of the semester is reached. */
 struct SchedulerUsage {
 	bool allocated = false;
@@ -38,8 +39,9 @@ struct SchedulerUsage {
 	double usedPart() const;
 	double plannedPart() const;
 
-	static QColor usedColor() { return QColor(0x4a, 0xa8, 0x3a); }
-	static QColor plannedColor() { return QColor(0xd9, 0xe0, 0x8a); }
+	// the green and the orange of the runs in the altitude chart
+	static QColor usedColor() { return STATE_OK_TEXT; }
+	static QColor plannedColor() { return STATE_BUSY_TEXT; }
 	static QColor leftColor() { return QColor(0x4a, 0x4a, 0x4a); }
 	static QColor exhaustedColor() { return QColor(0xd9, 0x3c, 0x3c); }
 

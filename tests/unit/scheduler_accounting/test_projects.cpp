@@ -533,7 +533,7 @@ void testButtons() {
 void testPage() {
 	Setup s(false);
 	SchedulerProjectsPage page(&s.accounting);
-	page.resize(760, 600);
+	page.resize(794, 600);
 	page.show();
 	QCheckBox *enabled = child<QCheckBox>(&page, "SchedulerAccounting");
 	QLabel *hint = child<QLabel>(&page, "SchedulerProjectsHint");

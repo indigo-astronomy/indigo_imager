@@ -753,7 +753,7 @@ Below the check box are the current semester with its dates, the time left in it
 - **Planned** - the time of its runs in the night plan.
 - **Left** - the hours less the used time. It is below zero when the last run took longer than the time that was left, because a run is never cut short.
 - **Tasks** - the number of its tasks.
-- **Use** - the used time in green, the planned time in pale yellow and the rest in grey. The whole bar is **red** when the project has no time left in this semester. This is not an error, the project has reached its limit.
+- **Use** - the used time in green, the planned time in orange and the rest in grey. The whole bar is **red** when the project has no time left in this semester. This is not an error, the project has reached its limit.
 
 The last row is the total. A click on a column header sorts the table by it, another click reverses the order. The field above the table shows only the projects whose ID or title contains the text, and the total is then of these projects only.
 
