@@ -1507,6 +1507,85 @@ static void test_inspector_accuracy() {
 	}
 }
 
+// images without stars, or with other things than stars
+static void test_inspector_false_stars() {
+	section("false stars in the image inspector");
+	const int width = 1500, height = 1000;
+	auto inspect = [&](const std::vector<uint16_t> &data, int format) {
+		preview_image *image = create_preview(width, height, format, (char *)data.data(), config());
+		InspectionResult result = ImageInspector().inspect(*image);
+		delete image;
+		return result;
+	};
+
+	// Most of the pixels have the same value and a few are one step brighter, as in a short exposure with a
+	// 12-bit camera. The median deviation of such noise is 0.
+	for (double part : { 0.02, 0.1, 0.3 }) {
+		random_state = 51;
+		std::vector<uint16_t> mono(width * height);
+		for (uint16_t &value : mono) value = uniform() < part ? 32 : 16;
+		InspectionResult result = inspect(mono, PIX_FMT_Y16);
+		check(!result.error_message.empty(), "%.0f%% of the pixels a step brighter are not stars, %zu found", 100 * part, result.used_points.size());
+		// the same debayered, the noise of the neighbours is not independent
+		result = inspect(mono, PIX_FMT_SRGGB16);
+		check(!result.error_message.empty(), "the same in a debayered image are not stars, %zu found", result.used_points.size());
+	}
+	random_state = 52;
+	std::vector<uint16_t> noise(width * height);
+	for (uint16_t &value : noise) value = (uint16_t)(1000 + 30 * gaussian());
+	InspectionResult result = inspect(noise, PIX_FMT_SRGGB16);
+	check(!result.error_message.empty(), "the noise of a debayered image is not stars, %zu found", result.used_points.size());
+
+	// hot pixels of a colour camera, alone and with stars
+	for (bool with_stars : { false, true }) {
+		Sky sky;
+		sky.hfd_left = sky.hfd_right = 6;
+		sky.hot_pixels = 800;
+		random_state = 53;
+		std::vector<Star> stars = with_stars ? sky_stars(sky, 350, 30) : std::vector<Star>();
+		result = inspect(draw_sky(sky, stars), PIX_FMT_SRGGB16);
+		if (with_stars) check(hfd_error(result, sky) < 0.1, "hot pixels of a debayered image do not change the HFD of its stars, the largest error is %.1f%%", 100 * hfd_error(result, sky));
+		else check(!result.error_message.empty(), "hot pixels of a debayered image are not stars, %zu found", result.used_points.size());
+	}
+
+	// stars with light in one colour only, the others are cut at zero
+	{
+		Sky sky;
+		sky.hfd_left = sky.hfd_right = 3;
+		random_state = 56;
+		const std::vector<uint16_t> frame = draw_sky(sky, sky_stars(sky, 400, 25));
+		std::vector<uint16_t> red(frame.size(), 0);
+		for (int y = 0; y < height; y += 2) {
+			for (int x = 0; x < width; x += 2) red[y * width + x] = frame[y * width + x] - 900;
+		}
+		result = inspect(red, PIX_FMT_SRGGB16);
+		check(result.error_message.empty() && result.used_points.size() > 60, "red stars are not hot pixels, %zu found", result.used_points.size());
+	}
+
+	// stars on a coarse sky are still found
+	Sky sky;
+	random_state = 54;
+	std::vector<Star> stars = sky_stars(sky, 400, 25);
+	std::vector<uint16_t> frame = draw_sky(sky, stars);
+	for (uint16_t &value : frame) value = value / 64 * 64;
+	result = inspect(frame, PIX_FMT_Y16);
+	check(hfd_error(result, sky) < 0.08, "the stars of an image with steps larger than its noise are measured, the largest error is %.1f%%", 100 * hfd_error(result, sky));
+
+	// two stars in each cell are enough for the HFD
+	sky.hfd_left = sky.hfd_right = 5;
+	stars.clear();
+	for (int y = 0; y < 5; y++) {
+		for (int x = 0; x < 5; x++) {
+			stars.push_back({ 90.0 + 300 * x, 70.0 + 200 * y, 60000 });
+			stars.push_back({ 210.0 + 300 * x, 130.0 + 200 * y, 50000 });
+		}
+	}
+	stars.push_back({ 450, 300, 200000 }); // the brightest star is never used, it may be saturated
+	random_state = 55;
+	result = inspect(draw_sky(sky, stars), PIX_FMT_Y16);
+	check(hfd_error(result, sky) < 0.05 && result.center_used == 2, "two stars in a cell are measured, the largest error is %.1f%%", 100 * hfd_error(result, sky));
+}
+
 static void test_snr_accuracy() {
 	section("accuracy of the SNR");
 	Sky sky;
@@ -1820,6 +1899,7 @@ int main(int argc, char **argv) {
 	test_snr();
 	test_inspector();
 	test_inspector_accuracy();
+	test_inspector_false_stars();
 	test_snr_accuracy();
 	test_inspector_overlay();
 	test_live_stacker();

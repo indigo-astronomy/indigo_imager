@@ -32,12 +32,15 @@ struct StarShape {
 float medianOf(std::vector<float> &values);
 float sigmaOf(const std::vector<float> &values, float median, std::vector<float> &buffer);
 
-// Median of a sample of the sky with the stars clipped off
+// The sky and its noise in a sample with the stars clipped off, they are removed from the values
 void clippedSky(std::vector<float> &values, float &sky, float &sigma);
 
 // The radius with half of the flux in the aperture. The noise is not clipped at zero, so it does
 // not add flux. Returns false if the aperture is not in the patch or there is no flux.
 bool halfFluxRadius(const StarPatch &patch, double x, double y, double aperture, double sky, double &hfr, double &flux);
+
+// The sum of the pixels in the aperture. Returns false if it is not in the patch.
+bool apertureFlux(const StarPatch &patch, double x, double y, double aperture, double &flux);
 
 // Moves x, y to the centre of the star and measures its shape, both with a Gaussian window
 // of the size of a star with this HFR. Returns false if there is no star.

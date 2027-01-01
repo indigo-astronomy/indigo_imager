@@ -8,6 +8,7 @@ const double MAD_TO_SIGMA = 1.4826;
 const double HFR_TO_SIGMA = 1 / 1.17741;
 const int RINGS_PER_PIXEL = 4;
 const int SHAPE_ITERATIONS = 5;
+const size_t COARSE_PART = 10;  // a tenth of the pixels with the same value, sigma below 4 steps
 
 } // anonymous namespace
 
@@ -27,15 +28,33 @@ float sigmaOf(const std::vector<float> &values, float median, std::vector<float>
 void clippedSky(std::vector<float> &values, float &sky, float &sigma) {
 	std::vector<float> buffer;
 	sky = sigma = 0;
-	for (int i = 0; i < 3 && !values.empty(); i++) {
-		sky = medianOf(values);
-		sigma = sigmaOf(values, sky, buffer);
+	if (values.empty()) return;
+	sky = medianOf(values);
+
+	// With a noise of a few steps of the values the MAD is a whole number of steps, and it is 0 if more
+	// than a half of the pixels are the same. The mean and the standard deviation are right then.
+	const float middle_value = sky;
+	const size_t same = std::count(values.begin(), values.end(), middle_value);
+	const bool coarse = same * COARSE_PART > values.size();
+
+	for (int i = 0; i < (coarse ? 8 : 3); i++) {
+		if (coarse) {
+			double sum = 0, squares = 0;
+			for (float value : values) sum += value;
+			const double mean = sum / values.size();
+			for (float value : values) squares += (value - mean) * (value - mean);
+			sky = static_cast<float>(mean);
+			sigma = static_cast<float>(std::sqrt(squares / values.size()));
+		} else {
+			sky = medianOf(values);
+			sigma = sigmaOf(values, sky, buffer);
+		}
 		const float middle = sky, limit = 3 * sigma;
 		const size_t count = values.size();
 		values.erase(std::remove_if(values.begin(), values.end(), [middle, limit](float value) {
 			return std::fabs(value - middle) > limit;
 		}), values.end());
-		if (values.size() == count) break;
+		if (values.size() == count || values.empty()) break;
 	}
 }
 
@@ -84,6 +103,23 @@ bool halfFluxRadius(const StarPatch &patch, double x, double y, double aperture,
 		sum += rings[i];
 	}
 	return false;
+}
+
+bool apertureFlux(const StarPatch &patch, double x, double y, double aperture, double &flux) {
+	const int x0 = static_cast<int>(std::floor(x - aperture)), x1 = static_cast<int>(std::ceil(x + aperture));
+	const int y0 = static_cast<int>(std::floor(y - aperture)), y1 = static_cast<int>(std::ceil(y + aperture));
+	if (x0 < 0 || y0 < 0 || x1 >= patch.width || y1 >= patch.height) return false;
+	double sum = 0;
+	int count = 0;
+	for (int j = y0; j <= y1; j++) {
+		for (int i = x0; i <= x1; i++) {
+			if ((i - x) * (i - x) + (j - y) * (j - y) > aperture * aperture) continue;
+			sum += patch.at(i, j);
+			count++;
+		}
+	}
+	flux = sum / count * M_PI * aperture * aperture;
+	return true;
 }
 
 bool starShape(const StarPatch &patch, double &x, double &y, double hfr, double aperture, StarShape &shape) {

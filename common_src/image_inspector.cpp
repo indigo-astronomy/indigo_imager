@@ -22,12 +22,18 @@ const double FLAT_TOP = 0.999;           // a flat top is saturated too, at any 
 const int FLAT_TOP_PIXELS = 6;
 const double HOT_PIXEL_SIGMA = 15.0;
 const double HOT_PIXEL_NEIGHBOUR = 0.2;  // the neighbours of the peak of a star are above that
+const double ONE_COLOUR = 0.95;          // part of the light of a debayered hot pixel in its colour
+const double HOT_PIXEL_SPREAD = 0.1;     // of its peak, a star has more light two pixels away
+const float HOT_PIXEL_RADIUS = 7.0f;     // of the smoothed dot, 3x3 pixels and the kernel
 const size_t TYPICAL_STARS = 300;
 const double APERTURE = 3.5;             // of the typical HFR
 const double MIN_APERTURE = 5.0;
 const double MAX_APERTURE = 38.0;        // the aperture and its sky ring fit in the margin
 const double SKY_RING = 1.6;             // of the aperture
 const double MIN_HFR = 0.7;              // smaller than that is not a star
+const double MAX_HFR = 0.6;              // of the aperture, a star is concentrated and noise is not
+const int NOISE_APERTURES = 8;           // in a row and in a column of a cell
+const float BRIGHT_OBJECT = 5.0f;        // of the detection threshold, it is not noise
 const double NEIGHBOUR_LEVEL = 0.03;     // fainter neighbours do not disturb the star
 const double STAR_RADIUS = 3.0;          // of the HFR, for the marker
 
@@ -386,10 +392,14 @@ private:
 				};
 				take(start);
 				float top = 0;
+				int top_index = start;
 				for (size_t i = 0; i < members.size(); i++) {
 					const int p = members[i], x = p % width, y = p / width;
 					if (value(tile.x0 + x, tile.y0 + y) >= m_saturation) object.saturated = true;
-					top = std::max(top, tile.pixels[p]);
+					if (tile.pixels[p] > top) {
+						top = tile.pixels[p];
+						top_index = p;
+					}
 					if (x < 2 || y < 2 || x > width - 3 || y > height - 3) object.irregular = true;
 					if (x > 0) take(p - 1);
 					if (x < width - 1) take(p + 1);
@@ -411,6 +421,7 @@ private:
 				if (flat >= FLAT_TOP_PIXELS && top > 200 * m_noise) object.saturated = true;
 				// several touching stars, a trail or a piece of a nebula
 				if (std::sqrt(farthest) > 2.2f * object.radius + 1) object.irregular = true;
+				if (m_channels == 3 && object.radius < HOT_PIXEL_RADIUS && isDebayeredHotPixel(tile.x0 + top_index % width, tile.y0 + top_index / width)) object.irregular = true;
 				const float x = object.x + tile.x0, y = object.y + tile.y0;
 				object.owned = x >= tile.cell_x0 - OWNER_MARGIN && x < tile.cell_x1 + OWNER_MARGIN &&
 					y >= tile.cell_y0 - OWNER_MARGIN && y < tile.cell_y1 + OWNER_MARGIN;
@@ -418,6 +429,43 @@ private:
 			}
 			std::vector<float>().swap(tile.smoothed);
 		});
+	}
+
+	// Debayering spreads a hot pixel to its neighbours, in one colour and not farther: a red or a blue one
+	// to all 8 and a green one to 4 of them. A star has light in all colours or, if the others are lost,
+	// beyond these pixels.
+	bool isDebayeredHotPixel(int cx, int cy) const {
+		const int distance = 4;
+		if (cx < distance || cy < distance || cx >= m_width - distance || cy >= m_height - distance) return false;
+		auto at = [&](int dx, int dy, int channel) {
+			return static_cast<double>(m_data[(static_cast<size_t>(cy + dy) * m_width + cx + dx) * 3 + channel]);
+		};
+		double light[3], sky[3], sum = 0;
+		for (int channel = 0; channel < 3; channel++) {
+			double center = 0;
+			std::vector<float> around;
+			for (int dy = -distance; dy <= distance; dy++) {
+				for (int dx = -distance; dx <= distance; dx++) {
+					if (std::abs(dx) <= 1 && std::abs(dy) <= 1) center += at(dx, dy, channel) / 9;
+					else if (std::abs(dx) == distance || std::abs(dy) == distance) around.push_back(static_cast<float>(at(dx, dy, channel)));
+				}
+			}
+			sky[channel] = medianOf(around);
+			light[channel] = std::max(0.0, center - sky[channel]);
+			sum += light[channel];
+		}
+		const int colour = static_cast<int>(std::max_element(light, light + 3) - light);
+		if (!(sum > 0) || light[colour] <= ONE_COLOUR * sum) return false;
+
+		const double limit = sky[colour] + HOT_PIXEL_SPREAD * (at(0, 0, colour) - sky[colour]) + 3 * m_noise;
+		for (int dy = -2; dy <= 2; dy++) {
+			for (int dx = -2; dx <= 2; dx++) {
+				const bool second = std::abs(dx) == 2 || std::abs(dy) == 2;
+				const bool corner = colour == 1 && std::abs(dx) == 1 && std::abs(dy) == 1;
+				if ((second || corner) && at(dx, dy, colour) > limit) return false;
+			}
+		}
+		return true;
 	}
 
 	// The median HFR of the brightest stars, 0 if there are none
@@ -465,11 +513,66 @@ private:
 		return false;
 	}
 
+	// The mean of the sky in a ring around the aperture and its noise
+	static bool skyAround(const StarPatch &patch, double x, double y, double aperture, double &sky, float &sigma) {
+		const double outer = aperture * SKY_RING;
+		std::vector<float> ring;
+		for (int j = std::max(0, static_cast<int>(std::ceil(y - outer))); j <= std::min(patch.height - 1, static_cast<int>(y + outer)); j++) {
+			for (int i = std::max(0, static_cast<int>(std::ceil(x - outer))); i <= std::min(patch.width - 1, static_cast<int>(x + outer)); i++) {
+				const double r2 = (i - x) * (i - x) + (j - y) * (j - y);
+				if (r2 > aperture * aperture && r2 <= outer * outer) ring.push_back(patch.at(i, j));
+			}
+		}
+		if (ring.empty()) return false;
+		float median;
+		clippedSky(ring, median, sigma);
+		sky = median;
+		if (!ring.empty()) {
+			sky = 0;
+			for (float value : ring) sky += value;
+			sky /= ring.size();
+		}
+		return true;
+	}
+
+	// The light in apertures all over the image, as the stars are measured. It shows the real noise of the
+	// flux: the pixels of a debayered image are not independent, and a few brighter pixels in an
+	// otherwise even sky look like a signal. The places at bright objects are left out. Fainter stars make
+	// some apertures brighter and not darker, so only the dark half is used.
+	void measureFluxNoise(double aperture, double &offset, double &noise) const {
+		const int per_cell = NOISE_APERTURES * NOISE_APERTURES;
+		std::vector<float> fluxes(m_tiles.size() * per_cell, std::numeric_limits<float>::quiet_NaN());
+		m_workers.run(static_cast<int>(fluxes.size()), 16, [&](int index) {
+			const Tile &tile = m_tiles[index / per_cell];
+			const int column = index % NOISE_APERTURES, row = index % per_cell / NOISE_APERTURES;
+			const double x = tile.cell_x0 - tile.x0 + (column + 0.5) * (tile.cell_x1 - tile.cell_x0) / NOISE_APERTURES;
+			const double y = tile.cell_y0 - tile.y0 + (row + 0.5) * (tile.cell_y1 - tile.cell_y0) / NOISE_APERTURES;
+			for (const Object &object : tile.objects) {
+				if (object.peak > BRIGHT_OBJECT * m_threshold && std::hypot(object.x - x, object.y - y) < SKY_RING * aperture + object.radius) return;
+			}
+			double sky, flux;
+			float sigma;
+			if (apertureFlux(patchOf(tile), x, y, aperture, flux) && skyAround(patchOf(tile), x, y, aperture, sky, sigma)) {
+				fluxes[index] = static_cast<float>(flux - sky * M_PI * aperture * aperture);
+			}
+		});
+		fluxes.erase(std::remove_if(fluxes.begin(), fluxes.end(), [](float flux) { return !std::isfinite(flux); }), fluxes.end());
+		offset = noise = 0;
+		if (fluxes.size() < static_cast<size_t>(NOISE_APERTURES)) return;
+		std::sort(fluxes.begin(), fluxes.end());
+		const double median = fluxes[fluxes.size() / 2];
+		offset = std::max(0.0, median);
+		noise = median - fluxes[static_cast<size_t>(fluxes.size() * 0.1587)];
+	}
+
 	std::vector<Star> measureStars() const {
 		std::vector<Star> stars;
 		const double typical = typicalHFR();
 		if (typical <= 0) return stars;
 		const double aperture = std::min(MAX_APERTURE, std::max(MIN_APERTURE, APERTURE * typical));
+
+		double offset, noise;
+		measureFluxNoise(aperture, offset, noise);
 
 		// the brightest isolated stars of each cell
 		std::vector<std::vector<Candidate>> chosen(m_tiles.size());
@@ -496,13 +599,13 @@ private:
 		stars.resize(candidates.size());
 		m_workers.run(static_cast<int>(candidates.size()), 16, [&](int i) {
 			const Tile &tile = m_tiles[candidates[i].tile];
-			stars[i] = measure(tile, tile.objects[candidates[i].object], typical, aperture);
+			stars[i] = measure(tile, tile.objects[candidates[i].object], typical, aperture, offset, noise);
 		});
 		stars.erase(std::remove_if(stars.begin(), stars.end(), [](const Star &star) { return !star.valid; }), stars.end());
 		return stars;
 	}
 
-	Star measure(const Tile &tile, const Object &object, double typical, double aperture) const {
+	Star measure(const Tile &tile, const Object &object, double typical, double aperture, double flux_offset, double flux_noise) const {
 		Star star;
 		const StarPatch patch = patchOf(tile);
 		double x = object.x, y = object.y;
@@ -514,29 +617,16 @@ private:
 		if (image_x < tile.cell_x0 || image_x >= tile.cell_x1 || image_y < tile.cell_y0 || image_y >= tile.cell_y1) return star;
 
 		// what is left of the sky around the star
-		const double outer = aperture * SKY_RING;
-		std::vector<float> ring;
-		for (int j = std::max(0, static_cast<int>(std::ceil(y - outer))); j <= std::min(tile.height - 1, static_cast<int>(y + outer)); j++) {
-			for (int i = std::max(0, static_cast<int>(std::ceil(x - outer))); i <= std::min(tile.width - 1, static_cast<int>(x + outer)); i++) {
-				const double r2 = (i - x) * (i - x) + (j - y) * (j - y);
-				if (r2 > aperture * aperture && r2 <= outer * outer) ring.push_back(patch.at(i, j));
-			}
-		}
-		if (ring.empty()) return star;
-		float median, sigma;
-		clippedSky(ring, median, sigma);
-		double sky = median;
-		if (!ring.empty()) {
-			sky = 0;
-			for (float v : ring) sky += v;
-			sky /= ring.size();
-		}
-		const double noise = std::max(sigma, m_min_noise);
+		double sky;
+		float sigma;
+		if (!skyAround(patch, x, y, aperture, sky, sigma)) return star;
 
 		double hfr, flux;
-		if (!halfFluxRadius(patch, x, y, aperture, sky, hfr, flux) || hfr < MIN_HFR) return star;
-		const double electrons = flux * m_gain;
-		const double snr = electrons / std::sqrt(electrons + M_PI * aperture * aperture * noise * noise * m_gain * m_gain);
+		if (!halfFluxRadius(patch, x, y, aperture, sky, hfr, flux) || hfr < MIN_HFR || hfr > MAX_HFR * aperture) return star;
+		const double noise = std::max(flux_noise, std::max(sigma, m_min_noise) * std::sqrt(M_PI) * aperture) * m_gain;
+		const double electrons = (flux - flux_offset) * m_gain;
+		if (electrons <= 0) return star;
+		const double snr = electrons / std::sqrt(electrons + noise * noise);
 		if (!(snr >= m_config.snr_threshold)) return star;
 
 		star.cell = tile.cell;
@@ -561,6 +651,7 @@ private:
 		result.cell_major_angle.assign(gx * gy, 0.0);
 
 		bool enough = false;
+		int total = 0, cells = 0;
 		for (const Tile &tile : m_tiles) {
 			std::vector<Star*> cell;
 			for (Star &star : stars) {
@@ -591,6 +682,8 @@ private:
 			// the last pass could reject some after they were counted
 			used = static_cast<int>(std::count_if(cell.begin(), cell.end(), [](const Star *star) { return star->used; }));
 
+			total += used;
+			if (used > 0) cells++;
 			if (used >= m_config.min_stars) {
 				enough = true;
 				std::vector<double> e1, e2;
@@ -629,7 +722,8 @@ private:
 			}
 		}
 
-		if (!enough) {
+		// a few stars in most of the cells are a result too
+		if (!enough && (total < 2 * m_config.min_stars || cells < 5)) {
 			InspectionResult failed;
 			failed.error_message = "Not enough usable stars detected";
 			return failed;

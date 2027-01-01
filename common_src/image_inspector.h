@@ -13,8 +13,9 @@ class preview_image;
 //  1. the sky of each cell is a mesh of clipped medians, it is subtracted with the gradients
 //  2. single hot pixels are removed and the cell is smoothed
 //  3. connected pixels above the noise are an object, so a defocused ring is one star
-//  4. saturated, touching, irregular and cut objects are skipped
+//  4. saturated, touching, irregular and cut objects are skipped, and hot pixels of a debayered image
 //  5. the brightest stars are measured in an aperture of the typical size of the stars of the image
+//  6. they must stand out from the light in the same apertures all over the image
 //
 // The steps run on all cores but one. The result does not depend on the number of threads.
 
@@ -47,7 +48,7 @@ struct InspectionResult {
 struct InspectorConfig {
 	int grid_x = 5;
 	int grid_y = 5;
-	double snr_threshold = 20.0;
+	double snr_threshold = 10.0;             // of the noise of the light in apertures all over the image
 	double detection_threshold_sigma = 4.0;  // of the noise of the smoothed image
 	double hfd_outlier_threshold = 3.0;      // of the MAD based sigma of the cell
 	int min_stars = 4;                       // a cell with less has no eccentricity
