@@ -131,6 +131,7 @@ HEADERS += \
 	$$PWD/focusgraph.h \
 	$$PWD/conf.h \
 	$$PWD/widget_state.h \
+	$$PWD/exposureprogress.h \
 	$$PWD/blobpreview.h \
 	$$PWD/syncutils.h \
 	$$PWD/downloadname.h \

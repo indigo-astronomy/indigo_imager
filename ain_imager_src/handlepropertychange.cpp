@@ -17,6 +17,7 @@
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <utils.h>
+#include "exposureprogress.h"
 #include "imagerwindow.h"
 #include "indigoclient.h"
 #include "propertycache.h"
@@ -2217,7 +2218,8 @@ static void update_agent_imager_pause_process_property(ImagerWindow *w, indigo_p
 }
 
 void update_agent_imager_stats_property(ImagerWindow *w, indigo_property *property) {
-	double exp_elapsed = 0, exp_time = 1;
+	double exp_elapsed = 0, exp_remaining = 0, exp_time = 1;
+	static ExposureProgress exposure_progress;
 	double drift_x, drift_y;
 	int frames_complete = 0, frames_total = 0, batches_complete = 0, batches_total = 0, batch_index = 0;
 	static bool exposure_running = false;
@@ -2302,7 +2304,7 @@ void update_agent_imager_stats_property(ImagerWindow *w, indigo_property *proper
 		} else if (client_match_item(&stats_p->items[i], AGENT_IMAGER_STATS_DRIFT_Y_ITEM_NAME)) {
 			drift_y = stats_p->items[i].number.value;
 		} else if (client_match_item(&stats_p->items[i], AGENT_IMAGER_STATS_EXPOSURE_ITEM_NAME)) {
-			exp_elapsed = exp_time - stats_p->items[i].number.value;
+			exp_remaining = stats_p->items[i].number.value;
 		} else if (client_match_item(&stats_p->items[i], AGENT_IMAGER_STATS_FRAME_ITEM_NAME)) {
 			frames_complete = (int)stats_p->items[i].number.value;
 		} else if (client_match_item(&stats_p->items[i], AGENT_IMAGER_STATS_FRAMES_ITEM_NAME)) {
@@ -2325,6 +2327,7 @@ void update_agent_imager_stats_property(ImagerWindow *w, indigo_property *proper
 	char drift_str[50];
 	snprintf(drift_str, 50, "%+.2f, %+.2f", drift_x, drift_y);
 	w->set_text(w->m_drift_label, drift_str);
+	exp_elapsed = exposure_progress.elapsed(phase, frames_complete, exp_time, exp_remaining);
 	/* make progress bar move undetermined if not in these states */
 	if (
 		phase != INDIGO_IMAGER_PHASE_IDLE &&

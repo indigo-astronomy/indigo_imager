@@ -2382,7 +2382,8 @@ void SchedulerWidget::updateExposureProgress() {
 		m_exposure_running = true;
 		const SchedulerItem *batch_exposure = m_imager_batch.item(AGENT_IMAGER_BATCH_EXPOSURE_ITEM_NAME);
 		int exposure_time = batch_exposure ? int(batch_exposure->target) : 1;
-		int elapsed = int(exposure_time - m_imager_stats.number(AGENT_IMAGER_STATS_EXPOSURE_ITEM_NAME));
+		int elapsed = int(m_exposure_elapsed.elapsed(int(m_imager_stats.number(AGENT_IMAGER_STATS_PHASE_ITEM_NAME)), frames_complete,
+			exposure_time, m_imager_stats.number(AGENT_IMAGER_STATS_EXPOSURE_ITEM_NAME)));
 		setProgress(m_exposure_progress, exposure_time, qBound(0, elapsed, exposure_time), "Exposure: %v of %m seconds elapsed...");
 		if (frames_total < 0) {
 			setProgress(m_batch_progress, frames_complete, frames_complete - 1, "Batch: exposure %v complete...");

@@ -21,6 +21,7 @@
 
 #include <QWidget>
 #include <QMap>
+#include "exposureprogress.h"
 #include "SchedulerProperty.h"
 
 class QComboBox;
@@ -288,6 +289,7 @@ private:
 	// the last percentage of AGENT_SCHEDULER_TASK_PROGRESS while the task ran
 	int m_task_percent = 0;
 	bool m_exposure_running = false;
+	ExposureProgress m_exposure_elapsed;
 	// a selection made in one list while the other list follows it
 	bool m_syncing_selection = false;
 

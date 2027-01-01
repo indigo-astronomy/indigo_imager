@@ -96,6 +96,8 @@ and the CPU time of AIN after each step. `stress/sample.sh` samples the main thr
   through LibRaw, files that are refused, debayering of each pattern up to the corners, the stretch and its
   parameters, the image statistics and the histogram, the SNR of a star, the image inspector, the live stacker
   with each alignment method on shifted and rotated star fields, and the WCS of a preview.
+- `unit/exposure_progress_test.cpp` checks the elapsed time of the exposures of a batch with the updates of the Imager
+  Agent: a frame that is announced is at its start, not at its end.
 - `unit/download_name_test.cpp` checks the names of downloaded images: a subfolder of the server is kept, a name
   that could point outside the local folder is refused, and the hash is found in the base name alone.
 - `unit/wcs_file_test.cpp` checks the .wcs header of `ain_platesolver`: its FITS format and its
